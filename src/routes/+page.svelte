@@ -1,12 +1,40 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
 
   interface ServerHealth { status: string; version: string }
+  interface ConnectionResult { serverUrl: string; scope: string; encrypted: boolean }
+  type RestoreResult =
+    | { status: "noSavedAccount" }
+    | { status: "restored"; account: ConnectionResult }
+    | { status: "needsReconnect"; serverUrl: string; message: string }
+    | { status: "unavailable"; serverUrl: string | null; message: string };
   let serverUrl = $state("");
   let message = $state("");
   let checking = $state(false);
   let accountMessage = $state("");
   let connecting = $state(false);
+  let restoring = $state(true);
+
+  onMount(async () => {
+    try {
+      const saved = await invoke<RestoreResult>("restore_account");
+      if (saved.status === "restored") {
+        serverUrl = saved.account.serverUrl;
+        accountMessage = `Connected to saved account. Scope: ${saved.account.scope}. ${saved.account.encrypted ? "Encrypted account: synchronization is not yet supported." : "Synchronization is under development."}`;
+      } else if (saved.status === "needsReconnect") {
+        serverUrl = saved.serverUrl;
+        accountMessage = saved.message;
+      } else if (saved.status === "unavailable") {
+        serverUrl = saved.serverUrl ?? "";
+        accountMessage = saved.message;
+      }
+    } catch (error) {
+      accountMessage = typeof error === "string" ? error : "Could not restore the saved account.";
+    } finally {
+      restoring = false;
+    }
+  });
 
   async function checkServer(event: SubmitEvent) {
     event.preventDefault();
@@ -41,8 +69,9 @@
     }
     form.reset();
     try {
-      const account = await invoke<{ scope: string; encrypted: boolean }>("connect_account", { url: serverUrl, token: submittedToken });
-      accountMessage = `Token saved securely. Scope: ${account.scope}. ${account.encrypted ? "Encrypted account: synchronization is not yet supported." : "Synchronization is under development."}`;
+      const account = await invoke<ConnectionResult>("connect_account", { url: serverUrl, token: submittedToken });
+      serverUrl = account.serverUrl;
+      accountMessage = `Account connected. Token saved securely. Scope: ${account.scope}. ${account.encrypted ? "Encrypted account: synchronization is not yet supported." : "Synchronization is under development."}`;
     } catch (error) {
       accountMessage = typeof error === "string" ? error : "Could not connect the account.";
     } finally {
@@ -57,13 +86,13 @@
   <form onsubmit={checkServer}>
     <label for="server-url">Server URL</label>
     <input id="server-url" type="url" placeholder="https://todo.example.com" bind:value={serverUrl} required autocomplete="url" />
-    <button type="submit" disabled={checking}>{checking ? "Checking..." : "Check server"}</button>
+    <button type="submit" disabled={checking || restoring}>{checking ? "Checking..." : "Check server"}</button>
   </form>
   <p role="status" aria-live="polite">{message}</p>
   <form onsubmit={connectAccount}>
     <label for="token">API token</label>
     <input id="token" name="token" type="password" required autocomplete="off" />
-    <button type="submit" disabled={connecting || !serverUrl}>{connecting ? "Verifying..." : "Verify and save token"}</button>
+    <button type="submit" disabled={connecting || restoring || !serverUrl}>{connecting ? "Verifying..." : "Verify and save token"}</button>
   </form>
   <p role="status" aria-live="polite">{accountMessage}</p>
   <p>Task synchronization is under development.</p>
