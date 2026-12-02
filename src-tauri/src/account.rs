@@ -18,9 +18,7 @@ pub async fn connect(input: &str, token: &str) -> Result<ConnectionResult, Strin
         .timeout(Duration::from_secs(10))
         .build()
         .map_err(|_| "Could not initialize the connection".to_owned())?;
-    let mut response = client
-        .get(format!("{}/api/v1/me", origin.as_str()))
-        .bearer_auth(token)
+    let mut response = account_request(&client, &origin, token)
         .send()
         .await
         .map_err(|_| "Could not reach the server securely".to_owned())?;
@@ -49,6 +47,16 @@ pub async fn connect(input: &str, token: &str) -> Result<ConnectionResult, Strin
     })
 }
 
+fn account_request(
+    client: &reqwest::Client,
+    origin: &ServerOrigin,
+    token: &str,
+) -> reqwest::RequestBuilder {
+    client
+        .get(format!("{}/api/v1/me", origin.as_str()))
+        .bearer_auth(token)
+}
+
 #[cfg(target_os = "macos")]
 fn save_token(origin: &str, user_id: &str, token: &str) -> Result<(), String> {
     security_framework::passwords::set_generic_password(
@@ -62,4 +70,26 @@ fn save_token(origin: &str, user_id: &str, token: &str) -> Result<(), String> {
 #[cfg(not(target_os = "macos"))]
 fn save_token(_origin: &str, _user_id: &str, _token: &str) -> Result<(), String> {
     Err("Secure token storage is not yet available on this platform".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_authenticated_request_to_the_expected_origin() {
+        let origin = ServerOrigin::parse("https://example.test").unwrap();
+        let client = reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()
+            .unwrap();
+        let request = account_request(&client, &origin, "ot_test_token")
+            .build()
+            .unwrap();
+        assert_eq!(request.url().as_str(), "https://example.test/api/v1/me");
+        assert_eq!(
+            request.headers()[reqwest::header::AUTHORIZATION],
+            "Bearer ot_test_token"
+        );
+    }
 }

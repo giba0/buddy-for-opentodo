@@ -5,7 +5,6 @@
   let serverUrl = $state("");
   let message = $state("");
   let checking = $state(false);
-  let token = $state("");
   let accountMessage = $state("");
   let connecting = $state(false);
 
@@ -28,8 +27,19 @@
     if (connecting) return;
     connecting = true;
     accountMessage = "Verifying token...";
-    const submittedToken = token;
-    token = "";
+    const form = event.currentTarget;
+    if (!(form instanceof HTMLFormElement)) {
+      connecting = false;
+      accountMessage = "Could not read the token field.";
+      return;
+    }
+    const submittedToken = new FormData(form).get("token");
+    if (typeof submittedToken !== "string") {
+      connecting = false;
+      accountMessage = "Could not read the token field.";
+      return;
+    }
+    form.reset();
     try {
       const account = await invoke<{ scope: string; encrypted: boolean }>("connect_account", { url: serverUrl, token: submittedToken });
       accountMessage = `Token saved securely. Scope: ${account.scope}. ${account.encrypted ? "Encrypted account: synchronization is not yet supported." : "Synchronization is under development."}`;
@@ -52,7 +62,7 @@
   <p role="status" aria-live="polite">{message}</p>
   <form onsubmit={connectAccount}>
     <label for="token">API token</label>
-    <input id="token" type="password" bind:value={token} required autocomplete="off" />
+    <input id="token" name="token" type="password" required autocomplete="off" />
     <button type="submit" disabled={connecting || !serverUrl}>{connecting ? "Verifying..." : "Verify and save token"}</button>
   </form>
   <p role="status" aria-live="polite">{accountMessage}</p>
