@@ -1,5 +1,7 @@
 //! Application core, independent of the desktop runtime.
 
+pub mod sync;
+
 /// Describes the readiness of the local application core.
 pub fn application_status() -> &'static str {
     "ready"
