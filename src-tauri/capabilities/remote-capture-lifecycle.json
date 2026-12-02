@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/remote-schema.json",
+  "identifier": "remote-capture-lifecycle",
+  "description": "Allow the OpenTodo quick-capture window to hide itself after a save or dismissal.",
+  "windows": ["capture"],
+  "remote": {
+    "urls": ["https://*/*"]
+  },
+  "permissions": ["core:window:allow-hide"]
+}

@@ -26,30 +26,30 @@ const NOTIFICATION_BRIDGE_SCRIPT: &str = r#"
   const seen = new Set();
   const recentReminders = new Map();
   let initialized = false;
+  const sendNativeNotification = (title, body) => {
+    if (typeof window.Notification !== 'function') return false;
+    new window.Notification(title, { body });
+    return true;
+  };
   const nativeNotification = (kind) => {
-    const api = window.__TAURI__?.notification;
-    if (!api?.sendNotification) return;
     const body = kind === 'assigned'
       ? 'A task was assigned to you.'
       : 'You have a new OpenTodo notification.';
-    void Promise.resolve(api.sendNotification({ title: 'OpenTodo', body })).catch(() => undefined);
+    sendNativeNotification('OpenTodo', body);
   };
 
   const nativeReminder = (node) => {
+    // The upstream client and service worker already use the native Web Notification shim while hidden.
+    if (document.visibilityState !== 'visible') return;
     if (!(node instanceof Element) || node.getAttribute('role') !== 'alertdialog') return;
+    if (!node.querySelector('[data-reminder-first]')) return;
     const label = node.getAttribute('aria-label') || '';
-    if (!label.startsWith('Reminder:')) return;
     const now = Date.now();
     const lastShown = recentReminders.get(label) || 0;
     if (now - lastShown < 60_000) return;
+    if (!sendNativeNotification('OpenTodo reminder', 'A reminder is due.')) return;
     recentReminders.set(label, now);
     while (recentReminders.size > 100) recentReminders.delete(recentReminders.keys().next().value);
-    const api = window.__TAURI__?.notification;
-    if (!api?.sendNotification) return;
-    void Promise.resolve(api.sendNotification({
-      title: 'OpenTodo reminder',
-      body: 'A reminder is due.',
-    })).catch(() => undefined);
   };
 
   const observeReminders = (root) => {
@@ -101,6 +101,120 @@ const NOTIFICATION_BRIDGE_SCRIPT: &str = r#"
 })();
 "#;
 
+const QUICK_CAPTURE_SCRIPT: &str = r#"
+(() => {
+  const url = new URL(window.location.href);
+  if (url.pathname.replace(/\/+$/, '') !== '/share' || url.searchParams.get('desktopCapture') !== '1') return;
+
+  const hideAfterLeavingCapture = () => {
+    if (window.location.pathname.replace(/\/+$/, '') === '/share') return;
+    const api = window.__TAURI__?.window;
+    if (!api?.getCurrentWindow) return;
+    void api.getCurrentWindow().hide().catch(() => undefined);
+  };
+  for (const method of ['pushState', 'replaceState']) {
+    const original = window.history[method].bind(window.history);
+    window.history[method] = (...args) => {
+      const result = original(...args);
+      queueMicrotask(hideAfterLeavingCapture);
+      return result;
+    };
+  }
+  window.addEventListener('popstate', hideAfterLeavingCapture);
+
+  document.documentElement.dataset.opentodoDesktopCapture = 'true';
+  const style = document.createElement('style');
+  style.textContent = `
+    html[data-opentodo-desktop-capture],
+    html[data-opentodo-desktop-capture] body,
+    html[data-opentodo-desktop-capture] #root {
+      width: 100% !important;
+      height: 100% !important;
+      min-height: 100% !important;
+      margin: 0 !important;
+      overflow: hidden !important;
+      background: transparent !important;
+    }
+    html[data-opentodo-desktop-capture] #root { position: relative; }
+    html[data-opentodo-desktop-capture] #root::before {
+      position: fixed;
+      z-index: 0;
+      inset: 0;
+      background: rgb(18 24 38 / 14%);
+      backdrop-filter: blur(9px);
+      content: '';
+    }
+    html[data-opentodo-desktop-capture] #root > div[class*="min-h-full"][class*="justify-center"] {
+      position: relative;
+      z-index: 1;
+      display: flex !important;
+      width: 100% !important;
+      height: 100% !important;
+      min-height: 100% !important;
+      align-items: center !important;
+      padding: 18px !important;
+      background: transparent !important;
+    }
+    html[data-opentodo-desktop-capture] #root > div[class*="min-h-full"] > div[class*="max-w-lg"] {
+      width: 100% !important;
+      max-width: 860px !important;
+      max-height: calc(100% - 12px) !important;
+      overflow-y: auto !important;
+      padding: 22px 24px 18px !important;
+      border: 1px solid rgb(255 255 255 / 54%) !important;
+      border-radius: 18px !important;
+      background: color-mix(in srgb, var(--ot-surface, #fff) 91%, transparent) !important;
+      box-shadow: 0 28px 90px rgb(15 23 42 / 30%), 0 2px 8px rgb(15 23 42 / 12%) !important;
+      -webkit-backdrop-filter: blur(28px) saturate(1.35);
+      backdrop-filter: blur(28px) saturate(1.35);
+    }
+    html[data-opentodo-desktop-capture] #root > div[class*="min-h-full"] > div[class*="max-w-lg"] > div:first-child,
+    html[data-opentodo-desktop-capture] #root > div[class*="min-h-full"] > div[class*="max-w-lg"] > p.mb-3 {
+      display: none !important;
+    }
+    html[data-opentodo-desktop-capture] #share-capture { margin: 0 !important; }
+    html[data-opentodo-desktop-capture] #share-capture > div:first-child {
+      min-height: 58px !important;
+      align-items: center !important;
+      padding: 8px 11px !important;
+      border: 1px solid var(--ot-border, #d6dae2) !important;
+      border-radius: 12px !important;
+      background: color-mix(in srgb, var(--ot-surface, #fff) 78%, transparent) !important;
+    }
+    html[data-opentodo-desktop-capture] #share-capture textarea.quick-add-field {
+      min-height: 42px !important;
+      padding-top: 10px !important;
+      padding-bottom: 10px !important;
+      font-size: 19px !important;
+    }
+    html[data-opentodo-desktop-capture] #share-capture + label {
+      display: block !important;
+      margin-top: 12px !important;
+    }
+    html[data-opentodo-desktop-capture] #share-capture + label > span {
+      margin-bottom: 4px !important;
+      font-size: 12px !important;
+    }
+    html[data-opentodo-desktop-capture] #share-capture + label textarea {
+      min-height: 52px !important;
+      height: 52px !important;
+      padding: 9px 11px !important;
+      border-radius: 10px !important;
+      resize: vertical;
+    }
+    html[data-opentodo-desktop-capture] #share-capture + label + div { display: none !important; }
+    html[data-opentodo-desktop-capture] #share-capture ~ div.mt-4 { margin-top: 13px !important; }
+    html[data-opentodo-desktop-capture] #share-capture ~ div.mt-4 button {
+      min-height: 38px !important;
+      padding-right: 17px !important;
+      padding-left: 17px !important;
+      border-radius: 9px !important;
+    }
+  `;
+  (document.head || document.documentElement).appendChild(style);
+})();
+"#;
+
 #[derive(Default)]
 pub struct DesktopState {
     server_origin: Mutex<Option<Url>>,
@@ -137,9 +251,8 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         }
     }
 
-    let show_item = MenuItem::with_id(app, "show-main", "Open OpenTodo", true, None::<&str>)?;
-    let capture_item =
-        MenuItem::with_id(app, "quick-capture", "Quick Capture", true, None::<&str>)?;
+    let show_item = MenuItem::with_id(app, "show-main", "Show OpenTodo", true, None::<&str>)?;
+    let capture_item = MenuItem::with_id(app, "quick-capture", "Add Task", true, None::<&str>)?;
     let notifications_item = MenuItem::with_id(
         app,
         "test-native-notifications",
@@ -152,8 +265,8 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     let menu = Menu::with_items(
         app,
         &[
-            &show_item,
             &capture_item,
+            &show_item,
             &notifications_item,
             &separator,
             &quit_item,
@@ -161,7 +274,7 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     )?;
 
     TrayIconBuilder::new()
-        .icon(
+        .icon_templated(
             app.default_window_icon()
                 .ok_or("The application tray icon is missing")?
                 .clone(),
@@ -276,16 +389,19 @@ fn build_remote_window(
             tauri::webview::NewWindowResponse::Deny
         });
 
-    if !capture {
+    if capture {
+        builder = builder.initialization_script(QUICK_CAPTURE_SCRIPT);
+    } else {
         builder = builder.initialization_script(NOTIFICATION_BRIDGE_SCRIPT);
     }
 
     if capture {
         builder = builder
-            .inner_size(640.0, 420.0)
-            .min_inner_size(520.0, 320.0)
+            .inner_size(900.0, 360.0)
+            .min_inner_size(760.0, 320.0)
             .resizable(false)
             .decorations(false)
+            .transparent(true)
             .always_on_top(true)
             .skip_taskbar(true)
             .visible(false)
@@ -333,9 +449,11 @@ fn show_native_notification_test(app: &AppHandle) {
 }
 
 fn capture_url(origin: &Url) -> Url {
-    origin
+    let mut url = origin
         .join("share")
-        .expect("A validated origin accepts the capture route")
+        .expect("A validated origin accepts the capture route");
+    url.query_pairs_mut().append_pair("desktopCapture", "1");
+    url
 }
 
 fn normalize_server_origin(input: &str) -> Result<Url, String> {
