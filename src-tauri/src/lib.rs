@@ -206,12 +206,13 @@ async fn retry_blocked_sync(app: AppHandle, state: State<'_, AppState>) -> Resul
 async fn list_inbox_tasks(
     app: AppHandle,
     state: State<'_, AppState>,
+    include_completed: bool,
 ) -> Result<Vec<opentodo_storage::InboxTask>, String> {
     let account = state.require_active_account()?;
     let path = local_database_path(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let store = opentodo_storage::LocalStore::open(path)?;
-        store.list_inbox_tasks(&account.server_origin, &account.user_id)
+        store.list_inbox_tasks(&account.server_origin, &account.user_id, include_completed)
     })
     .await
     .map_err(|_| "Could not read local tasks")?
@@ -233,6 +234,56 @@ async fn create_inbox_task(
     .map_err(|_| "Could not save the local task")??;
     state.sync_notify.notify_one();
     Ok(task)
+}
+
+#[tauri::command]
+async fn update_inbox_task(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    task_id: String,
+    title: String,
+    description: String,
+) -> Result<opentodo_storage::InboxTask, String> {
+    let account = state.require_active_account()?;
+    let path = local_database_path(&app)?;
+    let task = tauri::async_runtime::spawn_blocking(move || {
+        let mut store = opentodo_storage::LocalStore::open(path)?;
+        store.update_inbox_task(
+            &account.server_origin,
+            &account.user_id,
+            &task_id,
+            &title,
+            &description,
+        )
+    })
+    .await
+    .map_err(|_| "Could not save the task changes")??;
+    state.sync_notify.notify_one();
+    Ok(task)
+}
+
+#[tauri::command]
+async fn set_inbox_task_completed(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    task_id: String,
+    completed: bool,
+) -> Result<(), String> {
+    let account = state.require_active_account()?;
+    let path = local_database_path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut store = opentodo_storage::LocalStore::open(path)?;
+        store.set_inbox_task_completed(
+            &account.server_origin,
+            &account.user_id,
+            &task_id,
+            completed,
+        )
+    })
+    .await
+    .map_err(|_| "Could not update the task status")??;
+    state.sync_notify.notify_one();
+    Ok(())
 }
 
 fn local_database_path(app: &AppHandle) -> Result<PathBuf, String> {
@@ -295,7 +346,9 @@ pub fn run() {
             sync_now,
             retry_blocked_sync,
             list_inbox_tasks,
-            create_inbox_task
+            create_inbox_task,
+            update_inbox_task,
+            set_inbox_task_completed
         ])
         .run(tauri::generate_context!())
         .expect("Failed to run the desktop application");

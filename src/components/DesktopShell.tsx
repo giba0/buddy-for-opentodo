@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { InboxScreen } from "./InboxScreen";
 import { Icon, type IconName } from "./Icon";
-import { createInboxTask, getSyncStatus, listInboxTasks, retryBlockedSync, synchronizeNow, type InboxTask, type SyncStatus } from "../data/tasks";
+import { createInboxTask, getSyncStatus, listInboxTasks, retryBlockedSync, setInboxTaskCompleted, synchronizeNow, updateInboxTask, type InboxTask, type SyncStatus } from "../data/tasks";
 
 interface NavigationItem {
   label: string;
@@ -37,9 +37,11 @@ export function DesktopShell() {
   const [moreExpanded, setMoreExpanded] = useState(false);
   const [captureRequest, setCaptureRequest] = useState(0);
   const [taskDraft, setTaskDraft] = useState("");
+  const [showCompleted, setShowCompleted] = useState(false);
   const [inboxTasks, setInboxTasks] = useState<InboxTask[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(true);
   const [creatingTask, setCreatingTask] = useState(false);
+  const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
   const syncInFlight = useRef(false);
 
@@ -66,10 +68,10 @@ export function DesktopShell() {
   }, [requestCapture]);
 
   const refreshInbox = useCallback(async () => {
-    const tasks = await listInboxTasks();
+    const tasks = await listInboxTasks(showCompleted);
     setInboxTasks(tasks);
     setLoadingTasks(false);
-  }, []);
+  }, [showCompleted]);
 
   const runSync = useCallback(async () => {
     if (syncInFlight.current) return;
@@ -131,6 +133,7 @@ export function DesktopShell() {
     if (creatingTask) return;
     setCreatingTask(true);
     try {
+      if (showCompleted) setShowCompleted(false);
       const task = await createInboxTask(title);
       setInboxTasks((current) => [...current, task].sort((left, right) => left.position - right.position));
       setTaskDraft("");
@@ -140,6 +143,38 @@ export function DesktopShell() {
     } finally {
       setCreatingTask(false);
     }
+  }
+
+  async function saveTask(taskId: string, title: string, description: string) {
+    setBusyTaskId(taskId);
+    try {
+      const task = await updateInboxTask(taskId, title, description);
+      setInboxTasks((current) => current.map((item) => item.id === task.id ? task : item));
+      setNotice("");
+    } catch (error) {
+      setNotice(typeof error === "string" ? error : "Could not save the task changes.");
+    } finally {
+      setBusyTaskId(null);
+    }
+  }
+
+  async function completeTask(taskId: string, completed: boolean) {
+    if (busyTaskId) return;
+    setBusyTaskId(taskId);
+    try {
+      await setInboxTaskCompleted(taskId, completed);
+      await refreshInbox();
+      setNotice("");
+    } catch (error) {
+      setNotice(typeof error === "string" ? error : "Could not update the task status.");
+    } finally {
+      setBusyTaskId(null);
+    }
+  }
+
+  function toggleCompletedView() {
+    setLoadingTasks(true);
+    setShowCompleted((current) => !current);
   }
 
   async function handleSyncButton() {
@@ -222,7 +257,7 @@ export function DesktopShell() {
       </aside>
 
       <main className="main-panel">
-        {activeView === "Inbox" ? <InboxScreen captureRequest={captureRequest} draft={taskDraft} tasks={inboxTasks} loadingTasks={loadingTasks} creatingTask={creatingTask} onDraftChange={setTaskDraft} onCreateTask={createTask} onUnavailable={showUnavailable} /> : (
+        {activeView === "Inbox" ? <InboxScreen captureRequest={captureRequest} draft={taskDraft} tasks={inboxTasks} showCompleted={showCompleted} loadingTasks={loadingTasks} creatingTask={creatingTask} busyTaskId={busyTaskId} onDraftChange={setTaskDraft} onCreateTask={createTask} onToggleCompleted={toggleCompletedView} onUpdateTask={saveTask} onCompleteTask={(taskId, completed) => { void completeTask(taskId, completed); }} onUnavailable={showUnavailable} /> : (
           <section className="placeholder-view">
             <div className="view-header">
               <button className="icon-button header-sidebar-toggle" type="button" aria-label="Toggle sidebar" onClick={() => document.body.classList.toggle("sidebar-hidden")}><Icon name="sidebar" /></button>

@@ -19,10 +19,12 @@ const SYNC_BATCH_SIZE: i64 = 500;
 pub struct InboxTask {
     pub id: String,
     pub title: String,
+    pub description: String,
     pub priority: i64,
     pub created_at: i64,
     pub position: f64,
     pub pending_sync: bool,
+    pub has_rich_notes: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -218,35 +220,186 @@ impl LocalStore {
         Ok(InboxTask {
             id: task_id,
             title: title.to_owned(),
+            description: String::new(),
             priority: 4,
             created_at: now,
             position,
             pending_sync: true,
+            has_rich_notes: false,
         })
+    }
+
+    pub fn update_inbox_task(
+        &mut self,
+        server_origin: &str,
+        user_id: &str,
+        task_id: &str,
+        title: &str,
+        description: &str,
+    ) -> Result<InboxTask, String> {
+        let title = title.trim();
+        if title.is_empty() {
+            return Err("Enter a task title".into());
+        }
+        if title.len() > MAX_TITLE_BYTES {
+            return Err("The task title is too long".into());
+        }
+        if description.len() > 1024 * 1024 {
+            return Err("The task description is too long".into());
+        }
+        let tx = self.connection.transaction().map_err(storage_error)?;
+        let mut fields = load_task_fields(&tx, server_origin, user_id, task_id)?;
+        if fields
+            .get("notes_doc")
+            .and_then(Value::as_str)
+            .is_some_and(|notes_doc| !notes_doc.is_empty())
+            && fields.get("description") != Some(&json!(description))
+        {
+            return Err(
+                "This task uses rich notes, which are not editable in this desktop build yet"
+                    .into(),
+            );
+        }
+        persist_task_fields(
+            &tx,
+            server_origin,
+            user_id,
+            task_id,
+            &mut fields,
+            &[("title", json!(title)), ("description", json!(description))],
+        )?;
+        let include_completed = fields
+            .get("completed_at")
+            .is_some_and(|value| !value.is_null());
+        tx.commit().map_err(storage_error)?;
+        self.get_inbox_task(server_origin, user_id, task_id, include_completed)
+    }
+
+    pub fn set_inbox_task_completed(
+        &mut self,
+        server_origin: &str,
+        user_id: &str,
+        task_id: &str,
+        completed: bool,
+    ) -> Result<(), String> {
+        let tx = self.connection.transaction().map_err(storage_error)?;
+        let mut fields = load_task_fields(&tx, server_origin, user_id, task_id)?;
+        if completed {
+            if fields
+                .get("recurrence")
+                .is_some_and(|value| !value.is_null() && value.as_str() != Some(""))
+                || fields
+                    .get("series_id")
+                    .is_some_and(|value| !value.is_null() && value.as_str() != Some(""))
+            {
+                return Err(
+                    "Recurring task completion is not supported in this desktop build yet".into(),
+                );
+            }
+            let open_children: i64 = tx
+                .query_row(
+                    "SELECT COUNT(*) FROM entities WHERE server_origin = ?1 AND user_id = ?2 AND entity_type = 'task' AND json_extract(fields_json, '$.parent_id') = ?3 AND json_extract(fields_json, '$.deleted_at') IS NULL",
+                    params![server_origin, user_id, task_id],
+                    |row| row.get(0),
+                )
+                .map_err(storage_error)?;
+            if open_children > 0 {
+                return Err("Subtask completion is not supported in this desktop build yet".into());
+            }
+            let active_entries: i64 = tx
+                .query_row(
+                    "SELECT COUNT(*) FROM entities WHERE server_origin = ?1 AND user_id = ?2 AND entity_type = 'time_entry' AND json_extract(fields_json, '$.task_id') = ?3 AND json_extract(fields_json, '$.user_id') = ?2 AND json_extract(fields_json, '$.ended_at') IS NULL AND json_extract(fields_json, '$.deleted_at') IS NULL",
+                    params![server_origin, user_id, task_id],
+                    |row| row.get(0),
+                )
+                .map_err(storage_error)?;
+            if active_entries > 0 {
+                return Err("Stop the running time entry before completing this task".into());
+            }
+        }
+        let completed_at = if completed {
+            json!(unix_time_millis()?)
+        } else {
+            Value::Null
+        };
+        persist_task_fields(
+            &tx,
+            server_origin,
+            user_id,
+            task_id,
+            &mut fields,
+            &[
+                ("completed_at", completed_at),
+                (
+                    "completed_by",
+                    if completed {
+                        json!(user_id)
+                    } else {
+                        Value::Null
+                    },
+                ),
+            ],
+        )?;
+        tx.commit().map_err(storage_error)
+    }
+
+    fn get_inbox_task(
+        &self,
+        server_origin: &str,
+        user_id: &str,
+        task_id: &str,
+        include_completed: bool,
+    ) -> Result<InboxTask, String> {
+        self.connection
+            .query_row(
+                "SELECT e.entity_id, COALESCE(json_extract(e.fields_json, '$.title'), ''), COALESCE(json_extract(e.fields_json, '$.description'), ''), COALESCE(json_extract(e.fields_json, '$.priority'), 4), COALESCE(json_extract(e.fields_json, '$.created_at'), 0), COALESCE(CAST(json_extract(e.fields_json, '$.position') AS REAL), 0), EXISTS(SELECT 1 FROM outbox o WHERE o.server_origin = e.server_origin AND o.user_id = e.user_id AND o.entity_type = e.entity_type AND o.entity_id = e.entity_id AND o.state IN ('pending', 'blocked')), COALESCE(json_extract(e.fields_json, '$.notes_doc'), '') <> '' FROM entities e WHERE e.server_origin = ?1 AND e.user_id = ?2 AND e.entity_type = 'task' AND e.entity_id = ?3 AND json_extract(e.fields_json, '$.project_id') IS NULL AND json_extract(e.fields_json, '$.parent_id') IS NULL AND json_extract(e.fields_json, '$.deleted_at') IS NULL AND ((?4 = 1 AND json_extract(e.fields_json, '$.completed_at') IS NOT NULL) OR (?4 = 0 AND json_extract(e.fields_json, '$.completed_at') IS NULL))",
+                params![server_origin, user_id, task_id, include_completed],
+                |row| {
+                    Ok(InboxTask {
+                        id: row.get(0)?,
+                        title: row.get(1)?,
+                        description: row.get(2)?,
+                        priority: row.get(3)?,
+                        created_at: row.get(4)?,
+                        position: row.get(5)?,
+                        pending_sync: row.get(6)?,
+                        has_rich_notes: row.get(7)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(storage_error)?
+            .ok_or_else(|| "The task is no longer available in this Inbox view".into())
     }
 
     pub fn list_inbox_tasks(
         &self,
         server_origin: &str,
         user_id: &str,
+        include_completed: bool,
     ) -> Result<Vec<InboxTask>, String> {
         let mut statement = self
             .connection
             .prepare(
-                "SELECT e.entity_id, COALESCE(json_extract(e.fields_json, '$.title'), ''), COALESCE(json_extract(e.fields_json, '$.priority'), 4), COALESCE(json_extract(e.fields_json, '$.created_at'), 0), COALESCE(CAST(json_extract(e.fields_json, '$.position') AS REAL), 0), EXISTS(SELECT 1 FROM outbox o WHERE o.server_origin = e.server_origin AND o.user_id = e.user_id AND o.entity_type = e.entity_type AND o.entity_id = e.entity_id AND o.state IN ('pending', 'blocked')) FROM entities e WHERE e.server_origin = ?1 AND e.user_id = ?2 AND e.entity_type = 'task' AND json_extract(e.fields_json, '$.project_id') IS NULL AND json_extract(e.fields_json, '$.parent_id') IS NULL AND json_extract(e.fields_json, '$.completed_at') IS NULL AND json_extract(e.fields_json, '$.deleted_at') IS NULL ORDER BY COALESCE(CAST(json_extract(e.fields_json, '$.position') AS REAL), 0), e.entity_id LIMIT ?3",
+                "SELECT e.entity_id, COALESCE(json_extract(e.fields_json, '$.title'), ''), COALESCE(json_extract(e.fields_json, '$.description'), ''), COALESCE(json_extract(e.fields_json, '$.priority'), 4), COALESCE(json_extract(e.fields_json, '$.created_at'), 0), COALESCE(CAST(json_extract(e.fields_json, '$.position') AS REAL), 0), EXISTS(SELECT 1 FROM outbox o WHERE o.server_origin = e.server_origin AND o.user_id = e.user_id AND o.entity_type = e.entity_type AND o.entity_id = e.entity_id AND o.state IN ('pending', 'blocked')), COALESCE(json_extract(e.fields_json, '$.notes_doc'), '') <> '' FROM entities e WHERE e.server_origin = ?1 AND e.user_id = ?2 AND e.entity_type = 'task' AND json_extract(e.fields_json, '$.project_id') IS NULL AND json_extract(e.fields_json, '$.parent_id') IS NULL AND json_extract(e.fields_json, '$.deleted_at') IS NULL AND ((?3 = 1 AND json_extract(e.fields_json, '$.completed_at') IS NOT NULL) OR (?3 = 0 AND json_extract(e.fields_json, '$.completed_at') IS NULL)) ORDER BY COALESCE(CAST(json_extract(e.fields_json, '$.position') AS REAL), 0), e.entity_id LIMIT ?4",
             )
             .map_err(storage_error)?;
         let rows = statement
-            .query_map(params![server_origin, user_id, INBOX_PAGE_SIZE], |row| {
-                Ok(InboxTask {
-                    id: row.get(0)?,
-                    title: row.get(1)?,
-                    priority: row.get(2)?,
-                    created_at: row.get(3)?,
-                    position: row.get(4)?,
-                    pending_sync: row.get(5)?,
-                })
-            })
+            .query_map(
+                params![server_origin, user_id, include_completed, INBOX_PAGE_SIZE],
+                |row| {
+                    Ok(InboxTask {
+                        id: row.get(0)?,
+                        title: row.get(1)?,
+                        description: row.get(2)?,
+                        priority: row.get(3)?,
+                        created_at: row.get(4)?,
+                        position: row.get(5)?,
+                        pending_sync: row.get(6)?,
+                        has_rich_notes: row.get(7)?,
+                    })
+                },
+            )
             .map_err(storage_error)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(storage_error)
     }
@@ -599,6 +752,102 @@ fn count_outbox(
             |row| row.get(0),
         )
         .map_err(storage_error)
+}
+
+fn load_task_fields(
+    tx: &Transaction<'_>,
+    server_origin: &str,
+    user_id: &str,
+    task_id: &str,
+) -> Result<Map<String, Value>, String> {
+    let fields_json: String = tx
+        .query_row(
+            "SELECT fields_json FROM entities WHERE server_origin = ?1 AND user_id = ?2 AND entity_type = 'task' AND entity_id = ?3 AND json_extract(fields_json, '$.project_id') IS NULL AND json_extract(fields_json, '$.parent_id') IS NULL AND json_extract(fields_json, '$.deleted_at') IS NULL",
+            params![server_origin, user_id, task_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(storage_error)?
+        .ok_or_else(|| "The task is no longer available".to_owned())?;
+    serde_json::from_str(&fields_json).map_err(|_| "Local task data is invalid".into())
+}
+
+fn persist_task_fields(
+    tx: &Transaction<'_>,
+    server_origin: &str,
+    user_id: &str,
+    task_id: &str,
+    fields: &mut Map<String, Value>,
+    updates: &[(&str, Value)],
+) -> Result<(), String> {
+    let updates = updates
+        .iter()
+        .filter(|(field, value)| fields.get(*field) != Some(value))
+        .collect::<Vec<_>>();
+    if updates.is_empty() {
+        return Ok(());
+    }
+    let clocks_json: String = tx
+        .query_row(
+            "SELECT clocks_json FROM entities WHERE server_origin = ?1 AND user_id = ?2 AND entity_type = 'task' AND entity_id = ?3",
+            params![server_origin, user_id, task_id],
+            |row| row.get(0),
+        )
+        .map_err(storage_error)?;
+    let mut clocks = serde_json::from_str::<Map<String, Value>>(&clocks_json)
+        .map_err(|_| "Local task clocks are invalid")?;
+    let device = installation_device_id(tx)?;
+    let (last, offset): (i64, i64) = tx
+        .query_row(
+            "SELECT clock_last, clock_offset FROM sync_state WHERE server_origin = ?1 AND user_id = ?2",
+            params![server_origin, user_id],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(storage_error)?;
+    let mut clock = Clock::new(last, offset);
+    let timestamp = clock
+        .tick(unix_time_millis()?)
+        .map_err(|_| "The local clock could not advance")?;
+    for (field, value) in &updates {
+        fields.insert((*field).to_owned(), (*value).clone());
+        clocks.insert(
+            (*field).to_owned(),
+            json!({"ts": timestamp, "device": device}),
+        );
+    }
+    tx.execute(
+        "UPDATE entities SET fields_json = ?4, clocks_json = ?5 WHERE server_origin = ?1 AND user_id = ?2 AND entity_type = 'task' AND entity_id = ?3",
+        params![
+            server_origin,
+            user_id,
+            task_id,
+            serde_json::to_string(fields).map_err(|_| "Could not encode the task")?,
+            serde_json::to_string(&clocks).map_err(|_| "Could not encode task ordering metadata")?,
+        ],
+    )
+    .map_err(storage_error)?;
+    for (field, value) in updates {
+        tx.execute(
+            "INSERT INTO outbox (op_id, server_origin, user_id, entity_type, entity_id, field, value_json, ts, device, state) VALUES (?1, ?2, ?3, 'task', ?4, ?5, ?6, ?7, ?8, 'pending')",
+            params![
+                Uuid::new_v4().to_string(),
+                server_origin,
+                user_id,
+                task_id,
+                field,
+                serde_json::to_string(value).map_err(|_| "Could not encode the pending task change")?,
+                timestamp,
+                device,
+            ],
+        )
+        .map_err(storage_error)?;
+    }
+    tx.execute(
+        "UPDATE sync_state SET clock_last = ?3 WHERE server_origin = ?1 AND user_id = ?2",
+        params![server_origin, user_id, clock.last()],
+    )
+    .map_err(storage_error)?;
+    Ok(())
 }
 
 fn acknowledge_sent(
