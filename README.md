@@ -1,6 +1,6 @@
 # OpenTodo Desktop Client (Unofficial)
 
-> This is an independent community client. It is not affiliated with, sponsored by, or endorsed by OpenTodo or its maintainers. It is being built because its owner loves OpenTodo and wants a native-feeling desktop workflow.
+> This is an independent, unofficial community client created because its owner loves OpenTodo. It is not an official OpenTodo product and has no relationship with OpenTodo or its maintainers: they do not develop, maintain, operate, sponsor, or endorse this project.
 
 ## Project status
 
@@ -12,7 +12,7 @@ The desktop goal includes a polished floating quick-capture window opened by a c
 
 ## Product identity and licensing
 
-This project is an unofficial third-party client. OpenTodo names and product references identify the service this client connects to; they do not imply ownership, affiliation, partnership, sponsorship, or endorsement. The project will not present itself as an official OpenTodo application.
+This project is an unofficial third-party client created out of appreciation for OpenTodo. OpenTodo names and product references identify the service this client connects to; they do not imply ownership, affiliation, partnership, sponsorship, or endorsement. OpenTodo and its maintainers do not develop, maintain, operate, sponsor, or endorse this project. The project will not present itself as an official OpenTodo application.
 
 The OpenTodo application served by the configured server is licensed AGPL-3.0-only; this shell currently plans to load it remotely rather than copy or bundle its source. Before distribution, finalize the shell's own code license and audit any separately bundled dependencies/assets. Detailed architecture and release planning is kept in the local `docs/` directory, which is currently excluded from Git at the owner's request and is absent from fresh clones.
 
