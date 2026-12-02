@@ -1,11 +1,11 @@
 mod account;
+mod desktop;
 mod health;
 
 use std::{
     fs,
     path::PathBuf,
     sync::{Arc, Mutex},
-    time::Duration,
 };
 
 use tauri::{AppHandle, Manager, State};
@@ -340,47 +340,27 @@ fn local_database_path(app: &AppHandle) -> Result<PathBuf, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .manage(AppState::default())
-        .setup(|app| {
-            let app_handle = app.handle().clone();
-            let notify = app.state::<AppState>().sync_notify.clone();
-            tauri::async_runtime::spawn(async move {
-                let mut failures = 0u32;
-                loop {
-                    let delay = if failures == 0 {
-                        Duration::from_secs(30)
-                    } else {
-                        Duration::from_secs((1u64 << failures.saturating_sub(1).min(5)).min(30))
-                    };
-                    tokio::select! {
-                        _ = notify.notified() => {}
-                        _ = tokio::time::sleep(delay) => {}
-                    }
-                    let state = app_handle.state::<AppState>();
-                    match sync_active_account(app_handle.clone(), state.inner()).await {
-                        Ok(status)
-                            if status.state == "synced" || status.state == "needsAttention" =>
-                        {
-                            failures = 0;
-                        }
-                        Ok(status)
-                            if status.state == "unauthenticated"
-                                || status.state == "restricted"
-                                || status.state == "locked" =>
-                        {
-                            failures = 5;
-                        }
-                        Ok(status) if status.state == "syncing" => {
-                            failures = 0;
-                        }
-                        Ok(_) | Err(_) => failures = failures.saturating_add(1).min(5),
-                    }
+        .manage(desktop::DesktopState::default())
+        .on_window_event(|window, event| {
+            if matches!(event, tauri::WindowEvent::Focused(false)) && window.label() == "capture" {
+                let _ = window.hide();
+            }
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if matches!(window.label(), "main" | "server-main" | "capture") {
+                    api.prevent_close();
+                    let _ = window.hide();
                 }
-            });
+            }
+        })
+        .setup(|app| {
+            desktop::initialize(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             application_status,
+            desktop::connect_server,
             check_server,
             connect_account,
             restore_account,
