@@ -4,7 +4,7 @@ Planning-stage independent desktop client for OpenTodo, built around Tauri 2 and
 
 The intended experience combines OpenTodo web feature parity and Vim navigation with global task capture, native notifications, system tray integration, and offline operation on macOS, Linux, and Windows. Android and iOS follow in a second phase.
 
-A preliminary Tauri and SvelteKit shell is present. The app can check an HTTPS OpenTodo server, validate a bearer token against the account endpoint, save it to the macOS Keychain, and restore the verified account after restart. Loading tasks and synchronization are not implemented yet.
+A preliminary Tauri shell with a React/TypeScript/Vite renderer is present. The app can check an HTTPS OpenTodo server, validate a bearer token against the account endpoint, save it to the macOS Keychain, and restore the verified account after restart. Loading tasks and synchronization are not implemented yet.
 
 ## Development
 

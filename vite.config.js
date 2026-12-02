@@ -1,13 +1,12 @@
 import { defineConfig } from "vite";
-import { sveltekit } from "@sveltejs/kit/vite";
-import adapter from "@sveltejs/adapter-static";
+import react from "@vitejs/plugin-react";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [sveltekit({ adapter: adapter({ fallback: "index.html" }) })],
+  plugins: [react()],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
@@ -29,5 +28,10 @@ export default defineConfig(() => ({
       // 3. tell Vite to ignore watching `src-tauri`
       ignored: ["**/src-tauri/**"],
     },
+  },
+
+  build: {
+    outDir: "build",
+    emptyOutDir: true,
   },
 }));

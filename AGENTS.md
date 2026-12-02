@@ -25,8 +25,8 @@ The repository contains an initial application scaffold. Product features, relea
 
 - Accepted: Tauri 2, Rust core, three desktop platforms first, mobile second, English artifacts, MADR, SemVer, Conventional Commits, temporarily ignored documentation.
 - Owner-confirmed product requirement: the OpenTodo web interface itself is the desktop UI baseline, including visual and interaction parity. The initial local server/source baseline is v1.11.0. Todoist is a usability benchmark only.
-- Selected for the initial scaffold: SvelteKit with TypeScript. Proposed: SQLite implementation, HTTP/runtime libraries, exact module layout, numerical performance budgets, release automation, signing identity, and public branding.
-- Reassess the frontend implementation strategy against the interface parity requirement before building product screens. Compare adapting the upstream React UI with a faithful implementation in the current SvelteKit scaffold; do not silently relax the UI requirement to preserve the scaffold choice.
+- Accepted: use the upstream OpenTodo React/TypeScript interface strategy inside Tauri, bundled locally with Vite, to maximize UI and interaction fidelity. This supersedes ADR 0004's initial SvelteKit scaffold choice; it does not establish a performance advantage or complete interface parity.
+- Proposed: SQLite implementation, HTTP/runtime libraries, exact module layout, numerical performance budgets, release automation, signing identity, and public branding.
 - Do not silently convert a proposal into an accepted decision. Resolve it with evidence and record its status and rationale. Do not reopen Tauri without new material evidence.
 - Use sequential MADR records in `docs/adr/`; preserve accepted history and supersede decisions explicitly.
 

@@ -30,7 +30,7 @@ Thumbs.db
 # Optional generated code graph.
 .codegraph/
 
-# SvelteKit generated output.
-/.svelte-kit/
+# Frontend build output.
 /build/
+/.svelte-kit/
 /src-tauri/gen/
