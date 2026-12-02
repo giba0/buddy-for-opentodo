@@ -1,0 +1,36 @@
+# Local planning documents (temporarily excluded by project owner).
+/docs/
+
+# Build output and dependencies.
+/target/
+/src-tauri/target/
+/node_modules/
+/dist/
+/coverage/
+/test-results/
+/playwright-report/
+
+# Local configuration and credentials.
+.env
+.env.*
+!.env.example
+*.key
+*.p12
+*.pfx
+*.mobileprovision
+
+# Editor and OS files.
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Optional generated code graph.
+.codegraph/
+
+# SvelteKit generated output.
+/.svelte-kit/
+/build/
+/src-tauri/gen/

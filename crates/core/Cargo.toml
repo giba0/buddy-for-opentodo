@@ -1,0 +1,4 @@
+[package]
+name = "opentodo-core"
+version.workspace = true
+edition.workspace = true
