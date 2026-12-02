@@ -22,10 +22,8 @@ pub async fn connect(input: &str, token: &str) -> Result<ConnectionResult, Strin
         .send()
         .await
         .map_err(|_| "Could not reach the server securely".to_owned())?;
-    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
-        return Err("The server rejected the token".into());
-    }
-    if !response.status().is_success() {
+    let status = response.status();
+    if !status.is_success() && status != reqwest::StatusCode::UNAUTHORIZED {
         return Err("Could not verify the account with this token".into());
     }
     let mut body = Vec::new();
@@ -39,12 +37,51 @@ pub async fn connect(input: &str, token: &str) -> Result<ConnectionResult, Strin
         }
         body.extend_from_slice(&chunk);
     }
+    if status == reqwest::StatusCode::UNAUTHORIZED {
+        let probe = client
+            .get(format!("{}/api/v1/tasks", origin.as_str()))
+            .bearer_auth(token)
+            .header(reqwest::header::CONTENT_TYPE, "application/json")
+            .send()
+            .await
+            .ok()
+            .map(|response| response.status());
+        return Err(format!(
+            "{} {}",
+            classify_unauthorized(&body),
+            classify_task_probe(probe)
+        ));
+    }
     let account = AccountInfo::from_json(&body).map_err(str::to_owned)?;
     save_token(origin.as_str(), &account.user.id, token)?;
     Ok(ConnectionResult {
         scope: account.auth.scope,
         encrypted: account.encryption.enabled,
     })
+}
+
+fn classify_task_probe(status: Option<reqwest::StatusCode>) -> &'static str {
+    match status {
+        Some(status) if status.is_success() => {
+            "The token can access tasks, but account verification returned HTTP 401."
+        }
+        Some(reqwest::StatusCode::UNAUTHORIZED) => {
+            "Both account verification and task access returned HTTP 401."
+        }
+        Some(_) => "The task access check returned a different error.",
+        None => "Account verification returned HTTP 401; the additional check could not complete.",
+    }
+}
+
+fn classify_unauthorized(body: &[u8]) -> &'static str {
+    let code = serde_json::from_slice::<serde_json::Value>(body)
+        .ok()
+        .and_then(|value| value.get("error")?.get("code")?.as_str().map(str::to_owned));
+    if code.as_deref() == Some("unauthorized") {
+        "The server returned HTTP 401 (code: unauthorized)."
+    } else {
+        "The server or a network intermediary returned HTTP 401."
+    }
 }
 
 fn account_request(
@@ -75,6 +112,34 @@ fn save_token(_origin: &str, _user_id: &str, _token: &str) -> Result<(), String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn diagnostic_distinguishes_task_access_when_account_endpoint_rejects() {
+        assert_eq!(
+            classify_task_probe(Some(reqwest::StatusCode::OK)),
+            "The token can access tasks, but account verification returned HTTP 401."
+        );
+        assert_eq!(
+            classify_task_probe(Some(reqwest::StatusCode::UNAUTHORIZED)),
+            "Both account verification and task access returned HTTP 401."
+        );
+        assert_eq!(
+            classify_task_probe(None),
+            "Account verification returned HTTP 401; the additional check could not complete."
+        );
+    }
+
+    #[test]
+    fn unauthorized_responses_are_classified_without_echoing_server_text() {
+        assert_eq!(
+            classify_unauthorized(br#"{"error":{"code":"unauthorized","message":"secret"}}"#),
+            "The server returned HTTP 401 (code: unauthorized)."
+        );
+        assert_eq!(
+            classify_unauthorized(b"proxy denied"),
+            "The server or a network intermediary returned HTTP 401."
+        );
+    }
 
     #[test]
     fn builds_authenticated_request_to_the_expected_origin() {
