@@ -90,7 +90,7 @@ export function InboxScreen({
           </div>
           <span className="empty-eyebrow">A clear place to start</span>
           <h2>Your inbox is ready for what’s next.</h2>
-          <p>Your server is connected. New tasks are saved on this device and will stay pending until synchronization is implemented.</p>
+          <p>New tasks are saved on this device and synchronize automatically when the server is available.</p>
         </div>}
       </div>
     </section>

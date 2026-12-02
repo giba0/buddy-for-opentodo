@@ -34,7 +34,7 @@ impl Clock {
     pub fn reconcile(&mut self, server_time: i64, now: i64) -> Result<(), &'static str> {
         let skew = server_time.checked_sub(now).ok_or("Clock overflow")?;
         let offset = if skew.unsigned_abs() > 2_000 { skew } else { 0 };
-        if i128::from(self.last) - i128::from(server_time) > 300_000 {
+        if i128::from(self.last) - i128::from(server_time) > 150_000 {
             self.last = server_time;
         }
         self.offset = offset;

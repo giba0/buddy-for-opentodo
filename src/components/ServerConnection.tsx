@@ -86,7 +86,7 @@ export function ServerConnection({
         <input id="token" name="token" type="password" required autoComplete="off" />
         <button type="submit" disabled={connecting || restoring || !serverUrl}>{connecting ? "Verifying..." : "Verify and save token"}</button>
       </form>
-      <p className="status" role="status" aria-live="polite">{accountMessage}</p>
+      <p className="status" role="status" aria-live="polite">{restoring ? "Restoring the saved account…" : accountMessage}</p>
     </main>
   );
 }

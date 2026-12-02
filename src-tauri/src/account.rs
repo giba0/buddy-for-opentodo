@@ -190,6 +190,12 @@ pub async fn restore_account() -> AccountRestoreResult {
     }
 }
 
+pub fn token_for_sync(origin: &str, user_id: &str) -> Result<String, String> {
+    let token = load_token(origin, user_id)?;
+    String::from_utf8(token)
+        .map_err(|_| "The saved credential is invalid. Reconnect this account.".into())
+}
+
 fn reconnect_after_unauthorized(server_url: &str) -> AccountRestoreResult {
     AccountRestoreResult::NeedsReconnect {
         server_url: server_url.to_owned(),

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { InboxScreen } from "./InboxScreen";
 import { Icon, type IconName } from "./Icon";
-import { createInboxTask, listInboxTasks, type InboxTask } from "../data/tasks";
+import { createInboxTask, getSyncStatus, listInboxTasks, retryBlockedSync, synchronizeNow, type InboxTask, type SyncStatus } from "../data/tasks";
 
 interface NavigationItem {
   label: string;
@@ -40,6 +40,8 @@ export function DesktopShell() {
   const [inboxTasks, setInboxTasks] = useState<InboxTask[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(true);
   const [creatingTask, setCreatingTask] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus | null>(null);
+  const syncInFlight = useRef(false);
 
   const requestCapture = useCallback(() => {
     setActiveView("Inbox");
@@ -63,17 +65,66 @@ export function DesktopShell() {
     return () => window.removeEventListener("keydown", handleQuickCapture);
   }, [requestCapture]);
 
-  useEffect(() => {
-    let active = true;
-    void listInboxTasks()
-      .then((tasks) => { if (active) setInboxTasks(tasks); })
-      .catch(() => { if (active) setNotice("Could not load locally stored tasks."); })
-      .finally(() => { if (active) setLoadingTasks(false); });
-    return () => { active = false; };
+  const refreshInbox = useCallback(async () => {
+    const tasks = await listInboxTasks();
+    setInboxTasks(tasks);
+    setLoadingTasks(false);
   }, []);
 
+  const runSync = useCallback(async () => {
+    if (syncInFlight.current) return;
+    syncInFlight.current = true;
+    try {
+      const status = await synchronizeNow();
+      setSyncStatus(status);
+      await refreshInbox();
+    } catch (error) {
+      const message = typeof error === "string" ? error : "Synchronization could not finish. Pending changes remain on this device.";
+      setSyncStatus((current) => ({
+        state: "error",
+        pendingCount: current?.pendingCount ?? 0,
+        blockedCount: current?.blockedCount ?? 0,
+        cursor: current?.cursor ?? 0,
+        lastSyncedAt: current?.lastSyncedAt ?? null,
+        message,
+      }));
+      void refreshInbox().catch(() => undefined);
+    } finally {
+      syncInFlight.current = false;
+    }
+  }, [refreshInbox]);
+
+  useEffect(() => {
+    let active = true;
+    const loadStatus = async () => {
+      try {
+        const status = await getSyncStatus();
+        if (active) setSyncStatus(status);
+      } catch {
+        if (active) setNotice("Could not read synchronization status.");
+      }
+      try {
+        await refreshInbox();
+      } catch {
+        if (active) setNotice("Could not load locally stored tasks.");
+        if (active) setLoadingTasks(false);
+      }
+    };
+    void loadStatus();
+    const timer = window.setInterval(() => { void loadStatus(); }, 5_000);
+    const handleResume = () => { void runSync(); };
+    window.addEventListener("online", handleResume);
+    window.addEventListener("focus", handleResume);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("online", handleResume);
+      window.removeEventListener("focus", handleResume);
+    };
+  }, [refreshInbox, runSync]);
+
   function showUnavailable(label: string) {
-    setNotice(`${label} is not available yet. Task storage and synchronization are under development.`);
+    setNotice(`${label} is not available yet.`);
   }
 
   async function createTask(title: string) {
@@ -90,6 +141,27 @@ export function DesktopShell() {
       setCreatingTask(false);
     }
   }
+
+  async function handleSyncButton() {
+    if ((syncStatus?.blockedCount ?? 0) > 0) {
+      try {
+        await retryBlockedSync();
+      } catch {
+        setNotice("Could not retry the refused changes.");
+        return;
+      }
+    }
+    void runSync();
+  }
+
+  const syncLabel = syncStatus?.state === "syncing" ? "Syncing…"
+    : syncStatus?.state === "offline" ? "Offline"
+      : syncStatus?.state === "unauthenticated" ? "Reconnect required"
+        : syncStatus?.state === "locked" ? "Encryption not supported"
+          : syncStatus?.state === "restricted" ? "Write access required"
+            : syncStatus?.state === "needsAttention" ? `${syncStatus.blockedCount} changes need attention`
+              : syncStatus?.pendingCount ? `${syncStatus.pendingCount} changes pending`
+                : syncStatus?.state === "synced" ? "All changes synced" : "Checking sync…";
 
   return (
     <div className="desktop-shell">
@@ -125,7 +197,7 @@ export function DesktopShell() {
           <button className="section-heading more-heading" type="button" onClick={() => setMoreExpanded((value) => !value)} aria-expanded={moreExpanded}>
             <span>More views</span><Icon name="chevron" size={15} />
           </button>
-          {moreExpanded && <p className="sidebar-note">More views are available after task sync is implemented.</p>}
+          {moreExpanded && <p className="sidebar-note">More views are being prepared for the desktop workspace.</p>}
 
           <div className="sidebar-section">
             <div className="section-heading static-heading">Organize</div>
@@ -142,7 +214,8 @@ export function DesktopShell() {
         <footer className="sidebar-footer">
           <div className="footer-tools">
             <span className="avatar" aria-label="Account">?</span>
-            <div className="account-label"><strong>Account verified</strong><span>Task sync in development</span></div>
+            <div className="account-label"><strong>Account verified</strong><span>{syncLabel}</span></div>
+            <button className="icon-button" type="button" aria-label="Synchronize now" onClick={() => void handleSyncButton()}><Icon name="sync" size={17} /></button>
             <button className="icon-button" type="button" aria-label="Notifications" onClick={() => showUnavailable("Notifications")}><Icon name="notifications" size={18} /></button>
           </div>
         </footer>
@@ -158,10 +231,11 @@ export function DesktopShell() {
               <button className="command-button" type="button" onClick={() => showUnavailable("Command menu")}><Icon name="search" size={17} /><span>Search or jump to…</span><kbd>⌘ K</kbd></button>
               <button className="icon-button" type="button" aria-label="New task" onClick={requestCapture}><Icon name="add" /></button>
             </div>
-            <p>This view will be available when local task storage and synchronization are implemented.</p>
+            <p>This view is not available yet.</p>
           </section>
         )}
         {notice && <div className="status-toast" role="status" aria-live="polite">{notice}</div>}
+        {syncStatus?.message && <div className="sync-toast" role="status" aria-live="polite">{syncStatus.message}</div>}
       </main>
     </div>
   );

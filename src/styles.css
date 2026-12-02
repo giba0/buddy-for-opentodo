@@ -120,6 +120,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .placeholder-view > .view-header { margin-bottom: 28px; }
 .placeholder-view > p { max-width: 460px; margin: 0; color: #778499; font-size: 12px; line-height: 1.7; }
 .status-toast { position: fixed; right: 24px; bottom: 22px; max-width: 420px; padding: 12px 15px; border: 1px solid #dfe5ee; border-radius: 8px; background: #fff; box-shadow: 0 6px 24px #25324a18; color: #536176; font-size: 11px; line-height: 1.55; }
+.sync-toast { position: fixed; right: 24px; bottom: 76px; max-width: 420px; padding: 12px 15px; border: 1px solid #e8d8ae; border-radius: 8px; background: #fffaf0; box-shadow: 0 6px 24px #25324a18; color: #725a2c; font-size: 11px; line-height: 1.55; }
 body.sidebar-hidden .app-sidebar { flex-basis: 0; width: 0; padding-right: 0; padding-left: 0; overflow: hidden; border: 0; }
 
 .connection-panel { width: min(100% - 2rem, 40rem); margin: 10vh auto; padding: 2rem; }
