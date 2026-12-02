@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { InboxScreen } from "./InboxScreen";
 import { Icon, type IconName } from "./Icon";
-import { createInboxTask, getSyncStatus, listInboxTasks, retryBlockedSync, setInboxTaskCompleted, synchronizeNow, updateInboxTask, type InboxTask, type SyncStatus } from "../data/tasks";
+import { createInboxTask, getSyncStatus, listInboxTasks, moveInboxTaskToTrash, restoreInboxTask, retryBlockedSync, setInboxTaskCompleted, synchronizeNow, updateInboxTask, type InboxTask, type SyncStatus } from "../data/tasks";
 
 interface NavigationItem {
   label: string;
@@ -38,6 +38,7 @@ export function DesktopShell() {
   const [captureRequest, setCaptureRequest] = useState(0);
   const [taskDraft, setTaskDraft] = useState("");
   const [showCompleted, setShowCompleted] = useState(false);
+  const [showTrash, setShowTrash] = useState(false);
   const [inboxTasks, setInboxTasks] = useState<InboxTask[]>([]);
   const [loadingTasks, setLoadingTasks] = useState(true);
   const [creatingTask, setCreatingTask] = useState(false);
@@ -68,10 +69,10 @@ export function DesktopShell() {
   }, [requestCapture]);
 
   const refreshInbox = useCallback(async () => {
-    const tasks = await listInboxTasks(showCompleted);
+    const tasks = await listInboxTasks(showCompleted, showTrash);
     setInboxTasks(tasks);
     setLoadingTasks(false);
-  }, [showCompleted]);
+  }, [showCompleted, showTrash]);
 
   const runSync = useCallback(async () => {
     if (syncInFlight.current) return;
@@ -133,7 +134,10 @@ export function DesktopShell() {
     if (creatingTask) return;
     setCreatingTask(true);
     try {
-      if (showCompleted) setShowCompleted(false);
+      if (showCompleted || showTrash) {
+        setShowCompleted(false);
+        setShowTrash(false);
+      }
       const task = await createInboxTask(title);
       setInboxTasks((current) => [...current, task].sort((left, right) => left.position - right.position));
       setTaskDraft("");
@@ -172,9 +176,44 @@ export function DesktopShell() {
     }
   }
 
+  async function trashTask(taskId: string) {
+    if (busyTaskId) return;
+    setBusyTaskId(taskId);
+    try {
+      await moveInboxTaskToTrash(taskId);
+      await refreshInbox();
+      setNotice("Task moved to Trash. You can restore it from the Trash view.");
+    } catch (error) {
+      setNotice(typeof error === "string" ? error : "Could not move the task to the Trash.");
+    } finally {
+      setBusyTaskId(null);
+    }
+  }
+
+  async function restoreTask(taskId: string) {
+    if (busyTaskId) return;
+    setBusyTaskId(taskId);
+    try {
+      await restoreInboxTask(taskId);
+      await refreshInbox();
+      setNotice("Task restored to the Inbox.");
+    } catch (error) {
+      setNotice(typeof error === "string" ? error : "Could not restore the task.");
+    } finally {
+      setBusyTaskId(null);
+    }
+  }
+
   function toggleCompletedView() {
     setLoadingTasks(true);
+    setShowTrash(false);
     setShowCompleted((current) => !current);
+  }
+
+  function toggleTrashView() {
+    setLoadingTasks(true);
+    setShowCompleted(false);
+    setShowTrash((current) => !current);
   }
 
   async function handleSyncButton() {
@@ -257,7 +296,7 @@ export function DesktopShell() {
       </aside>
 
       <main className="main-panel">
-        {activeView === "Inbox" ? <InboxScreen captureRequest={captureRequest} draft={taskDraft} tasks={inboxTasks} showCompleted={showCompleted} loadingTasks={loadingTasks} creatingTask={creatingTask} busyTaskId={busyTaskId} onDraftChange={setTaskDraft} onCreateTask={createTask} onToggleCompleted={toggleCompletedView} onUpdateTask={saveTask} onCompleteTask={(taskId, completed) => { void completeTask(taskId, completed); }} onUnavailable={showUnavailable} /> : (
+        {activeView === "Inbox" ? <InboxScreen captureRequest={captureRequest} draft={taskDraft} tasks={inboxTasks} showCompleted={showCompleted} showTrash={showTrash} loadingTasks={loadingTasks} creatingTask={creatingTask} busyTaskId={busyTaskId} onDraftChange={setTaskDraft} onCreateTask={createTask} onToggleCompleted={toggleCompletedView} onToggleTrash={toggleTrashView} onUpdateTask={saveTask} onCompleteTask={(taskId, completed) => { void completeTask(taskId, completed); }} onTrashTask={(taskId) => { void trashTask(taskId); }} onRestoreTask={(taskId) => { void restoreTask(taskId); }} onUnavailable={showUnavailable} /> : (
           <section className="placeholder-view">
             <div className="view-header">
               <button className="icon-button header-sidebar-toggle" type="button" aria-label="Toggle sidebar" onClick={() => document.body.classList.toggle("sidebar-hidden")}><Icon name="sidebar" /></button>

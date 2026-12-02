@@ -1,7 +1,7 @@
 export type IconName =
   | "workspace" | "search" | "add" | "inbox" | "today" | "upcoming" | "next" | "waiting"
   | "calendar" | "anytime" | "someday" | "focus" | "more" | "folder" | "label" | "schedule"
-  | "notifications" | "messages" | "sync" | "sidebar" | "filter" | "display" | "help" | "priority" | "chevron" | "close" | "check";
+  | "notifications" | "messages" | "sync" | "sidebar" | "filter" | "display" | "help" | "priority" | "chevron" | "close" | "check" | "restore";
 
 const paths: Record<IconName, string> = {
   workspace: "M4 5.5 12 2l8 3.5v13L12 22l-8-3.5z M4 5.5l8 3.5 8-3.5 M12 9v13",
@@ -31,6 +31,7 @@ const paths: Record<IconName, string> = {
   chevron: "m7 10 5 5 5-5",
   close: "m18 6-12 12M6 6l12 12",
   check: "m5 12 4 4L19 6",
+  restore: "M9 14 4 9l5-5 M4 9h11a5 5 0 1 1-5 5",
 };
 
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {

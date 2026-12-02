@@ -20,8 +20,8 @@ export interface SyncStatus {
   message: string | null;
 }
 
-export function listInboxTasks(includeCompleted: boolean): Promise<InboxTask[]> {
-  return invoke<InboxTask[]>("list_inbox_tasks", { includeCompleted });
+export function listInboxTasks(includeCompleted: boolean, includeDeleted: boolean): Promise<InboxTask[]> {
+  return invoke<InboxTask[]>("list_inbox_tasks", { includeCompleted, includeDeleted });
 }
 
 export function createInboxTask(title: string): Promise<InboxTask> {
@@ -34,6 +34,14 @@ export function updateInboxTask(taskId: string, title: string, description: stri
 
 export function setInboxTaskCompleted(taskId: string, completed: boolean): Promise<void> {
   return invoke<void>("set_inbox_task_completed", { taskId, completed });
+}
+
+export function moveInboxTaskToTrash(taskId: string): Promise<void> {
+  return invoke<void>("move_inbox_task_to_trash", { taskId });
+}
+
+export function restoreInboxTask(taskId: string): Promise<void> {
+  return invoke<void>("restore_inbox_task", { taskId });
 }
 
 export function getSyncStatus(): Promise<SyncStatus> {

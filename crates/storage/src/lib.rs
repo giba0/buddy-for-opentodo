@@ -248,7 +248,7 @@ impl LocalStore {
             return Err("The task description is too long".into());
         }
         let tx = self.connection.transaction().map_err(storage_error)?;
-        let mut fields = load_task_fields(&tx, server_origin, user_id, task_id)?;
+        let mut fields = load_task_fields(&tx, server_origin, user_id, task_id, false)?;
         if fields
             .get("notes_doc")
             .and_then(Value::as_str)
@@ -283,7 +283,7 @@ impl LocalStore {
         completed: bool,
     ) -> Result<(), String> {
         let tx = self.connection.transaction().map_err(storage_error)?;
-        let mut fields = load_task_fields(&tx, server_origin, user_id, task_id)?;
+        let mut fields = load_task_fields(&tx, server_origin, user_id, task_id, false)?;
         if completed {
             if fields
                 .get("recurrence")
@@ -343,6 +343,65 @@ impl LocalStore {
         tx.commit().map_err(storage_error)
     }
 
+    pub fn move_inbox_task_to_trash(
+        &mut self,
+        server_origin: &str,
+        user_id: &str,
+        task_id: &str,
+    ) -> Result<(), String> {
+        let tx = self.connection.transaction().map_err(storage_error)?;
+        let mut fields = load_task_fields(&tx, server_origin, user_id, task_id, false)?;
+        if fields
+            .get("recurrence")
+            .is_some_and(|value| !value.is_null() && value.as_str() != Some(""))
+            || fields
+                .get("series_id")
+                .is_some_and(|value| !value.is_null() && value.as_str() != Some(""))
+        {
+            return Err(
+                "Recurring task deletion is not supported in this desktop build yet".into(),
+            );
+        }
+        let child_count: i64 = tx
+            .query_row(
+                "SELECT COUNT(*) FROM entities WHERE server_origin = ?1 AND user_id = ?2 AND entity_type = 'task' AND json_extract(fields_json, '$.parent_id') = ?3 AND json_extract(fields_json, '$.deleted_at') IS NULL",
+                params![server_origin, user_id, task_id],
+                |row| row.get(0),
+            )
+            .map_err(storage_error)?;
+        if child_count > 0 {
+            return Err("Subtask deletion is not supported in this desktop build yet".into());
+        }
+        persist_task_fields(
+            &tx,
+            server_origin,
+            user_id,
+            task_id,
+            &mut fields,
+            &[("deleted_at", json!(unix_time_millis()?))],
+        )?;
+        tx.commit().map_err(storage_error)
+    }
+
+    pub fn restore_inbox_task(
+        &mut self,
+        server_origin: &str,
+        user_id: &str,
+        task_id: &str,
+    ) -> Result<(), String> {
+        let tx = self.connection.transaction().map_err(storage_error)?;
+        let mut fields = load_task_fields(&tx, server_origin, user_id, task_id, true)?;
+        persist_task_fields(
+            &tx,
+            server_origin,
+            user_id,
+            task_id,
+            &mut fields,
+            &[("deleted_at", Value::Null)],
+        )?;
+        tx.commit().map_err(storage_error)
+    }
+
     fn get_inbox_task(
         &self,
         server_origin: &str,
@@ -377,16 +436,23 @@ impl LocalStore {
         server_origin: &str,
         user_id: &str,
         include_completed: bool,
+        include_deleted: bool,
     ) -> Result<Vec<InboxTask>, String> {
         let mut statement = self
             .connection
             .prepare(
-                "SELECT e.entity_id, COALESCE(json_extract(e.fields_json, '$.title'), ''), COALESCE(json_extract(e.fields_json, '$.description'), ''), COALESCE(json_extract(e.fields_json, '$.priority'), 4), COALESCE(json_extract(e.fields_json, '$.created_at'), 0), COALESCE(CAST(json_extract(e.fields_json, '$.position') AS REAL), 0), EXISTS(SELECT 1 FROM outbox o WHERE o.server_origin = e.server_origin AND o.user_id = e.user_id AND o.entity_type = e.entity_type AND o.entity_id = e.entity_id AND o.state IN ('pending', 'blocked')), COALESCE(json_extract(e.fields_json, '$.notes_doc'), '') <> '' FROM entities e WHERE e.server_origin = ?1 AND e.user_id = ?2 AND e.entity_type = 'task' AND json_extract(e.fields_json, '$.project_id') IS NULL AND json_extract(e.fields_json, '$.parent_id') IS NULL AND json_extract(e.fields_json, '$.deleted_at') IS NULL AND ((?3 = 1 AND json_extract(e.fields_json, '$.completed_at') IS NOT NULL) OR (?3 = 0 AND json_extract(e.fields_json, '$.completed_at') IS NULL)) ORDER BY COALESCE(CAST(json_extract(e.fields_json, '$.position') AS REAL), 0), e.entity_id LIMIT ?4",
+                "SELECT e.entity_id, COALESCE(json_extract(e.fields_json, '$.title'), ''), COALESCE(json_extract(e.fields_json, '$.description'), ''), COALESCE(json_extract(e.fields_json, '$.priority'), 4), COALESCE(json_extract(e.fields_json, '$.created_at'), 0), COALESCE(CAST(json_extract(e.fields_json, '$.position') AS REAL), 0), EXISTS(SELECT 1 FROM outbox o WHERE o.server_origin = e.server_origin AND o.user_id = e.user_id AND o.entity_type = e.entity_type AND o.entity_id = e.entity_id AND o.state IN ('pending', 'blocked')), COALESCE(json_extract(e.fields_json, '$.notes_doc'), '') <> '' FROM entities e WHERE e.server_origin = ?1 AND e.user_id = ?2 AND e.entity_type = 'task' AND json_extract(e.fields_json, '$.project_id') IS NULL AND json_extract(e.fields_json, '$.parent_id') IS NULL AND ((?4 = 1 AND json_extract(e.fields_json, '$.deleted_at') IS NOT NULL) OR (?4 = 0 AND json_extract(e.fields_json, '$.deleted_at') IS NULL AND ((?3 = 1 AND json_extract(e.fields_json, '$.completed_at') IS NOT NULL) OR (?3 = 0 AND json_extract(e.fields_json, '$.completed_at') IS NULL)))) ORDER BY CASE WHEN ?4 = 1 THEN json_extract(e.fields_json, '$.deleted_at') END DESC, COALESCE(CAST(json_extract(e.fields_json, '$.position') AS REAL), 0), e.entity_id LIMIT ?5",
             )
             .map_err(storage_error)?;
         let rows = statement
             .query_map(
-                params![server_origin, user_id, include_completed, INBOX_PAGE_SIZE],
+                params![
+                    server_origin,
+                    user_id,
+                    include_completed,
+                    include_deleted,
+                    INBOX_PAGE_SIZE
+                ],
                 |row| {
                     Ok(InboxTask {
                         id: row.get(0)?,
@@ -759,11 +825,12 @@ fn load_task_fields(
     server_origin: &str,
     user_id: &str,
     task_id: &str,
+    include_deleted: bool,
 ) -> Result<Map<String, Value>, String> {
     let fields_json: String = tx
         .query_row(
-            "SELECT fields_json FROM entities WHERE server_origin = ?1 AND user_id = ?2 AND entity_type = 'task' AND entity_id = ?3 AND json_extract(fields_json, '$.project_id') IS NULL AND json_extract(fields_json, '$.parent_id') IS NULL AND json_extract(fields_json, '$.deleted_at') IS NULL",
-            params![server_origin, user_id, task_id],
+            "SELECT fields_json FROM entities WHERE server_origin = ?1 AND user_id = ?2 AND entity_type = 'task' AND entity_id = ?3 AND json_extract(fields_json, '$.project_id') IS NULL AND json_extract(fields_json, '$.parent_id') IS NULL AND ((?4 = 1 AND json_extract(fields_json, '$.deleted_at') IS NOT NULL) OR (?4 = 0 AND json_extract(fields_json, '$.deleted_at') IS NULL))",
+            params![server_origin, user_id, task_id, include_deleted],
             |row| row.get(0),
         )
         .optional()

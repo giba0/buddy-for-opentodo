@@ -118,6 +118,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .task-check:hover { border-color: #5276c2; background: #f0f4ff; }
 .task-check:disabled { opacity: .5; }
 .task-check.is-checked { display: grid; place-items: center; border-color: #5478c4; background: #5478c4; color: #fff; }
+.task-check.is-restore { display: grid; flex-basis: 23px; width: 23px; height: 23px; place-items: center; border-radius: 6px; border-color: #d7deea; background: #fff; color: #657693; }
+.task-check.is-restore:hover { border-color: #9cb3ea; color: #456bc3; }
 .task-title { flex: 1; min-width: 0; padding: 7px 0; border: 0; background: transparent; color: inherit; text-align: left; overflow-wrap: anywhere; font-size: 12px; }
 .task-title:focus-visible { border-radius: 3px; outline: 2px solid #8da7e0; outline-offset: 3px; }
 .task-sync-state { padding: 4px 7px; border: 1px solid #e5e9f0; border-radius: 5px; color: #8792a3; font-size: 9px; white-space: nowrap; }

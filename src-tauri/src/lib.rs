@@ -207,12 +207,18 @@ async fn list_inbox_tasks(
     app: AppHandle,
     state: State<'_, AppState>,
     include_completed: bool,
+    include_deleted: bool,
 ) -> Result<Vec<opentodo_storage::InboxTask>, String> {
     let account = state.require_active_account()?;
     let path = local_database_path(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let store = opentodo_storage::LocalStore::open(path)?;
-        store.list_inbox_tasks(&account.server_origin, &account.user_id, include_completed)
+        store.list_inbox_tasks(
+            &account.server_origin,
+            &account.user_id,
+            include_completed,
+            include_deleted,
+        )
     })
     .await
     .map_err(|_| "Could not read local tasks")?
@@ -286,6 +292,42 @@ async fn set_inbox_task_completed(
     Ok(())
 }
 
+#[tauri::command]
+async fn move_inbox_task_to_trash(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    task_id: String,
+) -> Result<(), String> {
+    let account = state.require_active_account()?;
+    let path = local_database_path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut store = opentodo_storage::LocalStore::open(path)?;
+        store.move_inbox_task_to_trash(&account.server_origin, &account.user_id, &task_id)
+    })
+    .await
+    .map_err(|_| "Could not move the task to the Trash")??;
+    state.sync_notify.notify_one();
+    Ok(())
+}
+
+#[tauri::command]
+async fn restore_inbox_task(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    task_id: String,
+) -> Result<(), String> {
+    let account = state.require_active_account()?;
+    let path = local_database_path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut store = opentodo_storage::LocalStore::open(path)?;
+        store.restore_inbox_task(&account.server_origin, &account.user_id, &task_id)
+    })
+    .await
+    .map_err(|_| "Could not restore the task")??;
+    state.sync_notify.notify_one();
+    Ok(())
+}
+
 fn local_database_path(app: &AppHandle) -> Result<PathBuf, String> {
     let directory = app
         .path()
@@ -348,7 +390,9 @@ pub fn run() {
             list_inbox_tasks,
             create_inbox_task,
             update_inbox_task,
-            set_inbox_task_completed
+            set_inbox_task_completed,
+            move_inbox_task_to_trash,
+            restore_inbox_task
         ])
         .run(tauri::generate_context!())
         .expect("Failed to run the desktop application");
