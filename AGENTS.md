@@ -2,7 +2,7 @@
 
 ## Purpose and current state
 
-Build an independent OpenTodo desktop client for macOS, Linux, and Windows with Tauri 2 and a Rust core. Use the OpenTodo web application as a reference for product concepts, workflows, capabilities, and keyboard/Vim behavior. Design an original desktop interface that adapts those workflows to desktop use; do not copy web screens as-is or treat pixel-level visual matching as a requirement. Add fast global capture, system tray integration, native notifications, and reliable offline synchronization. Todoist is a usability benchmark for desktop conveniences, not a screen template. Android and iOS are a second phase.
+Build an independent community OpenTodo desktop client for macOS, Linux, and Windows with Tauri 2. Load the configured OpenTodo HTTPS server's own web application in unprivileged WebViews so its interface, same-origin API, local-first data, and synchronization stay together. Use Rust for the native desktop shell and integrations. Add a polished global quick-capture window, system tray integration, native notifications, and reliable lifecycle behavior. Todoist is a usability benchmark for desktop conveniences, not a screen template. Android and iOS are a second phase.
 
 The repository contains an initial application scaffold. Product features, releases and cross-platform validation remain in progress. Do not describe planned behavior as implemented. The repository directory is `open-notes-desktop`; the public product name and application identifier are undecided. Do not imply official OpenTodo affiliation.
 
@@ -24,29 +24,29 @@ The repository contains an initial application scaffold. Product features, relea
 ## Decision authority
 
 - Accepted: Tauri 2, Rust core, three desktop platforms first, mobile second, English artifacts, MADR, SemVer, Conventional Commits, temporarily ignored documentation.
-- Owner-confirmed product requirement: use the OpenTodo web application as a product and interaction reference while creating an original desktop interface. Preserve supported workflows and keyboard/Vim conventions; do not require screen-by-screen visual parity or reuse web screens as-is. The initial local server/source baseline is v1.11.0. Todoist is a usability benchmark only.
-- Accepted: React/TypeScript with Vite is the desktop renderer inside Tauri. This supersedes ADR 0004's initial SvelteKit scaffold choice; it does not establish a performance advantage or require copying upstream UI composition.
-- Use the pinned OpenTodo web application as a visual and interaction reference only. Write original React components and styles; do not copy its application source or assets. Keep persistence and synchronization in Rust. The pinned v1.11.0 implementation is AGPL-3.0-only and owns IndexedDB/TypeScript sync; this is reference context, not permission to reuse those implementation files.
-- Proposed: SQLite implementation, HTTP/runtime libraries, exact module layout, numerical performance budgets, release automation, signing identity, and public branding.
+- Owner-confirmed product requirement: use the actual OpenTodo web interface and its existing synchronization implementation in the desktop app. Preserve OpenTodo workflows and keyboard/Vim conventions by loading the configured server origin. Todoist is a usability benchmark only.
+- The configured OpenTodo server supplies the React application and same-origin API. Do not copy or bundle its frontend source as part of this approach. The server's own UI version is the desktop runtime version; verify behavior against supported server versions.
+- The OpenTodo web application is AGPL-3.0-only. Preserve its identity and notices when displayed, but do not imply that this independent shell is official. Review the shell's own code license and any separately bundled assets/dependencies before distribution.
+- Rust is responsible for Tauri composition, system tray, global shortcuts, notifications, window lifecycle, and narrowly scoped native APIs. It is not the active source of task persistence or synchronization.
+- The existing Rust synchronization prototype is preserved as a fallback and historical implementation. Do not extend it or add new changes to commits while upstream synchronization is the selected runtime. Do not rewrite Git history; its existing committed source remains recoverable from prior commits.
+- Global quick capture is a dedicated, polished floating window that can appear above other applications while the main app remains available in the system tray. Reuse OpenTodo's task creation and quick-add behavior; do not create a second parser or sync path.
+- Proposed: server-origin/navigation policy details, exact native plugin set, numerical performance budgets, release automation, signing identity, and public product name.
 - Do not silently convert a proposal into an accepted decision. Resolve it with evidence and record its status and rationale. Do not reopen Tauri without new material evidence.
 - Use sequential MADR records in `docs/adr/`; preserve accepted history and supersede decisions explicitly.
 
 ## Engineering boundaries
 
-- Keep the reusable Rust domain and synchronization logic independent of Tauri and UI libraries.
-- Let Rust own persistence, synchronization, credentials, and native integrations. Keep the frontend focused on presentation, interaction, and bounded view state.
-- Use typed, narrow IPC commands with scoped Tauri capabilities. Do not expose arbitrary SQL, shell execution, arbitrary filesystem access, or credentials to the WebView.
-- Bundle the application interface locally. Treat server content, Markdown, attachment previews, and deep links as untrusted input.
-- Use the pinned OpenTodo web product as a reference for workflows and expected capabilities. Make desktop layout and interaction decisions deliberately; record material departures from upstream behavior, not ordinary visual differences.
-- Persist each local mutation and its queued operation atomically before reporting success. Persist incoming changes and their checkpoint atomically.
-- Follow the upstream sync specification and conformance fixtures; do not invent conflict semantics or treat REST CRUD as a substitute for full synchronization.
-- Isolate data by normalized server identity and account identity. Never replay one account's pending work with another account's credentials.
-- Never discard unsent work on authentication failure, timeout, or process exit. Make destructive sign-out choices explicit.
-- Store secrets in a platform credential store. Redact logs. Never commit credentials or use production accounts for automated tests.
-- Do not claim encrypted-account support before interoperability tests pass. Until then, detect and block incompatible accounts before content writes.
+- Keep native Rust integrations independent of the OpenTodo web application and UI libraries.
+- Let the upstream OpenTodo client own task persistence, account state, and synchronization. Keep Tauri IPC narrowly scoped to native functionality; do not move credentials or task content through broad commands.
+- Use typed, narrow IPC commands with scoped Tauri capabilities. Do not expose arbitrary SQL, shell execution, arbitrary filesystem access, or host-held credentials through WebView bridges. Preserve the upstream client's own authentication/session behavior.
+- Load only the configured OpenTodo HTTPS origin in remote WebViews. Assign no Tauri plugin capabilities to remote URLs; validate redirects and send external links to the system browser. Treat server content, Markdown, attachment previews, and deep links as untrusted input.
+- Preserve the upstream local-first storage, outbox, conflict, account, and synchronization semantics. Do not introduce a parallel task database or replay queue in Rust.
+- Keep the app resident only when the owner has chosen tray behavior; distinguish hiding a window from quitting the process. Do not assume Linux X11 and Wayland global shortcuts behave identically.
+- Preserve OpenTodo credential handling, cookies, origin, and browser storage. Redact logs and never commit credentials or use production accounts for automated tests.
+- Preserve upstream encryption behavior. Verify encrypted-account flows inside Tauri before claiming support; never bypass upstream safeguards for a server/account the loaded client cannot safely handle.
 - Route keyboard, menu, tray, and palette actions through a shared command model. Preserve text editing, input composition, focus, and accessibility.
 - Treat Linux X11 and Wayland as separate integration targets. Never claim cross-platform behavior from a macOS-only test.
-- Avoid tight polling loops, unbounded collections, full-dataset IPC payloads, and unnecessary background windows. Receiving remote changes while idle is required; use the verified server mechanism or bounded adaptive polling with lifecycle-aware backoff.
+- Avoid tight polling loops, unbounded collections, unnecessary background windows, and broad task-data IPC payloads. The quick-capture window must use the shared upstream client state and lifecycle.
 
 ## Quality and delivery
 
