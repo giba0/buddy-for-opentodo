@@ -21,7 +21,19 @@ pub async fn connect(input: &str, token: &str) -> Result<ConnectionResult, Strin
     let mut response = account_request(&client, &origin, token)
         .send()
         .await
-        .map_err(|_| "Could not reach the server securely".to_owned())?;
+        .map_err(|error| {
+            let category = if error.is_builder() {
+                "request construction"
+            } else if error.is_timeout() {
+                "timeout"
+            } else if error.is_connect() {
+                "connection or TLS"
+            } else {
+                "HTTP transport"
+            };
+            let detail = error.without_url().to_string().replace(token, "[redacted]");
+            format!("Could not reach the server securely ({category}: {detail})")
+        })?;
     let status = response.status();
     if !status.is_success() && status != reqwest::StatusCode::UNAUTHORIZED {
         return Err("Could not verify the account with this token".into());
