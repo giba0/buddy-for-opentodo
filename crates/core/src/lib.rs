@@ -56,3 +56,40 @@ impl ServerHealth {
         Ok(health)
     }
 }
+
+#[derive(Debug, serde::Deserialize)]
+pub struct AccountUser {
+    pub id: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct AccountAuth {
+    pub method: String,
+    pub scope: String,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct AccountEncryption {
+    pub enabled: bool,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct AccountInfo {
+    pub user: AccountUser,
+    pub auth: AccountAuth,
+    pub encryption: AccountEncryption,
+}
+
+impl AccountInfo {
+    pub fn from_json(bytes: &[u8]) -> Result<Self, &'static str> {
+        let account: Self =
+            serde_json::from_slice(bytes).map_err(|_| "Invalid account response")?;
+        if account.user.id.trim().is_empty()
+            || account.auth.method != "token"
+            || account.auth.scope.trim().is_empty()
+        {
+            return Err("Invalid account identity or token scope");
+        }
+        Ok(account)
+    }
+}

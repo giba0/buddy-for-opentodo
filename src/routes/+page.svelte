@@ -5,6 +5,9 @@
   let serverUrl = $state("");
   let message = $state("");
   let checking = $state(false);
+  let token = $state("");
+  let accountMessage = $state("");
+  let connecting = $state(false);
 
   async function checkServer(event: SubmitEvent) {
     event.preventDefault();
@@ -20,6 +23,22 @@
       checking = false;
     }
   }
+  async function connectAccount(event: SubmitEvent) {
+    event.preventDefault();
+    if (connecting) return;
+    connecting = true;
+    accountMessage = "Verifying token...";
+    const submittedToken = token;
+    token = "";
+    try {
+      const account = await invoke<{ scope: string; encrypted: boolean }>("connect_account", { url: serverUrl, token: submittedToken });
+      accountMessage = `Token saved securely. Scope: ${account.scope}. ${account.encrypted ? "Encrypted account: synchronization is not yet supported." : "Synchronization is under development."}`;
+    } catch (error) {
+      accountMessage = typeof error === "string" ? error : "Could not connect the account.";
+    } finally {
+      connecting = false;
+    }
+  }
 </script>
 
 <main>
@@ -31,7 +50,13 @@
     <button type="submit" disabled={checking}>{checking ? "Checking..." : "Check server"}</button>
   </form>
   <p role="status" aria-live="polite">{message}</p>
-  <p>Sign-in and task synchronization are under development.</p>
+  <form onsubmit={connectAccount}>
+    <label for="token">API token</label>
+    <input id="token" type="password" bind:value={token} required autocomplete="off" />
+    <button type="submit" disabled={connecting || !serverUrl}>{connecting ? "Verifying..." : "Verify and save token"}</button>
+  </form>
+  <p role="status" aria-live="polite">{accountMessage}</p>
+  <p>Task synchronization is under development.</p>
 </main>
 
 <style>
