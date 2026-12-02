@@ -5,6 +5,7 @@ import { ServerConnection } from "./components/ServerConnection";
 
 interface ConnectionResult {
   serverUrl: string;
+  accountId: string;
   scope: string;
   encrypted: boolean;
 }

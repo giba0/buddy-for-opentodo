@@ -5,9 +5,10 @@ use opentodo_core::{AccountInfo, ServerOrigin};
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConnectionResult {
-    server_url: String,
-    scope: String,
-    encrypted: bool,
+    pub server_url: String,
+    pub account_id: String,
+    pub scope: String,
+    pub encrypted: bool,
 }
 
 #[derive(serde::Serialize)]
@@ -78,11 +79,12 @@ pub async fn connect(input: &str, token: &str) -> Result<ConnectionResult, Strin
     save_token(origin.as_str(), &account.user.id, token)?;
     let locator = AccountLocator {
         server_url: origin.as_str().to_owned(),
-        user_id: account.user.id,
+        user_id: account.user.id.clone(),
     };
     save_locator(&locator)?;
     Ok(ConnectionResult {
         server_url: origin.as_str().to_owned(),
+        account_id: account.user.id,
         scope: account.auth.scope,
         encrypted: account.encryption.enabled,
     })
@@ -181,6 +183,7 @@ pub async fn restore_account() -> AccountRestoreResult {
     AccountRestoreResult::Restored {
         account: ConnectionResult {
             server_url: origin.as_str().to_owned(),
+            account_id: account.user.id,
             scope: account.auth.scope,
             encrypted: account.encryption.enabled,
         },

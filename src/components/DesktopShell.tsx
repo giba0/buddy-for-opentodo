@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { InboxScreen } from "./InboxScreen";
 import { Icon, type IconName } from "./Icon";
+import { createInboxTask, listInboxTasks, type InboxTask } from "../data/tasks";
 
 interface NavigationItem {
   label: string;
@@ -36,6 +37,9 @@ export function DesktopShell() {
   const [moreExpanded, setMoreExpanded] = useState(false);
   const [captureRequest, setCaptureRequest] = useState(0);
   const [taskDraft, setTaskDraft] = useState("");
+  const [inboxTasks, setInboxTasks] = useState<InboxTask[]>([]);
+  const [loadingTasks, setLoadingTasks] = useState(true);
+  const [creatingTask, setCreatingTask] = useState(false);
 
   const requestCapture = useCallback(() => {
     setActiveView("Inbox");
@@ -59,8 +63,32 @@ export function DesktopShell() {
     return () => window.removeEventListener("keydown", handleQuickCapture);
   }, [requestCapture]);
 
+  useEffect(() => {
+    let active = true;
+    void listInboxTasks()
+      .then((tasks) => { if (active) setInboxTasks(tasks); })
+      .catch(() => { if (active) setNotice("Could not load locally stored tasks."); })
+      .finally(() => { if (active) setLoadingTasks(false); });
+    return () => { active = false; };
+  }, []);
+
   function showUnavailable(label: string) {
     setNotice(`${label} is not available yet. Task storage and synchronization are under development.`);
+  }
+
+  async function createTask(title: string) {
+    if (creatingTask) return;
+    setCreatingTask(true);
+    try {
+      const task = await createInboxTask(title);
+      setInboxTasks((current) => [...current, task].sort((left, right) => left.position - right.position));
+      setTaskDraft("");
+      setNotice("");
+    } catch (error) {
+      setNotice(typeof error === "string" ? error : "Could not save the task locally.");
+    } finally {
+      setCreatingTask(false);
+    }
   }
 
   return (
@@ -121,7 +149,7 @@ export function DesktopShell() {
       </aside>
 
       <main className="main-panel">
-        {activeView === "Inbox" ? <InboxScreen captureRequest={captureRequest} draft={taskDraft} onDraftChange={setTaskDraft} onUnavailable={showUnavailable} /> : (
+        {activeView === "Inbox" ? <InboxScreen captureRequest={captureRequest} draft={taskDraft} tasks={inboxTasks} loadingTasks={loadingTasks} creatingTask={creatingTask} onDraftChange={setTaskDraft} onCreateTask={createTask} onUnavailable={showUnavailable} /> : (
           <section className="placeholder-view">
             <div className="view-header">
               <button className="icon-button header-sidebar-toggle" type="button" aria-label="Toggle sidebar" onClick={() => document.body.classList.toggle("sidebar-hidden")}><Icon name="sidebar" /></button>

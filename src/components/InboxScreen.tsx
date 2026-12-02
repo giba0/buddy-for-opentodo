@@ -1,5 +1,6 @@
 import { useEffect, useRef, type FormEvent } from "react";
 import { Icon, type IconName } from "./Icon";
+import type { InboxTask } from "../data/tasks";
 
 const captureActions: { label: string; icon: IconName }[] = [
   { label: "Pick a date", icon: "calendar" },
@@ -11,12 +12,20 @@ const captureActions: { label: string; icon: IconName }[] = [
 export function InboxScreen({
   captureRequest,
   draft,
+  tasks,
+  loadingTasks,
+  creatingTask,
   onDraftChange,
+  onCreateTask,
   onUnavailable,
 }: {
   captureRequest: number;
   draft: string;
+  tasks: InboxTask[];
+  loadingTasks: boolean;
+  creatingTask: boolean;
   onDraftChange: (draft: string) => void;
+  onCreateTask: (title: string) => void;
   onUnavailable: (label: string) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -27,7 +36,7 @@ export function InboxScreen({
 
   function submitDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (draft.trim()) onUnavailable("Task creation");
+    if (draft.trim() && !creatingTask) onCreateTask(draft);
   }
 
   return (
@@ -53,12 +62,23 @@ export function InboxScreen({
               <Icon name={action.icon} size={19} />
             </button>
           ))}
+          <button className="task-submit" type="submit" disabled={creatingTask || !draft.trim()}>{creatingTask ? "Saving…" : "Add"}</button>
           <kbd>Q</kbd>
         </div>
       </form>
 
-      <div className="inbox-content">
-        <div className="empty-inbox" aria-live="polite">
+      <div className={`inbox-content${tasks.length ? " has-tasks" : ""}`}>
+        {loadingTasks ? <p className="loading-tasks" role="status">Loading tasks from this device…</p> : tasks.length ? (
+          <ul className="task-list" aria-label="Inbox tasks">
+            {tasks.map((task) => (
+              <li className="task-row" key={task.id}>
+                <button className="task-check" type="button" aria-label={`Complete ${task.title}`} onClick={() => onUnavailable("Task completion")} />
+                <span className="task-title">{task.title}</span>
+                {task.pendingSync && <span className="task-sync-state">Pending sync</span>}
+              </li>
+            ))}
+          </ul>
+        ) : <div className="empty-inbox" aria-live="polite">
           <div className="empty-art" aria-hidden="true">
             <svg viewBox="0 0 150 112" fill="none">
               <path d="M22 94h106M31 89l16-6h56l16 6M47 83l8-21h40l8 21" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
@@ -70,8 +90,8 @@ export function InboxScreen({
           </div>
           <span className="empty-eyebrow">A clear place to start</span>
           <h2>Your inbox is ready for what’s next.</h2>
-          <p>Your server is connected. Tasks will show here when local storage and synchronization are available.</p>
-        </div>
+          <p>Your server is connected. New tasks are saved on this device and will stay pending until synchronization is implemented.</p>
+        </div>}
       </div>
     </section>
   );

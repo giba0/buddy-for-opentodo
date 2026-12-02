@@ -8,6 +8,7 @@ interface ServerHealth {
 
 interface ConnectionResult {
   serverUrl: string;
+  accountId: string;
   scope: string;
   encrypted: boolean;
 }
