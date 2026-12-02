@@ -35,9 +35,13 @@ struct AccountLocator {
     user_id: String,
 }
 
+#[cfg(target_os = "macos")]
 const TOKEN_KEYCHAIN_SERVICE: &str = "dev.local.opentodo.desktop";
+#[cfg(target_os = "macos")]
 const LOCATOR_KEYCHAIN_SERVICE: &str = "dev.local.opentodo.desktop.metadata";
+#[cfg(target_os = "macos")]
 const LOCATOR_KEYCHAIN_ACCOUNT: &str = "last-account";
+#[cfg(target_os = "macos")]
 const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
 const MAX_ACCOUNT_RESPONSE_BYTES: usize = 256 * 1024;
 
@@ -288,6 +292,7 @@ fn save_token(_origin: &str, _user_id: &str, _token: &str) -> Result<(), String>
     Err("Secure token storage is not yet available on this platform".into())
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn token_keychain_account(origin: &str, user_id: &str) -> String {
     format!("{origin}\n{user_id}")
 }

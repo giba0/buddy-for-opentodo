@@ -732,10 +732,10 @@ fn configure_capture_panel(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
-fn show_capture_panel_window(app: &AppHandle, _window: &WebviewWindow) -> Result<(), String> {
+fn show_capture_panel_window(_app: &AppHandle, _window: &WebviewWindow) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        let panel = app
+        let panel = _app
             .get_webview_panel(CAPTURE_WINDOW)
             .map_err(|_| "The native quick-capture panel is not ready")?;
         panel.show_and_make_key();
