@@ -1,0 +1,114 @@
+name: Desktop release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    name: Validate release source
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+          components: rustfmt, clippy
+      - run: npm ci
+      - run: npm run check
+      - run: npm run build
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
+
+  build-and-release:
+    name: Build ${{ matrix.platform }} (${{ matrix.architecture }})
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            architecture: arm64
+            rust-target: aarch64-apple-darwin
+            args: --target aarch64-apple-darwin
+          - platform: macos-latest
+            architecture: x64
+            rust-target: x86_64-apple-darwin
+            args: --target x86_64-apple-darwin
+          - platform: ubuntu-24.04
+            architecture: x64
+            rust-target: x86_64-unknown-linux-gnu
+            args: ""
+          - platform: windows-latest
+            architecture: x64
+            rust-target: x86_64-pc-windows-msvc
+            args: ""
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev \
+            libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.94.0
+          targets: ${{ startsWith(matrix.platform, 'macos-') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Validate release tag and package versions
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+
+          const packageVersion = JSON.parse(readFileSync('package.json', 'utf8')).version;
+          const tauriVersion = JSON.parse(readFileSync('src-tauri/tauri.conf.json', 'utf8')).version;
+          const cargoVersion = readFileSync('Cargo.toml', 'utf8').match(/^version = "([^"]+)"/m)?.[1];
+          const versions = [packageVersion, tauriVersion, cargoVersion];
+          if (versions.some((version) => !version) || new Set(versions).size !== 1) {
+            throw new Error(`Product versions do not match: ${versions.join(', ')}`);
+          }
+          if (process.env.RELEASE_TAG !== `v${packageVersion}`) {
+            throw new Error(`Release tag ${process.env.RELEASE_TAG} must match v${packageVersion}`);
+          }
+          NODE
+
+      - name: Build installers and attach release assets
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_SIGNING_IDENTITY: ${{ startsWith(matrix.platform, 'macos-') && '-' || '' }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: OpenTodo Desktop ${{ github.ref_name }}
+          releaseBody: |
+            Unofficial OpenTodo Desktop client release.
+
+            Download the installer for your operating system and architecture from the assets below. macOS and Windows builds are unsigned for now; macOS builds use ad-hoc signing and are not notarized.
+          releaseDraft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          args: ${{ matrix.args }}

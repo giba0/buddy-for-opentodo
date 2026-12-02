@@ -1,10 +1,13 @@
 {
   "$schema": "../gen/schemas/remote-schema.json",
   "identifier": "remote-notifications",
-  "description": "Allow the configured OpenTodo web client to show native notifications only.",
+  "description": "Allow the configured OpenTodo web client to check permission and show native notifications only.",
   "windows": ["server-main"],
   "remote": {
     "urls": ["https://*/*"]
   },
-  "permissions": ["notification:allow-notify"]
+  "permissions": [
+    "notification:allow-is-permission-granted",
+    "notification:allow-notify"
+  ]
 }

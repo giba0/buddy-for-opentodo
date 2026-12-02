@@ -339,13 +339,25 @@ fn local_database_path(app: &AppHandle) -> Result<PathBuf, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
-        .manage(AppState::default())
+        .manage(AppState::default());
+
+    #[cfg(target_os = "macos")]
+    let builder = builder.plugin(tauri_nspanel::init());
+
+    builder
         .manage(desktop::DesktopState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Focused(false)) && window.label() == "capture" {
-                let _ = window.hide();
+                let window = window.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                    if window.is_visible().unwrap_or(false) && !window.is_focused().unwrap_or(false)
+                    {
+                        let _ = window.hide();
+                    }
+                });
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if matches!(window.label(), "main" | "server-main" | "capture") {
@@ -360,6 +372,11 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             application_status,
+            desktop::show_capture_panel,
+            desktop::get_capture_shortcut,
+            desktop::set_capture_shortcut,
+            desktop::get_show_main_shortcut,
+            desktop::set_show_main_shortcut,
             desktop::connect_server,
             check_server,
             connect_account,

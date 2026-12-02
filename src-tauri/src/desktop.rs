@@ -2,21 +2,41 @@ use std::{
     fs::{self, File},
     io::Write,
     path::PathBuf,
+    str::FromStr,
     sync::Mutex,
 };
 
 use reqwest::Url;
+#[cfg(target_os = "macos")]
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
     AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
+#[cfg(target_os = "macos")]
+use tauri_nspanel::{
+    CollectionBehavior, ManagerExt as PanelManagerExt, PanelLevel, StyleMask,
+    WebviewWindowExt as PanelWindowExt,
+};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
-use tauri_plugin_notification::NotificationExt;
+
+#[cfg(target_os = "macos")]
+tauri_nspanel::tauri_panel! {
+    panel!(QuickCapturePanel {
+        config: {
+            can_become_key_window: true,
+            can_become_main_window: false,
+            is_floating_panel: true
+        }
+    })
+}
 
 const MAIN_WINDOW: &str = "server-main";
 const CAPTURE_WINDOW: &str = "capture";
 const SERVER_ORIGIN_FILE: &str = "server-origin.txt";
+const CAPTURE_SHORTCUT_FILE: &str = "quick-capture-shortcut.txt";
+const SHOW_MAIN_SHORTCUT_FILE: &str = "show-main-window-shortcut.txt";
 
 const NOTIFICATION_BRIDGE_SCRIPT: &str = r#"
 (() => {
@@ -26,42 +46,82 @@ const NOTIFICATION_BRIDGE_SCRIPT: &str = r#"
   const seen = new Set();
   const recentReminders = new Map();
   let initialized = false;
-  const sendNativeNotification = (title, body) => {
-    if (typeof window.Notification !== 'function') return false;
-    new window.Notification(title, { body });
-    return true;
+  const sendNativeNotification = async (title, body) => {
+    const notifications = window.__TAURI__?.notification;
+    if (typeof notifications?.sendNotification !== 'function') return false;
+    try {
+      if (typeof notifications.isPermissionGranted === 'function'
+        && !(await notifications.isPermissionGranted())) return false;
+      await notifications.sendNotification({ title, body });
+      return true;
+    } catch {
+      return false;
+    }
   };
-  const nativeNotification = (kind) => {
+  const nativeNotification = async (kind) => {
     const body = kind === 'assigned'
       ? 'A task was assigned to you.'
       : 'You have a new OpenTodo notification.';
-    sendNativeNotification('OpenTodo', body);
+    await sendNativeNotification('OpenTodo', body);
   };
 
-  const nativeReminder = (node) => {
-    // The upstream client and service worker already use the native Web Notification shim while hidden.
+  const nativeReminder = async (node) => {
+    // The upstream client already sends hidden-window reminders through its native notification path.
     if (document.visibilityState !== 'visible') return;
     if (!(node instanceof Element) || node.getAttribute('role') !== 'alertdialog') return;
     if (!node.querySelector('[data-reminder-first]')) return;
-    const label = node.getAttribute('aria-label') || '';
+    if (node.dataset.opentodoNativeReminder === 'true'
+      || node.dataset.opentodoNativeReminderPending === 'true') return;
+
+    const task = node.querySelector(':scope > div:first-child > button');
+    const title = task?.querySelector('p')?.textContent?.trim() || 'OpenTodo reminder';
+    const body = task?.querySelectorAll('p')[1]?.textContent?.trim() || 'A reminder is due.';
+    const key = `${title}\n${body}`;
     const now = Date.now();
-    const lastShown = recentReminders.get(label) || 0;
-    if (now - lastShown < 60_000) return;
-    if (!sendNativeNotification('OpenTodo reminder', 'A reminder is due.')) return;
-    recentReminders.set(label, now);
+    const lastShown = recentReminders.get(key) || 0;
+    if (now - lastShown < 60_000) {
+      node.dataset.opentodoNativeReminder = 'true';
+      node.hidden = true;
+      return;
+    }
+    node.dataset.opentodoNativeReminderPending = 'true';
+    if (!(await sendNativeNotification(title, body))) {
+      delete node.dataset.opentodoNativeReminderPending;
+      return;
+    }
+
+    recentReminders.set(key, now);
     while (recentReminders.size > 100) recentReminders.delete(recentReminders.keys().next().value);
+    delete node.dataset.opentodoNativeReminderPending;
+    node.dataset.opentodoNativeReminder = 'true';
+    node.hidden = true;
+    node.setAttribute('aria-hidden', 'true');
+    node.querySelectorAll('button, [tabindex]').forEach((element) => element.setAttribute('tabindex', '-1'));
   };
 
-  const observeReminders = (root) => {
-    if (!(root instanceof Element)) return;
-    nativeReminder(root);
-    root.querySelectorAll('[role="alertdialog"]').forEach(nativeReminder);
+  const observeReminders = (target) => {
+    if (!(target instanceof Element)) return;
+    const alert = target.closest('[role="alertdialog"]');
+    if (alert) nativeReminder(alert);
+    if (target.matches('[role="alertdialog"]')) nativeReminder(target);
+    target.querySelectorAll('[role="alertdialog"]').forEach(nativeReminder);
   };
   new MutationObserver((records) => {
     for (const record of records) {
+      if (record.type === 'attributes') {
+        observeReminders(record.target);
+        continue;
+      }
+      observeReminders(record.target);
       for (const node of record.addedNodes) observeReminders(node);
     }
-  }).observe(document, { childList: true, subtree: true });
+  }).observe(document, {
+    attributes: true,
+    attributeFilter: ['data-reminder-first', 'role'],
+    childList: true,
+    subtree: true,
+  });
+  document.querySelectorAll('[role="alertdialog"]').forEach((node) => void nativeReminder(node));
 
   const originalFetch = window.fetch.bind(window);
   window.fetch = async (...args) => {
@@ -90,7 +150,7 @@ const NOTIFICATION_BRIDGE_SCRIPT: &str = r#"
           || notification.readAt != null
           || seen.has(notification.id)) continue;
         seen.add(notification.id);
-        nativeNotification(notification.kind);
+        await nativeNotification(notification.kind);
       }
       while (seen.size > 500) seen.delete(seen.values().next().value);
     } catch {
@@ -104,23 +164,7 @@ const NOTIFICATION_BRIDGE_SCRIPT: &str = r#"
 const QUICK_CAPTURE_SCRIPT: &str = r#"
 (() => {
   const url = new URL(window.location.href);
-  if (url.pathname.replace(/\/+$/, '') !== '/share' || url.searchParams.get('desktopCapture') !== '1') return;
-
-  const hideAfterLeavingCapture = () => {
-    if (window.location.pathname.replace(/\/+$/, '') === '/share') return;
-    const api = window.__TAURI__?.window;
-    if (!api?.getCurrentWindow) return;
-    void api.getCurrentWindow().hide().catch(() => undefined);
-  };
-  for (const method of ['pushState', 'replaceState']) {
-    const original = window.history[method].bind(window.history);
-    window.history[method] = (...args) => {
-      const result = original(...args);
-      queueMicrotask(hideAfterLeavingCapture);
-      return result;
-    };
-  }
-  window.addEventListener('popstate', hideAfterLeavingCapture);
+  if (url.pathname.replace(/\/+$/, '') !== '/settings/account' || url.searchParams.get('desktopCapture') !== '1') return;
 
   document.documentElement.dataset.opentodoDesktopCapture = 'true';
   const style = document.createElement('style');
@@ -134,90 +178,181 @@ const QUICK_CAPTURE_SCRIPT: &str = r#"
       margin: 0 !important;
       overflow: hidden !important;
       background: transparent !important;
+      color-scheme: light dark;
     }
-    html[data-opentodo-desktop-capture] #root { position: relative; }
-    html[data-opentodo-desktop-capture] #root::before {
-      position: fixed;
-      z-index: 0;
-      inset: 0;
-      background: rgb(18 24 38 / 14%);
-      backdrop-filter: blur(9px);
-      content: '';
-    }
-    html[data-opentodo-desktop-capture] #root > div[class*="min-h-full"][class*="justify-center"] {
-      position: relative;
-      z-index: 1;
-      display: flex !important;
-      width: 100% !important;
-      height: 100% !important;
-      min-height: 100% !important;
-      align-items: center !important;
-      padding: 18px !important;
-      background: transparent !important;
-    }
-    html[data-opentodo-desktop-capture] #root > div[class*="min-h-full"] > div[class*="max-w-lg"] {
-      width: 100% !important;
-      max-width: 860px !important;
-      max-height: calc(100% - 12px) !important;
-      overflow-y: auto !important;
-      padding: 22px 24px 18px !important;
-      border: 1px solid rgb(255 255 255 / 54%) !important;
-      border-radius: 18px !important;
-      background: color-mix(in srgb, var(--ot-surface, #fff) 91%, transparent) !important;
-      box-shadow: 0 28px 90px rgb(15 23 42 / 30%), 0 2px 8px rgb(15 23 42 / 12%) !important;
-      -webkit-backdrop-filter: blur(28px) saturate(1.35);
-      backdrop-filter: blur(28px) saturate(1.35);
-    }
-    html[data-opentodo-desktop-capture] #root > div[class*="min-h-full"] > div[class*="max-w-lg"] > div:first-child,
-    html[data-opentodo-desktop-capture] #root > div[class*="min-h-full"] > div[class*="max-w-lg"] > p.mb-3 {
-      display: none !important;
-    }
-    html[data-opentodo-desktop-capture] #share-capture { margin: 0 !important; }
-    html[data-opentodo-desktop-capture] #share-capture > div:first-child {
-      min-height: 58px !important;
-      align-items: center !important;
-      padding: 8px 11px !important;
-      border: 1px solid var(--ot-border, #d6dae2) !important;
-      border-radius: 12px !important;
-      background: color-mix(in srgb, var(--ot-surface, #fff) 78%, transparent) !important;
-    }
-    html[data-opentodo-desktop-capture] #share-capture textarea.quick-add-field {
-      min-height: 42px !important;
-      padding-top: 10px !important;
-      padding-bottom: 10px !important;
-      font-size: 19px !important;
-    }
-    html[data-opentodo-desktop-capture] #share-capture + label {
-      display: block !important;
-      margin-top: 12px !important;
-    }
-    html[data-opentodo-desktop-capture] #share-capture + label > span {
-      margin-bottom: 4px !important;
-      font-size: 12px !important;
-    }
-    html[data-opentodo-desktop-capture] #share-capture + label textarea {
-      min-height: 52px !important;
-      height: 52px !important;
-      padding: 9px 11px !important;
-      border-radius: 10px !important;
-      resize: vertical;
-    }
-    html[data-opentodo-desktop-capture] #share-capture + label + div { display: none !important; }
-    html[data-opentodo-desktop-capture] #share-capture ~ div.mt-4 { margin-top: 13px !important; }
-    html[data-opentodo-desktop-capture] #share-capture ~ div.mt-4 button {
-      min-height: 38px !important;
-      padding-right: 17px !important;
-      padding-left: 17px !important;
-      border-radius: 9px !important;
+    html[data-opentodo-desktop-capture] [data-opentodo-capture-hidden="true"] {
+      visibility: hidden !important;
+      pointer-events: none !important;
     }
   `;
   (document.head || document.documentElement).appendChild(style);
+
+  let quickAddWasOpen = false;
+  let opening = false;
+  let captureShown = false;
+  const quickAddDialog = () => document.querySelector('[data-testid="command-palette"] [data-bar-add]');
+  const hideCaptureWindow = () => {
+    const api = window.__TAURI__?.window;
+    if (api?.getCurrentWindow) void api.getCurrentWindow().hide().catch(() => undefined);
+  };
+  const revealCaptureWindow = () => {
+    if (captureShown) return;
+    const invoke = window.__TAURI__?.core?.invoke;
+    if (typeof invoke !== 'function') return;
+    captureShown = true;
+    void invoke('show_capture_panel').catch(() => { captureShown = false; });
+  };
+  const isolateQuickAdd = (dialog) => {
+    let branch = dialog;
+    while (branch.parentElement) {
+      const parent = branch.parentElement;
+      for (const sibling of parent.children) {
+        if (sibling !== branch && !sibling.contains(dialog)) {
+          sibling.setAttribute('data-opentodo-capture-hidden', 'true');
+        }
+      }
+      if (parent === document.body) break;
+      branch = parent;
+    }
+    let ancestor = dialog.parentElement;
+    while (ancestor && ancestor !== document.body) {
+      ancestor.style.setProperty('background', 'transparent', 'important');
+      ancestor.style.setProperty('box-shadow', 'none', 'important');
+      ancestor = ancestor.parentElement;
+    }
+  };
+  const openQuickAdd = () => {
+    if (opening || quickAddDialog()) return;
+    const button = document.querySelector('[data-add-task-button]');
+    if (!(button instanceof HTMLButtonElement) || button.disabled) return;
+    opening = true;
+    button.click();
+    requestAnimationFrame(() => {
+      opening = false;
+      const field = quickAddDialog()?.querySelector('textarea');
+      if (field instanceof HTMLTextAreaElement) {
+        quickAddWasOpen = true;
+        field.focus();
+      }
+    });
+  };
+  const observeQuickAdd = () => {
+    const field = quickAddDialog()?.querySelector('textarea');
+    if (field instanceof HTMLTextAreaElement) {
+      const dialog = field.closest('[data-testid="command-palette"]');
+      if (dialog) isolateQuickAdd(dialog);
+      if (!quickAddWasOpen) field.focus();
+      quickAddWasOpen = true;
+      revealCaptureWindow();
+      return;
+    }
+    if (quickAddWasOpen && !opening) {
+      quickAddWasOpen = false;
+      hideCaptureWindow();
+      return;
+    }
+    openQuickAdd();
+  };
+  new MutationObserver(observeQuickAdd).observe(document, { childList: true, subtree: true });
+  window.addEventListener('focus', () => requestAnimationFrame(() => {
+    const field = quickAddDialog()?.querySelector('textarea');
+    if (field instanceof HTMLTextAreaElement) {
+      field.focus();
+      revealCaptureWindow();
+    } else {
+      openQuickAdd();
+    }
+  }));
+  document.addEventListener('DOMContentLoaded', observeQuickAdd, { once: true });
+  observeQuickAdd();
 })();
 "#;
 
-#[derive(Default)]
 pub struct DesktopState {
     server_origin: Mutex<Option<Url>>,
+    capture_shortcut: Mutex<Option<String>>,
+    show_main_shortcut: Mutex<Option<String>>,
+    capture_menu_item: Mutex<Option<MenuItem<tauri::Wry>>>,
+}
+
+impl Default for DesktopState {
+    fn default() -> Self {
+        Self {
+            server_origin: Mutex::new(None),
+            capture_shortcut: Mutex::new(None),
+            show_main_shortcut: Mutex::new(None),
+            capture_menu_item: Mutex::new(None),
+        }
+    }
+}
+
+#[tauri::command]
+pub fn get_capture_shortcut(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+) -> Result<String, String> {
+    if window.label() != "desktop-settings" {
+        return Err("Shortcut settings are available only in the desktop settings window.".into());
+    }
+    current_capture_shortcut_text(&state)
+}
+
+#[tauri::command]
+pub fn show_capture_panel(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+    if window.label() != CAPTURE_WINDOW {
+        return Err("The capture panel can be shown only by its own window.".into());
+    }
+    show_capture_panel_window(&app, &window)
+}
+
+#[tauri::command]
+pub fn set_capture_shortcut(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    shortcut: String,
+) -> Result<String, String> {
+    if window.label() != "desktop-settings" {
+        return Err("Shortcut settings are available only in the desktop settings window.".into());
+    }
+
+    replace_shortcut(
+        &app,
+        &state.capture_shortcut,
+        &state.show_main_shortcut,
+        CAPTURE_SHORTCUT_FILE,
+        &shortcut,
+    )
+}
+
+#[tauri::command]
+pub fn get_show_main_shortcut(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+) -> Result<String, String> {
+    if window.label() != "desktop-settings" {
+        return Err("Shortcut settings are available only in the desktop settings window.".into());
+    }
+    current_shortcut_text(&state.show_main_shortcut)
+}
+
+#[tauri::command]
+pub fn set_show_main_shortcut(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    shortcut: String,
+) -> Result<String, String> {
+    if window.label() != "desktop-settings" {
+        return Err("Shortcut settings are available only in the desktop settings window.".into());
+    }
+    replace_shortcut(
+        &app,
+        &state.show_main_shortcut,
+        &state.capture_shortcut,
+        SHOW_MAIN_SHORTCUT_FILE,
+        &shortcut,
+    )
 }
 
 #[tauri::command]
@@ -243,6 +378,39 @@ pub fn connect_server(
 
 pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let state = app.state::<DesktopState>();
+    let stored_shortcut = read_capture_shortcut(app.handle())
+        .and_then(|value| {
+            Shortcut::from_str(&value)
+                .ok()
+                .map(|shortcut| shortcut.to_string())
+        })
+        .unwrap_or_else(default_capture_shortcut_text);
+    let show_main_shortcut = read_shortcut(app.handle(), SHOW_MAIN_SHORTCUT_FILE)
+        .and_then(|value| {
+            Shortcut::from_str(&value)
+                .ok()
+                .map(|shortcut| shortcut.to_string())
+        })
+        .unwrap_or_else(default_show_main_shortcut_text);
+    *state
+        .capture_shortcut
+        .lock()
+        .map_err(|_| std::io::Error::other("Could not initialize shortcut settings"))? =
+        Some(stored_shortcut.clone());
+    *state
+        .show_main_shortcut
+        .lock()
+        .map_err(|_| std::io::Error::other("Could not initialize window shortcut settings"))? =
+        Some(show_main_shortcut.clone());
+    if read_capture_shortcut(app.handle()).as_deref() != Some(stored_shortcut.as_str()) {
+        save_capture_shortcut(app.handle(), &stored_shortcut)?;
+    }
+    if read_shortcut(app.handle(), SHOW_MAIN_SHORTCUT_FILE).as_deref()
+        != Some(show_main_shortcut.as_str())
+    {
+        save_shortcut(app.handle(), SHOW_MAIN_SHORTCUT_FILE, &show_main_shortcut)?;
+    }
+
     if let Some(origin) = read_server_origin(app.handle()) {
         set_server_origin(&state, origin.clone()).map_err(std::io::Error::other)?;
         open_main_window(app.handle(), &origin).map_err(std::io::Error::other)?;
@@ -251,58 +419,126 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         }
     }
 
-    let show_item = MenuItem::with_id(app, "show-main", "Show OpenTodo", true, None::<&str>)?;
-    let capture_item = MenuItem::with_id(app, "quick-capture", "Add Task", true, None::<&str>)?;
-    let notifications_item = MenuItem::with_id(
+    let capture_item = MenuItem::with_id(
         app,
-        "test-native-notifications",
-        "Test Native Notifications",
+        "quick-capture",
+        "Add Task",
+        true,
+        Some(stored_shortcut.as_str()),
+    )?;
+    *state
+        .capture_menu_item
+        .lock()
+        .map_err(|_| std::io::Error::other("Could not initialize the tray shortcut label"))? =
+        Some(capture_item.clone());
+    let before_navigation = PredefinedMenuItem::separator(app)?;
+    let before_settings = PredefinedMenuItem::separator(app)?;
+    let before_quit = PredefinedMenuItem::separator(app)?;
+    let show_item = MenuItem::with_id(app, "show-main", "Show OpenTodo", true, None::<&str>)?;
+    let inbox_item = MenuItem::with_id(app, "view-inbox", "Inbox", true, None::<&str>)?;
+    let today_item = MenuItem::with_id(app, "view-today", "Today", true, None::<&str>)?;
+    let upcoming_item = MenuItem::with_id(app, "view-upcoming", "Upcoming", true, None::<&str>)?;
+    let calendar_item = MenuItem::with_id(app, "view-calendar", "Calendar", true, None::<&str>)?;
+    let settings_item = MenuItem::with_id(
+        app,
+        "desktop-settings",
+        "Keyboard Shortcut Settings…",
         true,
         None::<&str>,
     )?;
-    let separator = PredefinedMenuItem::separator(app)?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
         &[
             &capture_item,
+            &before_navigation,
             &show_item,
-            &notifications_item,
-            &separator,
+            &inbox_item,
+            &today_item,
+            &upcoming_item,
+            &calendar_item,
+            &before_settings,
+            &settings_item,
+            &before_quit,
             &quit_item,
         ],
     )?;
 
-    TrayIconBuilder::new()
-        .icon_templated(
-            app.default_window_icon()
-                .ok_or("The application tray icon is missing")?
-                .clone(),
-        )
+    let tray = TrayIconBuilder::with_id("main-tray")
         .tooltip("OpenTodo Desktop (Unofficial)")
-        .menu(&menu)
-        .show_menu_on_left_click(true)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "show-main" => show_main_window(app),
-            "quick-capture" => show_capture_window(app),
-            "test-native-notifications" => show_native_notification_test(app),
-            "quit" => app.exit(0),
-            _ => {}
-        })
-        .build(app)?;
+        .menu(&menu);
 
-    let shortcut = capture_shortcut();
+    #[cfg(target_os = "macos")]
+    let tray = tray
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            if matches!(
+                event,
+                TrayIconEvent::Click {
+                    button: MouseButton::Left,
+                    button_state: MouseButtonState::Up,
+                    ..
+                }
+            ) {
+                if let Err(error) = tray.show_menu() {
+                    eprintln!("Could not open the OpenTodo tray menu: {error}");
+                }
+            }
+        });
+
+    #[cfg(target_os = "macos")]
+    let tray = tray.icon_templated(tauri::image::Image::from_bytes(include_bytes!(
+        "../icons/tray-icon.png"
+    ))?);
+
+    #[cfg(not(target_os = "macos"))]
+    let tray = tray.icon(
+        app.default_window_icon()
+            .ok_or("The application tray icon is missing")?
+            .clone(),
+    );
+
+    tray.on_menu_event(|app, event| match event.id().as_ref() {
+        "show-main" => show_main_window(app),
+        "quick-capture" => show_capture_window(app),
+        "view-inbox" => navigate_main_to(app, ""),
+        "view-today" => navigate_main_to(app, "today"),
+        "view-upcoming" => navigate_main_to(app, "upcoming"),
+        "view-calendar" => navigate_main_to(app, "calendar"),
+        "desktop-settings" => open_desktop_settings(app),
+        "quit" => app.exit(0),
+        _ => {}
+    })
+    .build(app)?;
+
+    let shortcut = Shortcut::from_str(&stored_shortcut)?;
+    let show_main_shortcut = Shortcut::from_str(&show_main_shortcut)?;
     app.handle().plugin(
         tauri_plugin_global_shortcut::Builder::new()
             .with_handler(|app, shortcut, event| {
-                if shortcut == &capture_shortcut() && event.state() == ShortcutState::Pressed {
-                    show_capture_window(app);
+                let state = app.state::<DesktopState>();
+                if app
+                    .get_webview_window("desktop-settings")
+                    .is_some_and(|window| window.is_focused().unwrap_or(false))
+                {
+                    return;
+                }
+                let registered_shortcut = current_capture_shortcut(&state);
+                if event.state() == ShortcutState::Pressed {
+                    if registered_shortcut.as_ref() == Some(shortcut) {
+                        show_capture_window(app);
+                    } else if current_show_main_shortcut(&state).as_ref() == Some(shortcut) {
+                        show_main_window(app);
+                    }
                 }
             })
             .build(),
     )?;
     if let Err(error) = app.global_shortcut().register(shortcut) {
-        eprintln!("Could not register the default quick-capture shortcut: {error}");
+        eprintln!("Could not register the quick-capture shortcut: {error}");
+    }
+    if let Err(error) = app.global_shortcut().register(show_main_shortcut) {
+        eprintln!("Could not register the show-OpenTodo shortcut: {error}");
     }
 
     Ok(())
@@ -327,6 +563,53 @@ fn show_main_window(app: &AppHandle) {
     }
 }
 
+fn navigate_main_to(app: &AppHandle, route: &str) {
+    let state = app.state::<DesktopState>();
+    let Ok(origin) = current_server_origin(&state) else {
+        show_main_window(app);
+        return;
+    };
+    let Ok(url) = origin.join(route) else {
+        return;
+    };
+
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+        let _ = window.navigate(url);
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    } else if open_main_window(app, &origin).is_ok() {
+        if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+            let _ = window.navigate(url);
+            let _ = window.set_focus();
+        }
+    }
+}
+
+fn open_desktop_settings(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("desktop-settings") {
+        let _ = window.show();
+        let _ = window.set_focus();
+        return;
+    }
+
+    let window = WebviewWindowBuilder::new(
+        app,
+        "desktop-settings",
+        WebviewUrl::App("index.html".into()),
+    )
+    .title("OpenTodo Desktop Settings")
+    .inner_size(840.0, 500.0)
+    .min_inner_size(840.0, 500.0)
+    .resizable(false)
+    .initialization_script("window.__OPEN_TODO_DESKTOP_SETTINGS__ = true;")
+    .build();
+
+    if let Err(error) = window {
+        eprintln!("Could not open desktop settings: {error}");
+    }
+}
+
 fn show_capture_window(app: &AppHandle) {
     let state = app.state::<DesktopState>();
     let Ok(origin) = current_server_origin(&state) else {
@@ -338,13 +621,14 @@ fn show_capture_window(app: &AppHandle) {
         let url = capture_url(&origin);
         if window
             .url()
-            .map(|current| current.path().trim_end_matches('/') != "/share")
+            .map(|current| current.path().trim_end_matches('/') != "/settings/account")
             .unwrap_or(true)
         {
             let _ = window.navigate(url);
         }
-        let _ = window.show();
-        let _ = window.set_focus();
+        if let Err(error) = show_capture_panel_window(app, &window) {
+            eprintln!("Could not show quick capture: {error}");
+        }
         return;
     }
 
@@ -397,8 +681,8 @@ fn build_remote_window(
 
     if capture {
         builder = builder
-            .inner_size(900.0, 360.0)
-            .min_inner_size(760.0, 320.0)
+            .inner_size(1100.0, 720.0)
+            .min_inner_size(1100.0, 720.0)
             .resizable(false)
             .decorations(false)
             .transparent(true)
@@ -416,12 +700,55 @@ fn build_remote_window(
         .build()
         .map_err(|_| "Could not create an OpenTodo window")?;
     if capture {
-        window
-            .show()
-            .and_then(|_| window.set_focus())
-            .map_err(|_| "Could not show the quick-capture window")?;
+        configure_capture_panel(&window)?;
     }
+    let _ = window;
     Ok(())
+}
+
+fn configure_capture_panel(window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let panel = window
+            .to_panel::<QuickCapturePanel>()
+            .map_err(|_| "Could not create the native quick-capture panel")?;
+        panel
+            .set_style_mask(StyleMask::empty().borderless().nonactivating_panel().into())
+            .map_err(|_| "Could not configure the native quick-capture panel")?;
+        panel.set_collection_behavior(
+            CollectionBehavior::new()
+                .can_join_all_spaces()
+                .full_screen_auxiliary()
+                .into(),
+        );
+        panel.set_level(PanelLevel::Floating.value());
+        panel.set_floating_panel(true);
+        panel.set_hides_on_deactivate(false);
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
+
+    Ok(())
+}
+
+fn show_capture_panel_window(app: &AppHandle, _window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let panel = app
+            .get_webview_panel(CAPTURE_WINDOW)
+            .map_err(|_| "The native quick-capture panel is not ready")?;
+        panel.show_and_make_key();
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        _window
+            .show()
+            .and_then(|_| _window.set_focus())
+            .map_err(|_| "Could not show and focus quick capture".to_string())
+    }
 }
 
 fn open_external_url(url: &Url) {
@@ -436,22 +763,10 @@ fn open_external_url(url: &Url) {
     }
 }
 
-fn show_native_notification_test(app: &AppHandle) {
-    if let Err(error) = app
-        .notification()
-        .builder()
-        .title("OpenTodo Desktop")
-        .body("Native notifications are ready.")
-        .show()
-    {
-        eprintln!("Could not show a native notification: {error}");
-    }
-}
-
 fn capture_url(origin: &Url) -> Url {
     let mut url = origin
-        .join("share")
-        .expect("A validated origin accepts the capture route");
+        .join("settings/account")
+        .expect("A validated origin accepts the account settings route");
     url.query_pairs_mut().append_pair("desktopCapture", "1");
     url
 }
@@ -481,6 +796,40 @@ fn server_origin_path(app: &AppHandle) -> Result<PathBuf, String> {
         .map_err(|_| "Could not locate application settings storage")?;
     fs::create_dir_all(&directory).map_err(|_| "Could not prepare application settings storage")?;
     Ok(directory.join(SERVER_ORIGIN_FILE))
+}
+
+fn shortcut_path(app: &AppHandle, file_name: &str) -> Result<PathBuf, String> {
+    let directory = app
+        .path()
+        .app_config_dir()
+        .map_err(|_| "Could not locate application settings storage")?;
+    fs::create_dir_all(&directory).map_err(|_| "Could not prepare application settings storage")?;
+    Ok(directory.join(file_name))
+}
+
+fn save_capture_shortcut(app: &AppHandle, shortcut: &str) -> Result<(), String> {
+    save_shortcut(app, CAPTURE_SHORTCUT_FILE, shortcut)
+}
+
+fn save_shortcut(app: &AppHandle, file_name: &str, shortcut: &str) -> Result<(), String> {
+    let path = shortcut_path(app, file_name)?;
+    let temporary_path = path.with_extension("tmp");
+    let mut file = File::create(&temporary_path).map_err(|_| "Could not save the shortcut")?;
+    file.write_all(shortcut.as_bytes())
+        .and_then(|_| file.sync_all())
+        .map_err(|_| "Could not save the shortcut")?;
+    fs::rename(temporary_path, path).map_err(|_| "Could not save the shortcut".into())
+}
+
+fn read_capture_shortcut(app: &AppHandle) -> Option<String> {
+    read_shortcut(app, CAPTURE_SHORTCUT_FILE)
+}
+
+fn read_shortcut(app: &AppHandle, file_name: &str) -> Option<String> {
+    let path = shortcut_path(app, file_name).ok()?;
+    let value = fs::read_to_string(path).ok()?;
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_owned())
 }
 
 fn save_server_origin(app: &AppHandle, origin: &Url) -> Result<(), String> {
@@ -517,11 +866,103 @@ fn set_server_origin(state: &DesktopState, origin: Url) -> Result<(), String> {
     Ok(())
 }
 
-fn capture_shortcut() -> Shortcut {
-    #[cfg(target_os = "macos")]
-    let modifiers = Modifiers::SUPER | Modifiers::SHIFT;
-    #[cfg(not(target_os = "macos"))]
-    let modifiers = Modifiers::CONTROL | Modifiers::SHIFT;
+fn current_capture_shortcut_text(state: &DesktopState) -> Result<String, String> {
+    current_shortcut_text(&state.capture_shortcut)
+}
 
-    Shortcut::new(Some(modifiers), Code::Space)
+fn current_shortcut_text(shortcut: &Mutex<Option<String>>) -> Result<String, String> {
+    shortcut
+        .lock()
+        .map_err(|_| "Could not read the saved shortcut")?
+        .clone()
+        .ok_or_else(|| "No shortcut is configured.".into())
+}
+
+fn current_capture_shortcut(state: &DesktopState) -> Option<Shortcut> {
+    let value = state.capture_shortcut.lock().ok()?.clone()?;
+    Shortcut::from_str(&value).ok()
+}
+
+fn current_show_main_shortcut(state: &DesktopState) -> Option<Shortcut> {
+    let value = state.show_main_shortcut.lock().ok()?.clone()?;
+    Shortcut::from_str(&value).ok()
+}
+
+fn default_capture_shortcut_text() -> String {
+    #[cfg(target_os = "macos")]
+    let shortcut = Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::Space);
+    #[cfg(not(target_os = "macos"))]
+    let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
+
+    shortcut.to_string()
+}
+
+fn default_show_main_shortcut_text() -> String {
+    #[cfg(target_os = "macos")]
+    let shortcut = Shortcut::new(Some(Modifiers::SUPER | Modifiers::ALT), Code::KeyO);
+    #[cfg(not(target_os = "macos"))]
+    let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyO);
+
+    shortcut.to_string()
+}
+
+fn replace_shortcut(
+    app: &AppHandle,
+    current: &Mutex<Option<String>>,
+    other: &Mutex<Option<String>>,
+    file_name: &str,
+    shortcut: &str,
+) -> Result<String, String> {
+    let parsed = Shortcut::from_str(shortcut)
+        .map_err(|_| "Choose a supported key combination with a modifier.")?;
+    let required_modifiers = Modifiers::SUPER | Modifiers::CONTROL | Modifiers::ALT;
+    if !parsed.mods.intersects(required_modifiers) {
+        return Err("Use at least one of Command, Control, or Option with a key.".into());
+    }
+
+    let normalized = parsed.to_string();
+    let previous_text = current_shortcut_text(current)?;
+    let previous = Shortcut::from_str(&previous_text)
+        .map_err(|_| "The saved shortcut is invalid. Choose a new shortcut.")?;
+    if parsed == previous {
+        return Ok(normalized);
+    }
+
+    if current_shortcut_text(other)
+        .ok()
+        .and_then(|value| Shortcut::from_str(&value).ok())
+        == Some(parsed)
+    {
+        return Err("This shortcut is already assigned to another OpenTodo action.".into());
+    }
+
+    app.global_shortcut()
+        .register(parsed)
+        .map_err(|_| "That shortcut is already in use or unavailable. Choose another.")?;
+
+    if let Err(error) = save_shortcut(app, file_name, &normalized) {
+        let _ = app.global_shortcut().unregister(parsed);
+        return Err(error);
+    }
+
+    if let Err(error) = app.global_shortcut().unregister(previous) {
+        eprintln!("Could not unregister the previous desktop shortcut: {error}");
+    }
+    *current
+        .lock()
+        .map_err(|_| "Could not update the saved shortcut")? = Some(normalized.clone());
+    if file_name == CAPTURE_SHORTCUT_FILE {
+        let state = app.state::<DesktopState>();
+        let item = state
+            .capture_menu_item
+            .lock()
+            .ok()
+            .and_then(|item| item.clone());
+        if let Some(item) = item {
+            if let Err(error) = item.set_accelerator(Some(&normalized)) {
+                eprintln!("Could not update the Quick Add tray accelerator: {error}");
+            }
+        }
+    }
+    Ok(normalized)
 }

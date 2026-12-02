@@ -983,7 +983,7 @@ fn apply_incoming_ops(
                 .and_then(Value::as_i64)
                 .zip(clock.get("device").and_then(Value::as_str))
         });
-        let wins = existing_clock.map_or(true, |(ts, device)| {
+        let wins = existing_clock.is_none_or(|(ts, device)| {
             opentodo_core::sync::wins(operation.ts, &operation.device, ts, device)
         });
         if wins {

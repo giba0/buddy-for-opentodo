@@ -1,0 +1,137 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
+
+type ShortcutTarget = "quick-add" | "show-main";
+
+function displayShortcut(shortcut: string): string {
+  const order: Record<string, number> = { super: 0, ctrl: 1, control: 1, alt: 2, option: 2, shift: 3 };
+  return shortcut
+    .split("+")
+    .sort((left, right) => (order[left.trim().toLowerCase()] ?? 9) - (order[right.trim().toLowerCase()] ?? 9))
+    .map((part) => {
+      const key = part.trim();
+      if (key.toLowerCase() === "super") return "⌘";
+      if (key.toLowerCase() === "ctrl" || key.toLowerCase() === "control") return "⌃";
+      if (key.toLowerCase() === "shift") return "⇧";
+      if (key.toLowerCase() === "alt" || key.toLowerCase() === "option") return "⌥";
+      if (key.toLowerCase() === "space") return "Space";
+      return key.replace(/^Key/, "").replace(/^Digit/, "");
+    })
+    .join(" ");
+}
+
+function acceleratorFromEvent(event: KeyboardEvent): string | null {
+  if (["Meta", "Control", "Alt", "Shift"].includes(event.key)) return null;
+
+  const key = event.code;
+  if (!key) return null;
+
+  const modifiers: string[] = [];
+  if (event.metaKey) modifiers.push("Super");
+  if (event.ctrlKey) modifiers.push("Ctrl");
+  if (event.altKey) modifiers.push("Alt");
+  if (event.shiftKey) modifiers.push("Shift");
+  if (!modifiers.some((modifier) => modifier !== "Shift")) return null;
+
+  return [...modifiers, key].join("+");
+}
+
+const shortcutCommands: Record<ShortcutTarget, string> = {
+  "quick-add": "set_capture_shortcut",
+  "show-main": "set_show_main_shortcut",
+};
+
+export function DesktopPreferences() {
+  const modifierHint = navigator.platform.includes("Mac") ? "Command, Control, or Option" : "Control or Alt";
+  const [shortcuts, setShortcuts] = useState({ "quick-add": "Loading…", "show-main": "Loading…" });
+  const [recording, setRecording] = useState<ShortcutTarget | null>(null);
+  const [message, setMessage] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    void Promise.all([
+      invoke<string>("get_capture_shortcut"),
+      invoke<string>("get_show_main_shortcut"),
+    ])
+      .then(([quickAdd, showMain]) => setShortcuts({ "quick-add": quickAdd, "show-main": showMain }))
+      .catch(() => setMessage("Could not load the saved shortcuts."));
+  }, []);
+
+  useEffect(() => {
+    if (!recording || saving) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "Escape") {
+        setRecording(null);
+        setMessage("Shortcut change cancelled.");
+        return;
+      }
+
+      const accelerator = acceleratorFromEvent(event);
+      if (!accelerator) {
+        setMessage(`Use at least one of ${modifierHint} with a key.`);
+        return;
+      }
+
+      setSaving(true);
+      setMessage("Checking shortcut availability…");
+      void invoke<string>(shortcutCommands[recording], { shortcut: accelerator })
+        .then((saved) => {
+          setShortcuts((current) => ({ ...current, [recording]: saved }));
+          setRecording(null);
+          setMessage("Global shortcut updated.");
+        })
+        .catch((error: unknown) => {
+          setMessage(typeof error === "string" ? error : "Could not register this shortcut.");
+        })
+        .finally(() => setSaving(false));
+    };
+
+    window.addEventListener("keydown", handleKeyDown, true);
+    return () => window.removeEventListener("keydown", handleKeyDown, true);
+  }, [recording, saving, modifierHint]);
+
+  const renderShortcut = (target: ShortcutTarget, title: string, description: string) => (
+    <section className="shortcut-setting" aria-labelledby={`${target}-shortcut-title`}>
+      <div>
+        <h2 id={`${target}-shortcut-title`}>{title}</h2>
+        <p>{description}</p>
+      </div>
+      <div className="shortcut-control">
+        <kbd>{recording === target ? "Press a shortcut…" : displayShortcut(shortcuts[target])}</kbd>
+        <button
+          type="button"
+          onClick={() => {
+            setRecording(target);
+            setMessage("Press your new shortcut. Press Escape to cancel.");
+          }}
+          disabled={saving || shortcuts[target] === "Loading…"}
+          aria-pressed={recording === target}
+        >
+          {saving && recording === target ? "Saving…" : recording === target ? "Listening…" : "Change shortcut"}
+        </button>
+      </div>
+    </section>
+  );
+
+  return (
+    <main className="preferences-shell">
+      <section className="preferences-card" aria-labelledby="preferences-title">
+        <header className="preferences-header">
+          <div>
+            <p className="preferences-eyebrow">OPENTODO DESKTOP</p>
+            <h1 id="preferences-title">Desktop settings</h1>
+          </div>
+        </header>
+
+        {renderShortcut("quick-add", "Quick Add shortcut", "Open OpenTodo’s native task composer from anywhere, including while another app is full screen.")}
+        {renderShortcut("show-main", "Show OpenTodo shortcut", "Bring the main OpenTodo window to the front when the menu bar is hidden in full screen.")}
+
+        <p className="preferences-status" role="status" aria-live="polite">{message}</p>
+        <footer className="preferences-footer">Shortcuts must include {modifierHint}. Conflicting system shortcuts cannot be registered.</footer>
+      </section>
+    </main>
+  );
+}

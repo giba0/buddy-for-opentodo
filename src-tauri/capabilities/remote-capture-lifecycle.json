@@ -1,10 +1,14 @@
 {
   "$schema": "../gen/schemas/remote-schema.json",
   "identifier": "remote-capture-lifecycle",
-  "description": "Allow the OpenTodo quick-capture window to hide itself after a save or dismissal.",
+  "description": "Allow the OpenTodo QuickAdd capture window to show after it is ready, focus its input, and hide after dismissal.",
   "windows": ["capture"],
   "remote": {
     "urls": ["https://*/*"]
   },
-  "permissions": ["core:window:allow-hide"]
+  "permissions": [
+    "core:window:allow-hide",
+    "core:window:allow-show",
+    "core:window:allow-set-focus"
+  ]
 }

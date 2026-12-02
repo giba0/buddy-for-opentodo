@@ -30,6 +30,7 @@ The repository contains an initial application scaffold. Product features, relea
 - Rust is responsible for Tauri composition, system tray, global shortcuts, notifications, window lifecycle, and narrowly scoped native APIs. It is not the active source of task persistence or synchronization.
 - The existing Rust synchronization prototype is preserved as a fallback and historical implementation. Do not extend it or add new changes to commits while upstream synchronization is the selected runtime. Do not rewrite Git history; its existing committed source remains recoverable from prior commits.
 - Global quick capture is a dedicated, polished floating window that can appear above other applications while the main app remains available in the system tray. Reuse OpenTodo's task creation and quick-add behavior; do not create a second parser or sync path.
+- The capture window must open OpenTodo's native QuickAdd in Add mode from the server-origin app, isolate that dialog from the rest of the application shell, and preserve its natural-language parser. Do not restyle the `/share` route as the desktop capture UI.
 - Proposed: server-origin/navigation policy details, exact native plugin set, numerical performance budgets, release automation, signing identity, and public product name.
 - Do not silently convert a proposal into an accepted decision. Resolve it with evidence and record its status and rationale. Do not reopen Tauri without new material evidence.
 - Use sequential MADR records in `docs/adr/`; preserve accepted history and supersede decisions explicitly.
