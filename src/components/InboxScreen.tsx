@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, type FormEvent } from "react";
 import { Icon, type IconName } from "./Icon";
 
 const captureActions: { label: string; icon: IconName }[] = [
@@ -8,22 +8,22 @@ const captureActions: { label: string; icon: IconName }[] = [
   { label: "Label", icon: "label" },
 ];
 
-export function InboxScreen({ onUnavailable }: { onUnavailable: (label: string) => void }) {
+export function InboxScreen({
+  captureRequest,
+  draft,
+  onDraftChange,
+  onUnavailable,
+}: {
+  captureRequest: number;
+  draft: string;
+  onDraftChange: (draft: string) => void;
+  onUnavailable: (label: string) => void;
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
-  const [draft, setDraft] = useState("");
 
   useEffect(() => {
-    function handleShortcut(event: KeyboardEvent) {
-      const target = event.target;
-      const isEditing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-      if (event.key.toLowerCase() === "q" && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey && !isEditing) {
-        event.preventDefault();
-        inputRef.current?.focus();
-      }
-    }
-    window.addEventListener("keydown", handleShortcut);
-    return () => window.removeEventListener("keydown", handleShortcut);
-  }, []);
+    if (captureRequest > 0) inputRef.current?.focus();
+  }, [captureRequest]);
 
   function submitDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -46,7 +46,7 @@ export function InboxScreen({ onUnavailable }: { onUnavailable: (label: string) 
 
       <form className="quick-add" onSubmit={submitDraft}>
         <span className="quick-add-plus"><Icon name="add" size={22} /></span>
-        <input ref={inputRef} value={draft} onChange={(event) => setDraft(event.currentTarget.value)} placeholder="Add a task to your Inbox…" aria-label="Add a task to your Inbox" />
+        <input ref={inputRef} value={draft} onChange={(event) => onDraftChange(event.currentTarget.value)} placeholder="Add a task to your Inbox…" aria-label="Add a task to your Inbox" />
         <div className="quick-add-actions">
           {captureActions.map((action) => (
             <button key={action.label} className="icon-button" type="button" aria-label={action.label} onClick={() => onUnavailable(action.label)}>

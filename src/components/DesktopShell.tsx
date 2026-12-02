@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { InboxScreen } from "./InboxScreen";
 import { Icon, type IconName } from "./Icon";
 
@@ -34,6 +34,30 @@ export function DesktopShell() {
   const [activeView, setActiveView] = useState("Inbox");
   const [notice, setNotice] = useState("");
   const [moreExpanded, setMoreExpanded] = useState(false);
+  const [captureRequest, setCaptureRequest] = useState(0);
+  const [taskDraft, setTaskDraft] = useState("");
+
+  const requestCapture = useCallback(() => {
+    setActiveView("Inbox");
+    setNotice("");
+    setCaptureRequest((current) => current + 1);
+  }, []);
+
+  useEffect(() => {
+    function handleQuickCapture(event: KeyboardEvent) {
+      const target = event.target;
+      const isEditing = target instanceof HTMLElement
+        && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+      if (event.isComposing || event.repeat || isEditing || event.key.toLowerCase() !== "q"
+        || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+
+      event.preventDefault();
+      requestCapture();
+    }
+
+    window.addEventListener("keydown", handleQuickCapture);
+    return () => window.removeEventListener("keydown", handleQuickCapture);
+  }, [requestCapture]);
 
   function showUnavailable(label: string) {
     setNotice(`${label} is not available yet. Task storage and synchronization are under development.`);
@@ -56,7 +80,7 @@ export function DesktopShell() {
         </div>
 
         <div className="sidebar-actions">
-          <button className="add-task-nav" type="button" onClick={() => showUnavailable("Task capture")}>
+          <button className="add-task-nav" type="button" onClick={requestCapture}>
             <span className="add-task-icon"><Icon name="add" size={18} /></span>
             <span>New task</span><kbd>Q</kbd>
           </button>
@@ -97,14 +121,14 @@ export function DesktopShell() {
       </aside>
 
       <main className="main-panel">
-        {activeView === "Inbox" ? <InboxScreen onUnavailable={showUnavailable} /> : (
+        {activeView === "Inbox" ? <InboxScreen captureRequest={captureRequest} draft={taskDraft} onDraftChange={setTaskDraft} onUnavailable={showUnavailable} /> : (
           <section className="placeholder-view">
             <div className="view-header">
               <button className="icon-button header-sidebar-toggle" type="button" aria-label="Toggle sidebar" onClick={() => document.body.classList.toggle("sidebar-hidden")}><Icon name="sidebar" /></button>
               <h1>{activeView}</h1>
               <div className="header-spacer" />
               <button className="command-button" type="button" onClick={() => showUnavailable("Command menu")}><Icon name="search" size={17} /><span>Search or jump to…</span><kbd>⌘ K</kbd></button>
-              <button className="icon-button" type="button" aria-label="New task" onClick={() => showUnavailable("Task capture")}><Icon name="add" /></button>
+              <button className="icon-button" type="button" aria-label="New task" onClick={requestCapture}><Icon name="add" /></button>
             </div>
             <p>This view will be available when local task storage and synchronization are implemented.</p>
           </section>
