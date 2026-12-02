@@ -37,3 +37,20 @@ impl ServerOrigin {
         &self.0
     }
 }
+
+/// The public health status returned by an OpenTodo server.
+#[derive(Debug, serde::Deserialize, serde::Serialize, PartialEq, Eq)]
+pub struct ServerHealth {
+    pub status: String,
+    pub version: String,
+}
+
+impl ServerHealth {
+    pub fn from_json(bytes: &[u8]) -> Result<Self, &'static str> {
+        let health: Self = serde_json::from_slice(bytes).map_err(|_| "Invalid health response")?;
+        if health.status != "ok" || health.version.trim().is_empty() {
+            return Err("Server is unhealthy or did not report a version");
+        }
+        Ok(health)
+    }
+}
