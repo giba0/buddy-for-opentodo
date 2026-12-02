@@ -2,7 +2,7 @@
 
 ## Purpose and current state
 
-Build an independent OpenTodo desktop client for macOS, Linux, and Windows with Tauri 2 and a Rust core. The desktop must reproduce the OpenTodo web interface and interaction model faithfully, not only its feature set. Use the pinned web revision as the visual and behavioral source of truth; preserve its information architecture, screen layouts, visual design, task rows, menus, dialogs, empty states, and keyboard/Vim workflows. Add fast global capture, system tray integration, native notifications, and reliable offline synchronization. Adapt only for native window/OS chrome and the requested desktop integrations; record and review every unavoidable interface difference. Do not substitute a Todoist-inspired redesign. Android and iOS are a second phase.
+Build an independent OpenTodo desktop client for macOS, Linux, and Windows with Tauri 2 and a Rust core. Use the OpenTodo web application as a reference for product concepts, workflows, capabilities, and keyboard/Vim behavior. Design an original desktop interface that adapts those workflows to desktop use; do not copy web screens as-is or treat pixel-level visual matching as a requirement. Add fast global capture, system tray integration, native notifications, and reliable offline synchronization. Todoist is a usability benchmark for desktop conveniences, not a screen template. Android and iOS are a second phase.
 
 The repository contains an initial application scaffold. Product features, releases and cross-platform validation remain in progress. Do not describe planned behavior as implemented. The repository directory is `open-notes-desktop`; the public product name and application identifier are undecided. Do not imply official OpenTodo affiliation.
 
@@ -24,9 +24,9 @@ The repository contains an initial application scaffold. Product features, relea
 ## Decision authority
 
 - Accepted: Tauri 2, Rust core, three desktop platforms first, mobile second, English artifacts, MADR, SemVer, Conventional Commits, temporarily ignored documentation.
-- Owner-confirmed product requirement: the OpenTodo web interface itself is the desktop UI baseline, including visual and interaction parity. The initial local server/source baseline is v1.11.0. Todoist is a usability benchmark only.
-- Accepted: use the upstream OpenTodo React/TypeScript interface strategy inside Tauri, bundled locally with Vite, to maximize UI and interaction fidelity. This supersedes ADR 0004's initial SvelteKit scaffold choice; it does not establish a performance advantage or complete interface parity.
-- The pinned OpenTodo v1.11.0 source is licensed AGPL-3.0-only. Before copying or adapting upstream source or assets, record the desktop distribution license strategy and third-party notices. The upstream web client owns IndexedDB persistence and TypeScript synchronization; do not silently transfer those responsibilities from the accepted Rust boundary.
+- Owner-confirmed product requirement: use the OpenTodo web application as a product and interaction reference while creating an original desktop interface. Preserve supported workflows and keyboard/Vim conventions; do not require screen-by-screen visual parity or reuse web screens as-is. The initial local server/source baseline is v1.11.0. Todoist is a usability benchmark only.
+- Accepted: React/TypeScript with Vite is the desktop renderer inside Tauri. This supersedes ADR 0004's initial SvelteKit scaffold choice; it does not establish a performance advantage or require copying upstream UI composition.
+- Use the pinned OpenTodo web application as a visual and interaction reference only. Write original React components and styles; do not copy its application source or assets. Keep persistence and synchronization in Rust. The pinned v1.11.0 implementation is AGPL-3.0-only and owns IndexedDB/TypeScript sync; this is reference context, not permission to reuse those implementation files.
 - Proposed: SQLite implementation, HTTP/runtime libraries, exact module layout, numerical performance budgets, release automation, signing identity, and public branding.
 - Do not silently convert a proposal into an accepted decision. Resolve it with evidence and record its status and rationale. Do not reopen Tauri without new material evidence.
 - Use sequential MADR records in `docs/adr/`; preserve accepted history and supersede decisions explicitly.
@@ -37,7 +37,7 @@ The repository contains an initial application scaffold. Product features, relea
 - Let Rust own persistence, synchronization, credentials, and native integrations. Keep the frontend focused on presentation, interaction, and bounded view state.
 - Use typed, narrow IPC commands with scoped Tauri capabilities. Do not expose arbitrary SQL, shell execution, arbitrary filesystem access, or credentials to the WebView.
 - Bundle the application interface locally. Treat server content, Markdown, attachment previews, and deep links as untrusted input.
-- Use the pinned OpenTodo web UI as the reference for visual structure and interaction. Compare corresponding screens at matched viewport sizes and inventory visible differences; no screen has parity status until reviewed against that reference.
+- Use the pinned OpenTodo web product as a reference for workflows and expected capabilities. Make desktop layout and interaction decisions deliberately; record material departures from upstream behavior, not ordinary visual differences.
 - Persist each local mutation and its queued operation atomically before reporting success. Persist incoming changes and their checkpoint atomically.
 - Follow the upstream sync specification and conformance fixtures; do not invent conflict semantics or treat REST CRUD as a substitute for full synchronization.
 - Isolate data by normalized server identity and account identity. Never replay one account's pending work with another account's credentials.
