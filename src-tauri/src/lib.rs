@@ -368,7 +368,7 @@ pub fn run() {
         })
         .setup(|app| {
             #[cfg(target_os = "macos")]
-            if let Err(error) = notify_rust::set_application("dev.local.opentodo.desktop") {
+            if let Err(error) = notify_rust::set_application(&app.config().identifier) {
                 eprintln!("Could not set the OpenTodo macOS notification identity: {error}");
             }
 
