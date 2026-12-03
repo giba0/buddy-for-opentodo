@@ -2569,7 +2569,7 @@ dependencies = [
 
 [[package]]
 name = "opentodo-core"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -2578,7 +2578,7 @@ dependencies = [
 
 [[package]]
 name = "opentodo-desktop"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 dependencies = [
  "opentodo-core",
  "opentodo-storage",
@@ -2598,7 +2598,7 @@ dependencies = [
 
 [[package]]
 name = "opentodo-storage"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 dependencies = [
  "opentodo-core",
  "rusqlite",
@@ -2609,7 +2609,7 @@ dependencies = [
 
 [[package]]
 name = "opentodo-sync"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 dependencies = [
  "opentodo-storage",
  "reqwest 0.12.28",
