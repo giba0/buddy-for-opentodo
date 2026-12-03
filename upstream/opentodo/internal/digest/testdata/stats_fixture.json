@@ -1,0 +1,541 @@
+{
+ "about": "Shared definitions of the statistics (OpenSpec change stats-and-review, design D1 and D6). Evaluated by web/src/lib/stats.test.ts and internal/digest/stats_test.go; both must produce the expected numbers. Instants are Unix ms, days are local days in timeZone. A case with dayStart (\"HH:MM\", OpenSpec change day-boundary) counts instants before that local time for the previous day; cases without it start days at midnight. Tasks marked sample (OpenSpec change moments-and-onboarding) are never counted, like trashed rows and skipped habit occurrences.",
+ "timeZone": "Europe/Zurich",
+ "me": "u-me",
+ "today": "2026-10-14",
+ "projects": [
+  {
+   "id": "pW",
+   "name": "Work",
+   "archived": false,
+   "deleted_at": null
+  },
+  {
+   "id": "pS",
+   "name": "Household",
+   "archived": false,
+   "deleted_at": null
+  },
+  {
+   "id": "pA",
+   "name": "Old",
+   "archived": true,
+   "deleted_at": null
+  },
+  {
+   "id": "pT",
+   "name": "Trashed",
+   "archived": false,
+   "deleted_at": 1790841600000
+  }
+ ],
+ "shared": [
+  "pS"
+ ],
+ "tasks": [
+  {
+   "id": "t1",
+   "title": "Inbox task completed on its due day",
+   "project_id": null,
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": 1791187200000,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-10-05"
+   },
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "t2",
+   "title": "completed two days late",
+   "project_id": "pW",
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": 1791442800000,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-10-06"
+   },
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "t3",
+   "title": "still open: slipped and overdue",
+   "project_id": "pW",
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": null,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-10-06"
+   },
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "r1",
+   "title": "occurrence record",
+   "project_id": "pW",
+   "parent_id": null,
+   "created_at": 1791176400000,
+   "completed_at": 1791176400000,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-10-05"
+   },
+   "series_id": "s1",
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "r2",
+   "title": "occurrence record",
+   "project_id": "pW",
+   "parent_id": null,
+   "created_at": 1791262800000,
+   "completed_at": 1791262800000,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-10-06"
+   },
+   "series_id": "s1",
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "r3",
+   "title": "occurrence record",
+   "project_id": "pW",
+   "parent_id": null,
+   "created_at": 1791349200000,
+   "completed_at": 1791349200000,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-10-07"
+   },
+   "series_id": "s1",
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "r4",
+   "title": "skipped habit occurrence: never counted",
+   "project_id": "pW",
+   "parent_id": null,
+   "created_at": 1791435600000,
+   "completed_at": 1791435600000,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-10-08"
+   },
+   "series_id": "s1",
+   "assignee_id": null,
+   "completed_by": null,
+   "skipped": true
+  },
+  {
+   "id": "s1",
+   "title": "the recurring series itself, open",
+   "project_id": "pW",
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": null,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-10-15"
+   },
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "t5",
+   "title": "completed by me, assigned to Ana: counts",
+   "project_id": "pS",
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": 1791540000000,
+   "deleted_at": null,
+   "due": null,
+   "series_id": null,
+   "assignee_id": "u-ana",
+   "completed_by": "u-me"
+  },
+  {
+   "id": "t6",
+   "title": "completed by Ana, assigned to me: does not count",
+   "project_id": "pS",
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": 1791540000000,
+   "deleted_at": null,
+   "due": null,
+   "series_id": null,
+   "assignee_id": "u-me",
+   "completed_by": "u-ana"
+  },
+  {
+   "id": "t7",
+   "title": "older row assigned to Ana: does not count",
+   "project_id": "pS",
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": 1791540000000,
+   "deleted_at": null,
+   "due": null,
+   "series_id": null,
+   "assignee_id": "u-ana",
+   "completed_by": null
+  },
+  {
+   "id": "t8",
+   "title": "older unassigned row: counts",
+   "project_id": "pS",
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": 1791540000000,
+   "deleted_at": null,
+   "due": null,
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "t9",
+   "title": "in the Trash",
+   "project_id": "pW",
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": 1791280800000,
+   "deleted_at": 1791367200000,
+   "due": null,
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "t10",
+   "title": "in a trashed project",
+   "project_id": "pT",
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": 1791280800000,
+   "deleted_at": null,
+   "due": null,
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "t11",
+   "title": "created last week, open, no due",
+   "project_id": "pW",
+   "parent_id": null,
+   "created_at": 1791378000000,
+   "completed_at": null,
+   "deleted_at": null,
+   "due": null,
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "t12",
+   "title": "open in an archived project: not overdue",
+   "project_id": "pA",
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": null,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-10-01"
+   },
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "t13",
+   "title": "slipped last week, completed late this week",
+   "project_id": "pW",
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": 1791784800000,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-10-09"
+   },
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "t14",
+   "title": "Ana's open task: not mine",
+   "project_id": "pS",
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": null,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-10-07"
+   },
+   "series_id": null,
+   "assignee_id": "u-ana",
+   "completed_by": null
+  },
+  {
+   "id": "t15",
+   "title": "Sunday 00:30 in Zurich, still Saturday in UTC",
+   "project_id": "pW",
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": 1791671400000,
+   "deleted_at": null,
+   "due": null,
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "t16",
+   "title": "due yesterday, open",
+   "project_id": "pW",
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": null,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-10-13"
+   },
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "t17",
+   "title": "due today, open: not slipped, not overdue",
+   "project_id": "pW",
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": null,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-10-14"
+   },
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "n1",
+   "title": "completed at 01:30 on the Monday that starts a week (day start)",
+   "project_id": null,
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": 1791761400000,
+   "deleted_at": null,
+   "due": null,
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "n2",
+   "title": "completed at 04:00 on the same Monday (day start)",
+   "project_id": null,
+   "parent_id": null,
+   "created_at": 1789887600000,
+   "completed_at": 1791770400000,
+   "deleted_at": null,
+   "due": null,
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  },
+  {
+   "id": "sm1",
+   "title": "sample task completed this week: never counted (moments-and-onboarding)",
+   "project_id": null,
+   "parent_id": null,
+   "created_at": 1791885600000,
+   "completed_at": 1791887400000,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-10-13"
+   },
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null,
+   "sample": true
+  },
+  {
+   "id": "sm2",
+   "title": "open sample task due last week: never slipped nor overdue",
+   "project_id": null,
+   "parent_id": null,
+   "created_at": 1791183600000,
+   "completed_at": null,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-10-06"
+   },
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null,
+   "sample": true
+  },
+  {
+   "id": "kept1",
+   "title": "open subtask of a completed task: kept, never overdue (keep-open-subtasks)",
+   "project_id": null,
+   "parent_id": "t1",
+   "created_at": 1700000000000,
+   "completed_at": null,
+   "deleted_at": null,
+   "due": {
+    "date": "2026-09-01"
+   },
+   "series_id": null,
+   "assignee_id": null,
+   "completed_by": null
+  }
+ ],
+ "cases": [
+  {
+   "name": "last week, Sunday start",
+   "weekStart": 0,
+   "period": "last-week",
+   "start": "2026-10-04",
+   "end": "2026-10-10",
+   "expected": {
+    "completed": 7,
+    "created": 1,
+    "late": 1,
+    "slipped": 2,
+    "overdue": 2,
+    "perDay": [
+     0,
+     2,
+     1,
+     1,
+     1,
+     2,
+     0
+    ]
+   }
+  },
+  {
+   "name": "this week, Sunday start",
+   "weekStart": 0,
+   "period": "this-week",
+   "start": "2026-10-11",
+   "end": "2026-10-14",
+   "expected": {
+    "completed": 4,
+    "created": 0,
+    "late": 1,
+    "slipped": 1,
+    "overdue": 2,
+    "perDay": [
+     1,
+     3,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "name": "last week, Monday start",
+   "weekStart": 1,
+   "period": "last-week",
+   "start": "2026-10-05",
+   "end": "2026-10-11",
+   "expected": {
+    "completed": 8,
+    "created": 1,
+    "late": 1,
+    "slipped": 2,
+    "overdue": 2,
+    "perDay": [
+     2,
+     1,
+     1,
+     1,
+     2,
+     0,
+     1
+    ]
+   }
+  },
+  {
+   "name": "this week, Monday start",
+   "weekStart": 1,
+   "period": "this-week",
+   "start": "2026-10-12",
+   "end": "2026-10-14",
+   "expected": {
+    "completed": 3,
+    "created": 0,
+    "late": 1,
+    "slipped": 1,
+    "overdue": 2,
+    "perDay": [
+     3,
+     0,
+     0
+    ]
+   }
+  },
+  {
+   "name": "last week, Monday start, day start 04:00",
+   "weekStart": 1,
+   "dayStart": "04:00",
+   "period": "last-week",
+   "start": "2026-10-05",
+   "end": "2026-10-11",
+   "expected": {
+    "completed": 9,
+    "created": 1,
+    "late": 1,
+    "slipped": 2,
+    "overdue": 2,
+    "perDay": [
+     2,
+     1,
+     1,
+     1,
+     2,
+     1,
+     1
+    ]
+   }
+  },
+  {
+   "name": "this week, Monday start, day start 04:00",
+   "weekStart": 1,
+   "dayStart": "04:00",
+   "period": "this-week",
+   "start": "2026-10-12",
+   "end": "2026-10-14",
+   "expected": {
+    "completed": 2,
+    "created": 0,
+    "late": 1,
+    "slipped": 1,
+    "overdue": 2,
+    "perDay": [
+     2,
+     0,
+     0
+    ]
+   }
+  }
+ ]
+}

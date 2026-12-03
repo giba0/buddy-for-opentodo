@@ -288,11 +288,15 @@ fn save_token(origin: &str, user_id: &str, token: &str) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn save_token(_origin: &str, _user_id: &str, _token: &str) -> Result<(), String> {
-    Err("Secure token storage is not yet available on this platform".into())
+fn save_token(origin: &str, user_id: &str, token: &str) -> Result<(), String> {
+    credential_entry(
+        "dev.local.opentodo.desktop",
+        &token_keychain_account(origin, user_id),
+    )?
+    .set_password(token)
+    .map_err(|_| "Could not save the token in the system credential store".into())
 }
 
-#[cfg(any(target_os = "macos", test))]
 fn token_keychain_account(origin: &str, user_id: &str) -> String {
     format!("{origin}\n{user_id}")
 }
@@ -310,8 +314,12 @@ fn save_locator(locator: &AccountLocator) -> Result<(), String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn save_locator(_locator: &AccountLocator) -> Result<(), String> {
-    Err("Secure account storage is not yet available on this platform".into())
+fn save_locator(locator: &AccountLocator) -> Result<(), String> {
+    let bytes =
+        serde_json::to_vec(locator).map_err(|_| "Could not prepare the saved account reference")?;
+    credential_entry("dev.local.opentodo.desktop.metadata", "last-account")?
+        .set_secret(&bytes)
+        .map_err(|_| "Could not save the account reference in the system credential store".into())
 }
 
 #[cfg(target_os = "macos")]
@@ -331,7 +339,18 @@ fn load_locator() -> Result<Option<AccountLocator>, String> {
 
 #[cfg(not(target_os = "macos"))]
 fn load_locator() -> Result<Option<AccountLocator>, String> {
-    Err("Secure account storage is not yet available on this platform".into())
+    let bytes = match credential_entry("dev.local.opentodo.desktop.metadata", "last-account")?
+        .get_secret()
+    {
+        Ok(bytes) => bytes,
+        Err(keyring::v1::Error::NoEntry) => return Ok(None),
+        Err(_) => {
+            return Err("Could not access saved account data in the system credential store".into())
+        }
+    };
+    serde_json::from_slice(&bytes)
+        .map(Some)
+        .map_err(|_| "Saved account data is invalid; reconnect to this server".into())
 }
 
 #[cfg(target_os = "macos")]
@@ -350,8 +369,19 @@ fn load_token(origin: &str, user_id: &str) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn load_token(_origin: &str, _user_id: &str) -> Result<Vec<u8>, String> {
-    Err("Secure token storage is not yet available on this platform".into())
+fn load_token(origin: &str, user_id: &str) -> Result<Vec<u8>, String> {
+    credential_entry(
+        "dev.local.opentodo.desktop",
+        &token_keychain_account(origin, user_id),
+    )?
+    .get_secret()
+    .map_err(|_| "Could not access the saved token in the system credential store".into())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn credential_entry(service: &str, account: &str) -> Result<keyring::v1::Entry, String> {
+    keyring::v1::Entry::new(service, account)
+        .map_err(|_| "Could not access the system credential store".into())
 }
 
 #[cfg(test)]

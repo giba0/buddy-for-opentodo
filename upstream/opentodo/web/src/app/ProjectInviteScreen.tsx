@@ -1,0 +1,225 @@
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { api, ApiError, isNetworkError } from '../lib/api'
+import { useOnline } from '../lib/online'
+import { requestSync } from '../lib/sync'
+import type { AuthStatus, ProjectInvitePreview, User } from '../lib/types'
+import { AuthScreen } from './AuthScreen'
+import { navigate } from './router'
+import { useDateTimeFormat } from './DateTimePrefsProvider'
+import { formatInstant } from '../lib/dates'
+import { t } from '../lib/i18n'
+import { InviteCard as Card, LinkStateCard } from './LinkCard'
+import { Button, ErrorText, LinkButton } from '../ui'
+import { roleName } from '../lib/roleNames'
+import { inviterName } from '../lib/inviterName'
+import { rememberPendingInvite, takePendingInvite } from './pendingInvite'
+
+// Screen behind /invite/p/<token> (OpenSpec `project-invite-links`): previews a
+// project invite link, lets a signed-in person join, and offers a visitor
+// sign-in (then join) or, when the link allows it, a new account that joins in
+// the same step. The preview is never cached; offline, the screen waits.
+
+export type ProjectInviteState =
+  | { kind: 'loading' }
+  | { kind: 'offline' }
+  | { kind: 'invalid' }
+  | { kind: 'rate-limited' }
+  | { kind: 'error'; message: string }
+  | { kind: 'ready'; preview: ProjectInvitePreview }
+
+export type JoinState =
+  | { kind: 'idle' }
+  | { kind: 'busy' }
+  | { kind: 'already-member' }
+  /** The project is in a workspace this account is not in (workspaces 6.3). */
+  | { kind: 'not-in-workspace' }
+  | { kind: 'error'; message: string }
+
+/** What an anonymous visitor is doing: choosing, signing in, or creating an account. */
+export type VisitorStep = 'choose' | 'signin' | 'register'
+
+interface Props {
+  token: string
+  user: User | null
+  status: AuthStatus | null
+  /** Called after a new account was created and joined, or after sign-in. */
+  onAuthenticated: () => void
+  onLogout: () => void
+}
+
+export function ProjectInviteScreen({ token, user, status, onAuthenticated, onLogout }: Props) {
+  const online = useOnline()
+  const [state, setState] = useState<ProjectInviteState>({ kind: 'loading' })
+  const [join, setJoin] = useState<JoinState>({ kind: 'idle' })
+  const [step, setStep] = useState<VisitorStep>('choose')
+
+  const load = useCallback(async () => {
+    setState({ kind: 'loading' })
+    try {
+      setState({ kind: 'ready', preview: await api.previewProjectInvite(token) })
+    } catch (err) {
+      if (isNetworkError(err)) setState({ kind: 'offline' })
+      else if ((err as ApiError).code === 'invitation_invalid') setState({ kind: 'invalid' })
+      else if ((err as ApiError).code === 'rate_limited') setState({ kind: 'rate-limited' })
+      else setState({ kind: 'error', message: (err as ApiError).message })
+    }
+  }, [token])
+
+  // Reload whenever the signed-in account changes: alreadyMember depends on it.
+  useEffect(() => {
+    if (online) void load()
+    else setState({ kind: 'offline' })
+  }, [online, load, user?.id])
+
+  // Back on the link after signing in: nothing is pending any more.
+  useEffect(() => {
+    if (user) takePendingInvite()
+  }, [user])
+
+  async function accept() {
+    setJoin({ kind: 'busy' })
+    try {
+      const res = await api.acceptProjectInvite(token)
+      requestSync(0)
+      navigate({ view: 'project', id: res.projectId }, { replace: true })
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'already_member') setJoin({ kind: 'already-member' })
+      else if (err instanceof ApiError && err.code === 'not_in_workspace') setJoin({ kind: 'not-in-workspace' })
+      else if (err instanceof ApiError && err.code === 'invitation_invalid') setState({ kind: 'invalid' })
+      else if (isNetworkError(err)) setJoin({ kind: 'error', message: t('The server could not be reached. Joining needs a connection; try again when you are online.') })
+      else setJoin({ kind: 'error', message: (err as ApiError).message })
+    }
+  }
+
+  let form: ReactNode = null
+  if (state.kind === 'ready' && !user && status && step !== 'choose') {
+    const preview = state.preview
+    form = step === 'signin' ? (
+      <AuthScreen status={status} notice={t('Sign in to join “{projectName}”. You come back to this link afterwards.', { projectName: preview.projectName })} onAuthenticated={() => onAuthenticated()} />
+    ) : (
+      <AuthScreen
+        status={status}
+        invite={{ token, preview, project: { name: preview.projectName, role: preview.role }, onSignIn: () => { rememberPendingInvite(token); setStep('signin') } }}
+        onAuthenticated={(res) => {
+          if (res?.projectId) navigate({ view: 'project', id: res.projectId }, { replace: true })
+          onAuthenticated()
+        }}
+      />
+    )
+  }
+
+  return (
+    <ProjectInviteView
+      state={state} user={user} join={join} step={step} form={form}
+      onRetry={() => void load()}
+      onJoin={() => void accept()}
+      onSignIn={() => { rememberPendingInvite(token); setStep('signin') }}
+      onRegister={() => setStep('register')}
+      onLogout={onLogout}
+    />
+  )
+}
+
+const when = (ms: number) => formatInstant(ms, 'datetime')
+
+/** Pure rendering of every state; kept free of effects so tests can render it to markup. */
+export function ProjectInviteView({ state, user, join, step, form, onRetry, onJoin, onSignIn, onRegister, onLogout }: {
+  state: ProjectInviteState
+  user: User | null
+  join: JoinState
+  step: VisitorStep
+  form: ReactNode
+  onRetry: () => void
+  onJoin: () => void
+  onSignIn: () => void
+  onRegister: () => void
+  onLogout: () => void
+}) {
+  useDateTimeFormat()
+  // Loading shows its card only after a moment (CheckingCard), the other states at once.
+  if (state.kind === 'loading') return <CheckingCard />
+  if (state.kind !== 'ready') {
+    return <LinkStateCard state={state} onRetry={onRetry} frame={Card} checking={t('Checking your invite link…')}
+      offline={t('Joining a project needs a connection to the server. The page will retry when the network returns.')}
+      invalidTitle={t('This invite link is no longer valid')}
+      invalid={t('It may have expired, been revoked or already been used, or the project is gone. Ask the person who invited you for a new link.')}
+      back={user ? t('Back to my tasks') : t('Go to sign-in')} />
+  }
+  const p = state.preview
+  if (!user && step !== 'choose' && form) return <>{form}</>
+  const summary = (
+    <div className="rounded-control bg-accent-soft p-3 text-body text-on-accent-soft" data-testid="project-invite-summary">
+      <p>{t.rich('<strong>{inviterName}</strong> invited you to the project <strong2>{projectName}</strong2> as <strong3>{role}</strong3>.', { inviterName: inviterName(p.inviterName), projectName: p.projectName, role: roleName(p.role), strong: (chunks) => <strong>{chunks}</strong>, strong2: (chunks) => <strong className="user-text">{chunks}</strong>, strong3: (chunks) => <strong>{chunks}</strong> })}</p>
+      {p.email && <p className="mt-1">{t.rich('This link is for <strong>{email}</strong>.', { email: p.email, strong: (chunks) => <strong>{chunks}</strong> })}</p>}
+      <p className="mt-1 text-meta">{t('It expires {when} and works once.', { when: when(p.expiresAt) })}</p>
+    </div>
+  )
+  if (user) {
+    const already = p.alreadyMember || join.kind === 'already-member'
+    const mismatch = !!p.email && p.email.toLowerCase() !== user.email.toLowerCase()
+    return (
+      <Card title={already ? t('You are already a member') : <>{t.rich('Join <span>{projectName}</span>', { projectName: p.projectName, span: (chunks) => <span className="user-text">{chunks}</span> })}</>}>
+        {summary}
+        <p className="text-body text-muted">{t.rich('Signed in as <b>{name}</b>.', { name: user.name || user.email, b: (chunks) => <strong>{chunks}</strong> })}</p>
+        {already ? (
+          <>
+            <p className="text-body text-muted" role="status">{t('You are on this project already, so the link stays unused. Forward it to the person it was meant for, or ignore it.')}</p>
+            <LinkButton variant="primary" href="/">{t('Back to my tasks')}</LinkButton>
+          </>
+        ) : join.kind === 'not-in-workspace' ? (
+          <>
+            <p className="text-body text-warning" role="alert" data-not-in-workspace>{t('This project belongs to a workspace you are not part of. Ask the workspace owner to add you first, then open the link again.')}</p>
+            <LinkButton href="/">{t('Back to my tasks')}</LinkButton>
+          </>
+        ) : mismatch ? (
+          <>
+            <p className="text-body text-warning" role="alert">{t('This link was issued for {email}, but you are signed in as {email2}. Sign out and sign in with that address to join.', { email: p.email, email2: user.email })}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" onClick={onLogout}>{t('Sign out')}</Button>
+              <LinkButton href="/">{t('Back to my tasks')}</LinkButton>
+            </div>
+          </>
+        ) : (
+          <>
+            {join.kind === 'error' && <ErrorText size="body">{join.message}</ErrorText>}
+            <div className="flex flex-wrap gap-2">
+              <Button variant="primary" autoFocus disabled={join.kind === 'busy'} onClick={onJoin}>{join.kind === 'busy' ? t('Joining…') : t('Join project')}</Button>
+              <LinkButton href="/">{t('Not now')}</LinkButton>
+            </div>
+            <p className="text-meta text-muted">{t.rich('Not you? <a>Sign out</a> and use another account.', { a: (chunks) => <button type="button" className="underline" onClick={onLogout}>{chunks}</button> })}</p>
+          </>
+        )}
+      </Card>
+    )
+  }
+  return (
+    <Card title={<>{t.rich('Join <span>{projectName}</span>', { projectName: p.projectName, span: (chunks) => <span className="user-text">{chunks}</span> })}</>}>
+      {summary}
+      <div className="flex flex-col gap-2">
+        <Button variant="primary" className="w-full" autoFocus onClick={onSignIn}>{t('I have an account: sign in to join')}</Button>
+        {p.canCreateAccount && (
+          <Button variant="ghost" className="w-full border border-input" onClick={onRegister}>{t('Create an account')}</Button>
+        )}
+      </div>
+      {!p.canCreateAccount && (
+        <p className="text-body text-muted" data-testid="account-needed">
+          {t('You need an account on this server first. Ask {inviterName} or the server owner for one, then open this link again and sign in.', { inviterName: inviterName(p.inviterName) })}
+        </p>
+      )}
+    </Card>
+  )
+}
+
+/**
+ * The checking card shows only when the answer takes a while: a quick answer would
+ * otherwise swap a small centred card for a taller one and move it (motion-polish D2).
+ */
+function CheckingCard() {
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(true), 400)
+    return () => clearTimeout(timer)
+  }, [])
+  if (!shown) return <div className="min-h-full bg-canvas" aria-busy="true" />
+  return <Card title={t('Checking your invite link…')}><p className="text-body text-muted">{t('One moment.')}</p></Card>
+}

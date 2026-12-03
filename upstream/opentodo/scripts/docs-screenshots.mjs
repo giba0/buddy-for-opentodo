@@ -1,0 +1,1303 @@
+// Captures the screenshots of the user guide (docs/images/*.webp) from the seeded
+// demo data, in light and dark (OpenSpec change `user-documentation`, task 2.2),
+// and F-Droid's phone screenshots (fastlane/metadata/android/en-US/images/
+// phoneScreenshots/<n>.png, one theme each).
+//
+//   make docs-screenshots            builds the app, then runs this script
+//   node scripts/docs-screenshots.mjs [only,names]
+//
+// It starts two throwaway servers from bin/opentodo: a demo instance
+// (OPENTODO_DEMO=true; one sandbox with the sample data, the banner hidden) for
+// everyday screens, and a fresh ordinary instance for account, settings and
+// sharing screens the demo switches off. Each shot is written as
+// <name>-light.webp and <name>-dark.webp; shots marked `card` also get a small
+// card-<name>-{light,dark}.webp for the docs landing page. WebP is encoded by
+// Chromium itself (no image tools). Environment: CHROMIUM_PATH (optional),
+// OPENTODO_BIN (default bin/opentodo).
+const { chromium } = await import('playwright').catch(async () => {
+  const { createRequire } = await import('node:module')
+  const { execSync } = await import('node:child_process')
+  return createRequire(execSync('npm root -g').toString().trim() + '/')('playwright')
+})
+import { spawn } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { writeIfChanged } from './same-image.mjs'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { startFakeLLM } from './fake-llm.mjs'
+
+const OUT = 'docs/images'
+let eisenhowerPath = null
+let completedCalendarFixture = null
+let repeatingCalendarFixture = null
+let spansCalendarFixture = null
+let locationReminderFixture = null
+const BIN = process.env.OPENTODO_BIN ?? 'bin/opentodo'
+const only = process.argv[2] ? new Set(process.argv[2].split(',')) : null
+const want = (name) => !only || only.has(name)
+const DESKTOP = { width: 1200, height: 760 }
+const PHONE = { width: 390, height: 780 }
+const QUALITY = 0.72
+// Shots of today's plan read the browser's clock at 08:00 UTC today, so a late run still shows
+// the day ahead ("10:00 Get three quotes…") instead of an empty evening.
+const MORNING = new Set(['today', 'today-agenda', 'sidebar-schedule', 'display-today', 'upcoming', 'week', 'day', 'plan',
+  'mobile-today', 'mobile-menu', 'store-today', 'store-upcoming-dark', 'store-menu'])
+const morning = () => new Date(`${new Date().toISOString().slice(0, 10)}T08:00:00Z`)
+const PASSWORD = 'correct horse battery staple'
+const STORE = 'fastlane/metadata/android/en-US/images/phoneScreenshots'
+mkdirSync(OUT, { recursive: true }); mkdirSync(STORE, { recursive: true })
+
+// ------------------------------------------------------------------ servers
+const freePort = () => new Promise((ok) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => ok(port)) }) })
+const servers = []
+async function startServer(env) {
+  const port = await freePort()
+  const dir = mkdtempSync(join(tmpdir(), 'opentodo-docs-'))
+  const base = `http://localhost:${port}`
+  const proc = spawn(BIN, [], { env: { ...process.env, OPENTODO_ADDR: `127.0.0.1:${port}`, OPENTODO_DATA_DIR: dir, OPENTODO_BASE_URL: base, ...env }, stdio: 'ignore' })
+  servers.push({ proc, dir })
+  for (let i = 0; i < 100; i++) {
+    try { if ((await fetch(`${base}/healthz`)).ok) return base } catch { /* starting */ }
+    await new Promise((r) => setTimeout(r, 100))
+  }
+  throw new Error(`server on ${base} did not start`)
+}
+function stopServers() {
+  for (const s of servers) { s.proc.kill(); rmSync(s.dir, { recursive: true, force: true }) }
+}
+process.on('exit', stopServers)
+
+const demoBase = await startServer({ OPENTODO_DEMO: 'true' })
+const plainBase = only && [...only].every((n) => n.startsWith('assistant-')) ? null : await startServer({})
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {})
+
+// ------------------------------------------------------------------ encoder
+const enc = await (await browser.newContext()).newPage()
+// width > 0 makes a card thumbnail: a full desktop screen is cropped to the main
+// column (right of the sidebar) at 16:10 so the text stays readable when small.
+async function encode(png, width = 0) {
+  const b64 = await enc.evaluate(async ([src, w, q]) => {
+    const img = new Image(); img.src = 'data:image/png;base64,' + src; await img.decode()
+    let sx = 0, sy = 0, sw = img.naturalWidth, sh = img.naturalHeight
+    if (w && sw >= 1400) { sx = Math.round(sw * 0.215); sw = Math.round(sw * 0.62); sh = Math.min(sh, Math.round(sw * 10 / 16)) }
+    const scale = w ? w / sw : 1
+    const c = document.createElement('canvas'); c.width = Math.round(sw * scale); c.height = Math.round(sh * scale)
+    const ctx = c.getContext('2d'); ctx.imageSmoothingQuality = 'high'; ctx.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height)
+    return c.toDataURL('image/webp', q).split(',')[1]
+  }, [png.toString('base64'), width, QUALITY])
+  return Buffer.from(b64, 'base64')
+}
+let bytes = 0
+// A shot that looks the same as the file already there is kept (scripts/same-image.mjs),
+// so re-running the capture adds nothing to history unless a screen really changed.
+let kept = 0
+async function save(name, theme, png, card) {
+  const buf = await encode(png)
+  const wrote = await writeIfChanged(enc, `${OUT}/${name}-${theme}.webp`, buf); bytes += buf.length
+  if (!wrote) kept++
+  if (card) { const c = await encode(png, 640); if (!await writeIfChanged(enc, `${OUT}/card-${name}-${theme}.webp`, c)) kept++; bytes += c.length }
+  console.log(`  ${name}-${theme}.webp ${(buf.length / 1024).toFixed(0)} KB${wrote ? '' : ' (unchanged)'}`)
+}
+
+// ------------------------------------------------------------------ helpers
+// The demo's 9:30 reminder fires once a run passes that time of day; its card
+// would sit over every later shot, so no capture depends on the hour it runs at.
+const HIDE = `[data-testid="demo-banner"]{display:none!important} [role="alertdialog"][aria-label^="Reminder:"]{display:none!important} *,*::before,*::after{caret-color:transparent!important;transition:none!important;animation:none!important}`
+async function context(theme, opts = {}) {
+  const c = await browser.newContext({ viewport: DESKTOP, deviceScaleFactor: 1.25, colorScheme: theme, timezoneId: 'UTC', locale: 'en-GB', ...opts })
+  await c.addInitScript((css) => { addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = css; document.head.append(s) }) }, HIDE)
+  // A click on a title edits it in place (inline-task-editing); the scenes open the panel.
+  await c.addInitScript(() => { try { localStorage.setItem('opentodo.swipe-cue', '1') } catch { /* no storage */ } })
+  return c
+}
+const settle = (p, ms = 600) => p.waitForTimeout(ms)
+/** Clears the assistant's Memory through its card (assistant-memory shots). */
+async function clearMemory(p) {
+  await p.locator('[data-memory-clear]').click(); await p.getByRole('alertdialog').getByRole('button', { name: 'Clear all' }).click()
+  await p.locator('[data-memory-text]').first().waitFor({ state: 'detached' })
+}
+const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const row = (p, title) => p.getByRole('button', { name: new RegExp('^' + esc(title)) }).first()
+const detail = (p) => p.locator('[data-detail-for]')
+const sidebar = (p) => p.locator('aside').first()
+async function go(p, base, path, ready) { await p.goto(base + path); if (ready) await ready(); await settle(p, 800) }
+async function unfold(p, button) { if ((await button.getAttribute('aria-expanded')) === 'false') { await button.click(); await settle(p, 300) } }
+async function openProject(p, name) {
+  const link = sidebar(p).getByRole('button', { name: new RegExp('^' + esc(name) + '\\b') }).first()
+  if (!(await link.isVisible())) for (const b of await sidebar(p).getByRole('button', { name: /^Expand / }).all()) await b.click()
+  // A sub-project's heading is named "Project path" (project-ancestors-path), so match its text.
+  await link.click(); await p.locator('h1').filter({ hasText: name }).waitFor(); await settle(p)
+}
+/** One subscribed calendar's events for today (UTC, the contexts' zone), as the events route answers. */
+function agendaDay() {
+  const day = new Date().toISOString().slice(0, 10)
+  const next = new Date(Date.now() + 86400000).toISOString().slice(0, 10)
+  const ev = (id, summary, start, end, more = {}) => ({ id, subscriptionId: 'work', uid: id, summary, location: '', allDay: false, free: false, start: { date: day, time: start }, end: { date: day, time: end }, ...more })
+  return {
+    subscriptions: [{ id: 'work', name: 'Work', color: '#2563eb', enabled: true, lastSuccessAt: Date.now() }],
+    events: [
+      ev('birthday', 'Mia’s birthday', '', '', { allDay: true, free: true, start: { date: day }, end: { date: next } }),
+      ev('standup', 'Standup', '09:00', '09:15'),
+      ev('dentist', 'Dentist', '11:30', '12:15', { location: 'Via Roma 4' }),
+      ev('review', 'Design review', '15:00', '16:00', { location: 'Room 4' }),
+      ev('focus', 'Focus time', '16:30', '18:00', { free: true }),
+    ],
+  }
+}
+/** Today's menu item that shows or hides the agenda. */
+async function toggleTodayEvents(p) {
+  await p.locator('[data-page-header] button[aria-label="More actions"]').first().click()
+  await p.locator('[data-today-events-toggle]').click(); await settle(p, 300)
+}
+async function openTask(p, title) { await row(p, title).press('Enter'); await detail(p).waitFor(); await settle(p, 500) }
+/** Clip around one element, with padding, clamped to the viewport. */
+async function clipOf(p, locator, pad = 12, extra = {}) {
+  const b = await locator.boundingBox()
+  const vp = p.viewportSize()
+  const x = Math.max(0, b.x - pad), y = Math.max(0, b.y - pad)
+  return { x, y, width: Math.min(vp.width - x, b.width + 2 * pad + (extra.width ?? 0)), height: Math.min(vp.height - y, b.height + 2 * pad + (extra.height ?? 0)) }
+}
+// Scroll the detail panel so the element is near its top.
+async function scrollPanelTo(p, locator, offset = 16) {
+  await locator.evaluate((el, off) => {
+    let sc = el.parentElement
+    while (sc && !(sc.scrollHeight > sc.clientHeight && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement
+    if (sc) sc.scrollTop += el.getBoundingClientRect().top - sc.getBoundingClientRect().top - off
+  }, offset)
+  await settle(p, 300)
+}
+
+// ------------------------------------------------------------------ demo sandbox
+// One sandbox serves both themes (the demo allows five new sandboxes per hour).
+async function demoState() {
+  const c = await context('light'); const p = await c.newPage()
+  await p.goto(demoBase)
+  await p.getByRole('button', { name: /Try the demo/i }).click()
+  await p.getByRole('combobox', { name: 'Add a task' }).waitFor({ timeout: 20000 })
+  await settle(p, 1500)
+  const state = await c.storageState(); await c.close(); return state
+}
+
+// ------------------------------------------------------------------ plain instance
+async function plainSetup() {
+  const c = await context('light'); const p = await c.newPage()
+  await p.goto(plainBase)
+  await p.getByText('Create the owner account').waitFor()
+  const api = async (method, path, body, ctx = c) => {
+    const r = await ctx.request.fetch(plainBase + path, { method, headers: { Origin: plainBase, 'Content-Type': 'application/json' }, data: body === undefined ? undefined : JSON.stringify(body) })
+    if (!r.ok()) throw new Error(`${method} ${path} → ${r.status()} ${await r.text()}`)
+    const t = await r.text(); return t ? JSON.parse(t) : null
+  }
+  await p.getByLabel('Name').fill('Ada Lovelace'); await p.getByLabel('Email').fill('ada@example.com'); await p.getByLabel(/Password/).fill(PASSWORD)
+  await p.getByRole('button', { name: 'Create owner account' }).click()
+  await p.getByRole('combobox', { name: 'Add a task' }).waitFor()
+  // The owner's one-time welcome note (welcome-note) is closed before the scenes.
+  await p.locator('[data-welcome-close]').click({ timeout: 10000 }).catch(() => {})
+  // A second account, a shared project and a pending invitation.
+  const { link } = await api('POST', '/api/v1/invitations', { email: 'bob@example.com' })
+  const bc = await browser.newContext()
+  await api('POST', '/api/v1/auth/register', { email: 'bob@example.com', name: 'Bob Okafor', password: PASSWORD, invitation: link.split('/invite/')[1] }, bc)
+  await api('POST', '/api/v1/invitations', { email: 'chen@example.com' })
+  const home = await api('POST', '/api/v1/projects', { name: 'Home renovation', color: '#f59e0b' })
+  await api('POST', `/api/v1/projects/${home.id}/members`, { email: 'bob@example.com', role: 'editor' })
+  // Bob shares nothing with Ada yet, so the add is an invitation he accepts (member-add-consent).
+  for (const inv of (await api('GET', '/api/v1/me/member-invitations', undefined, bc)).invitations) await api('POST', `/api/v1/me/member-invitations/${inv.id}/accept`, {}, bc)
+  await bc.close()
+  for (const title of ['Get three quotes for the kitchen', 'Pick paint colours', 'Order new taps']) await api('POST', '/api/v1/tasks', { title, project_id: home.id })
+  // Archived projects for Settings → Projects (unarchive-projects).
+  const trip = await api('POST', '/api/v1/projects', { name: 'Trip to Lisbon', color: '#0ea5e9' })
+  for (const title of ['Book flights', 'Reserve the guesthouse']) {
+    const t = await api('POST', '/api/v1/tasks', { title, project_id: trip.id })
+    await api('PATCH', `/api/v1/tasks/${t.id}`, { completed_at: Date.now() - 40 * 86_400_000 })
+  }
+  await api('PATCH', `/api/v1/projects/${trip.id}`, { archived: true })
+  const garden = await api('POST', '/api/v1/projects', { name: 'Garden', color: '#22c55e', parent_id: home.id })
+  await api('POST', '/api/v1/tasks', { title: 'Plant the spring bulbs', project_id: garden.id })
+  await api('PATCH', `/api/v1/projects/${garden.id}`, { archived: true })
+  // A published task page with a guest's reply (task-pages).
+  const fence = await api('POST', '/api/v1/tasks', { title: 'Paint the fence', description: 'Two coats of **white**. The paint is in the shed; brushes are on the shelf.', due: { date: '2026-10-25' } })
+  for (const title of ['Buy primer', 'Sand the boards', 'First coat']) await api('POST', '/api/v1/tasks', { title, parent_id: fence.id })
+  const page = await api('POST', `/api/v1/tasks/${fence.id}/page`, { rights: 'tick', label: 'paint-the-fence' })
+  const secret = page.link.split('/t/')[1].split('/')[0]
+  await api('POST', `/api/v1/pages/${secret}/replies`, { name: 'Marco', body: 'Bought the primer, starting tomorrow morning.' })
+  // A published note page (note-public-links).
+  const sitter = await api('POST', '/api/v1/notes', { title: 'Babysitter how-to', description: 'Bedtime is at **8**. The door code is on the fridge, next to the emergency numbers.\n\n## Evening\n\n- [x] Dinner at 6\n- [ ] Bath\n- [ ] Two stories, then lights out\n\nCall Anna if anything comes up.' })
+  const notePage = await api('POST', `/api/v1/notes/${sitter.id}/page`, { label: 'babysitter' })
+  // Automation rules (automation-rules): a label rule, a Sunday sweep and one turned off.
+  const waiting = await api('POST', '/api/v1/labels', { name: 'waiting' })
+  await api('POST', '/api/v1/rules', { name: 'Waiting for others', trigger: { kind: 'label.added', label_id: waiting.id }, actions: { priority: 3 } })
+  await api('POST', '/api/v1/rules', { name: 'Sunday sweep', trigger: { kind: 'schedule', at: '18:00', weekdays: [7] }, condition: { due: 'overdue' }, actions: { due: 'tomorrow' } })
+  await api('POST', '/api/v1/rules', { name: 'Due today means urgent', trigger: { kind: 'due.reached' }, actions: { priority: 1, notify: true }, enabled: false })
+  await p.reload(); await settle(p, 1500)
+  const state = await c.storageState(); await c.close(); return { state, home, pageLink: page.link, notePageLink: notePage.link }
+}
+
+// ------------------------------------------------------------------ habits
+// The habits of the Habits scenes (habits-home), created on the plain instance
+// for each of the two shots and trashed after its dark theme, so other plain scenes have none.
+let habitIds = null
+let habitShots = 0
+async function habitsScene(ctx, remove = false) {
+  const api = async (method, path, body) => {
+    const r = await ctx.request.fetch(plainBase + path, { method, headers: { Origin: plainBase, 'Content-Type': 'application/json' }, data: body === undefined ? undefined : JSON.stringify(body) })
+    if (!r.ok()) throw new Error(`${method} ${path} → ${r.status()} ${await r.text()}`)
+    const t = await r.text(); return t ? JSON.parse(t) : null
+  }
+  if (remove) { for (const id of habitIds ?? []) await api('DELETE', `/api/v1/tasks/${id}`); habitIds = null; return null }
+  if (habitIds) return habitIds
+  const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+  const make = async (title, recurrence, fields, kept) => {
+    const t = await api('POST', '/api/v1/tasks', { title, recurrence, due: { date: day(-kept.length - 1) }, ...fields })
+    await api('PATCH', `/api/v1/tasks/${t.id}`, { habit: true })
+    // Each kept day: the series stands on it, then its occurrence is completed there.
+    for (const n of kept) {
+      await api('PATCH', `/api/v1/tasks/${t.id}`, { due: { date: day(n) } })
+      await api('POST', `/api/v1/tasks/${t.id}/occurrences/${day(n)}/complete`, {})
+    }
+    await api('PATCH', `/api/v1/tasks/${t.id}`, { due: { date: day(0) } })
+    return t.id
+  }
+  habitIds = [
+    await make('Run', 'every day', { day_part: 'morning' }, [-13, -12, -10, -9, -8, -6, -5, -4, -2, -1]),
+    await make('Stretch', 'every day', { day_part: 'afternoon' }, [-6, -5, -4, -3, -1]),
+    await make('Read', 'every day', { evening: true }, [-20, -19, -18, -17, -16, -15, -14, -13, -12, -11, -10, -9, -8, -7, -6, -5, -4, -3, -2, -1]),
+  ]
+  return habitIds
+}
+
+// The habits of the Targets and amounts shot (habit-targets), trashed after it.
+let targetIds = null
+async function targetsScene(ctx, remove = false) {
+  const api = async (method, path, body) => {
+    const r = await ctx.request.fetch(plainBase + path, { method, headers: { Origin: plainBase, 'Content-Type': 'application/json' }, data: body === undefined ? undefined : JSON.stringify(body) })
+    if (!r.ok()) throw new Error(`${method} ${path} → ${r.status()} ${await r.text()}`)
+    const t = await r.text(); return t ? JSON.parse(t) : null
+  }
+  if (remove) { for (const id of targetIds ?? []) await api('DELETE', `/api/v1/tasks/${id}`); targetIds = null; return }
+  const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+  const make = async (title, fields) => {
+    const t = await api('POST', '/api/v1/tasks', { title, recurrence: 'every day', due: { date: day(-20) }, habit: true })
+    await api('PATCH', `/api/v1/tasks/${t.id}`, fields)
+    return t.id
+  }
+  const gym = await make('Gym', { habit_target: 3, habit_period: 'week', day_part: 'morning' })
+  for (const n of [-18, -16, -15, -11, -9, -4, -2]) await api('POST', `/api/v1/habits/${gym}/log`, { state: 'done', date: day(n) })
+  await api('PATCH', `/api/v1/tasks/${gym}`, { due: { date: day(0) } })
+  const water = await make('Water', { habit_amount: 8, habit_unit: 'glasses' })
+  await api('PATCH', `/api/v1/tasks/${water}`, { due: { date: day(-6) } })
+  for (const [n, glasses] of [[-6, 8], [-5, 6], [-4, 8], [-3, 8], [-2, 5], [-1, 8], [0, 3]]) await api('POST', `/api/v1/habits/${water}/log`, { set_amount: glasses, date: day(n) })
+  targetIds = [gym, water]
+}
+
+// ------------------------------------------------------------------ reusable list
+// The Groceries list of the reusable-list scenes, created once on the plain instance
+// (or deleted with `remove`): four aisle sections, open items and two ticked off.
+let groceryId = null
+let groceryShots = 0
+async function groceries(ctx, remove = false) {
+  const api = async (method, path, body) => {
+    const r = await ctx.request.fetch(plainBase + path, { method, headers: { Origin: plainBase, 'Content-Type': 'application/json' }, data: body === undefined ? undefined : JSON.stringify(body) })
+    if (!r.ok()) throw new Error(`${method} ${path} → ${r.status()} ${await r.text()}`)
+    const t = await r.text(); return t ? JSON.parse(t) : null
+  }
+  if (remove) { if (groceryId) await api('DELETE', `/api/v1/projects/${groceryId}`); groceryId = null; return null }
+  if (groceryId) return groceryId
+  const g = await api('POST', '/api/v1/projects', { name: 'Groceries', color: '#22c55e', icon: 'shopping-cart', reusable: true, aisles: true })
+  const sec = {}
+  for (const [aisle, name, icon] of [['produce', 'Produce', 'carrot'], ['bakery', 'Bakery', 'croissant'], ['dairy', 'Dairy and eggs', 'milk'], ['drinks', 'Drinks', 'cup-soda']]) {
+    sec[aisle] = (await api('POST', '/api/v1/sections', { name, project_id: g.id, aisle, icon })).id
+  }
+  const items = [['Bananas', 'produce'], ['Cherry tomatoes', 'produce'], ['Sourdough loaf', 'bakery'], ['Greek yoghurt', 'dairy'], ['Eggs', 'dairy'], ['Sparkling water', 'drinks'], ['Milk', 'dairy', true], ['Butter', 'dairy', true]]
+  for (const [title, aisle, done] of items) {
+    const t = await api('POST', '/api/v1/tasks', { title, project_id: g.id, section_id: sec[aisle] })
+    if (done) await api('PATCH', `/api/v1/tasks/${t.id}`, { completed_at: Date.now() - (title === 'Milk' ? 3_600_000 : 7_200_000) })
+  }
+  groceryId = g.id
+  return g.id
+}
+
+// ------------------------------------------------------------------ assistant instance
+// The in-app assistant (in-app-assistant) on its own instance, so the other
+// screenshots keep their header: the "compatible endpoint" is the scripted fake
+// in scripts/fake-llm.mjs, so answers are deterministic and no provider is used.
+let assistantBase = null
+async function assistantSetup() {
+  const llmPort = await freePort()
+  const llm = await startFakeLLM(llmPort)
+  servers.push({ proc: { kill: () => llm.close() }, dir: mkdtempSync(join(tmpdir(), 'opentodo-docs-llm-')) })
+  assistantBase = await startServer({})
+  const c = await context('light'); const p = await c.newPage()
+  const api = async (method, path, body) => {
+    const r = await c.request.fetch(assistantBase + path, { method, headers: { Origin: assistantBase, 'Content-Type': 'application/json' }, data: body === undefined ? undefined : JSON.stringify(body) })
+    if (!r.ok()) throw new Error(`${method} ${path} → ${r.status()} ${await r.text()}`)
+    const t = await r.text(); return t ? JSON.parse(t) : null
+  }
+  await api('POST', '/api/v1/auth/register', { email: 'ada@example.com', name: 'Ada Lovelace', password: PASSWORD })
+  const day = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10)
+  const home = await api('POST', '/api/v1/projects', { name: 'Home renovation', color: '#f59e0b' })
+  await api('POST', '/api/v1/tasks', { title: 'Water the plants', due: { date: day(-2) } })
+  await api('POST', '/api/v1/tasks', { title: 'Renew passport', due: { date: day(-1) }, priority: 2 })
+  await api('POST', '/api/v1/tasks', { title: 'Get three quotes for the kitchen', project_id: home.id, due: { date: day(-1) } })
+  await api('POST', '/api/v1/tasks', { title: 'Plan the team offsite', due: { date: day(0) } })
+  await api('PUT', '/api/v1/settings/assistant', { enabled: true, default_provider: 'compatible', allow_private_endpoint: true,
+    providers: { compatible: { enabled: true, model: 'llama3.1', base_url: `http://127.0.0.1:${llmPort}/v1` } } })
+  await api('PUT', '/api/v1/me/assistant', { consent: true, provider: 'compatible' })
+  await p.goto(assistantBase + '/inbox'); await p.getByRole('combobox', { name: 'Add a task' }).waitFor(); await settle(p, 1000)
+  const state = await c.storageState(); await c.close(); return state
+}
+async function ask(p, question, ready) {
+  // The add line of the list, or the phone list, which has none (phone-ui-default).
+  await go(p, assistantBase, '/inbox', () => p.locator('[role="combobox"][aria-label="Add a task"], [data-phone-list]').first().waitFor())
+  await p.keyboard.press('Shift+I'); await p.locator('[data-assistant-panel]').waitFor(); await settle(p, 400)
+  await p.locator('[data-assistant-composer]').fill(question); await p.keyboard.press('Enter')
+  await ready(); await settle(p, 600)
+}
+
+// ------------------------------------------------------------------ shots
+// Each shot runs once per theme on a fresh page. `clip` returns a clip rectangle
+// (or nothing for the whole viewport).
+const D = 'demo', P = 'plain', FRESH = 'fresh'
+const shots = [
+  { name: 'demo-signin', server: FRESH, base: () => demoBase, async run(p) {
+    await p.goto(demoBase); const card = p.getByRole('button', { name: /Try the demo/i }); await card.waitFor(); await settle(p)
+    return clipOf(p, p.locator('div[class*="rounded"]').filter({ has: card }).first(), 32)
+  } },
+  { name: 'setup-owner', server: 'setup', async run(p, { setupBase }) {
+    await p.goto(setupBase); await p.getByText('Create the owner account').waitFor(); await settle(p)
+    return clipOf(p, p.locator('div[class*="rounded"]').filter({ has: p.locator('form') }).first(), 32)
+  } },
+  { name: 'today', server: D, card: true, async run(p) { await go(p, demoBase, '/today', () => p.getByRole('heading', { name: 'Earlier' }).waitFor()) } },
+  // Today's agenda of calendar events (today-agenda): the demo has no calendar feeds, so the
+  // events route is answered in the browser with one subscribed calendar's day.
+  { name: 'today-agenda', server: D, async run(p) {
+    await p.route('**/api/v1/calendar-feeds/events**', (r) => r.fulfill({ json: agendaDay() }))
+    // The Day view fills the device's cache of calendars, as it would after subscribing.
+    await go(p, demoBase, '/day', () => p.getByRole('button', { name: 'Day' }).first().waitFor())
+    await go(p, demoBase, '/today', () => p.getByRole('heading', { name: 'Earlier' }).waitFor())
+    if (!(await p.locator('[data-today-agenda]').count())) await toggleTodayEvents(p)
+    await p.locator('[data-today-agenda]').waitFor(); await settle(p, 400)
+  }, async after(p) { await toggleTodayEvents(p) } },
+  // The day's schedule in the sidebar (sidebar-schedule): opened, with the calendar's day from today-agenda.
+  { name: 'sidebar-schedule', server: D, async run(p) {
+    await p.route('**/api/v1/calendar-feeds/events**', (r) => r.fulfill({ json: agendaDay() }))
+    await go(p, demoBase, '/day', () => p.getByRole('button', { name: 'Day' }).first().waitFor())
+    await go(p, demoBase, '/today', () => p.getByRole('heading', { name: 'Earlier' }).waitFor())
+    if (!(await p.locator('[data-schedule-body]').count())) await p.locator('[data-sidebar-schedule] button[aria-expanded]').click()
+    await p.locator('[data-schedule-body]').waitFor(); await p.mouse.move(900, 300); await settle(p, 400)
+    // The sidebar alone: the demo's reminder card sits over the list.
+    const s = await p.locator('[data-sidebar-schedule]').boundingBox()
+    return { x: 0, y: 0, width: s.x + s.width, height: s.y + s.height + 64 }
+  } },
+  { name: 'quick-add', server: D, card: true, async run(p) {
+    await go(p, demoBase, '/today', () => p.getByRole('heading', { name: 'Earlier' }).waitFor())
+    const qa = p.getByRole('combobox', { name: 'Add a task' }); await qa.click()
+    await qa.pressSequentially('Call Sam about the tiles tomorrow at 4pm #Home @call p2 +15m', { delay: 5 }); await settle(p, 500)
+    const main = p.locator('main'); const b = await main.boundingBox()
+    const h1 = await p.getByRole('heading', { level: 1 }).boundingBox()
+    return { x: b.x, y: h1.y - 16, width: b.width, height: 250 }
+  } },
+  // display-mode: Today full screen in large type, without the shell.
+  { name: 'display-today', server: D, async run(p) { await go(p, demoBase, '/display/today', () => p.locator('[data-screen="display"] [data-display-row]').first().waitFor()) } },
+  { name: 'triage', server: D, async run(p) { await go(p, demoBase, '/triage', () => p.locator('[data-triage-card]').waitFor()); await settle(p, 300) } },
+  // Notes (notes-overview): the task and project notes of the sample data.
+  { name: 'notes', server: D, async run(p) {
+    await go(p, demoBase, '/notes', () => p.locator('[data-note-key], [data-empty-state]').first().waitFor())
+    await settle(p, 400)
+  } },
+  // The home of notes (notes-home): two standalone notes pinned from their row menus, the
+  // sample data's notes under Recent; both notes are removed after (which takes them out of Pinned).
+  { name: 'notes-home', server: D, async run(p) {
+    await go(p, demoBase, '/notes', () => p.locator('[data-note-key], [data-empty-state]').first().waitFor())
+    const add = (title, description) => p.evaluate(async ([t, d]) => (await (await fetch('/api/v1/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: t, description: d }) })).json()).id, [title, description])
+    p.notesHome = [await add('Packing list', 'Passport, chargers, the blue jacket'), await add('Wi-Fi', 'home-5G, the password is on the router')]
+    for (const id of p.notesHome) {
+      const row = p.locator(`[data-note-key="note:${id}"]`); await row.waitFor()
+      await row.locator('[data-note-menu]').click(); await p.locator('[data-note-pin="pin"]').click()
+      await p.locator(`[data-notes-group="pinned"]`).waitFor()
+    }
+    await p.mouse.move(900, 700); await settle(p, 500)
+  }, async after(p) {
+    for (const id of p.notesHome ?? []) await p.evaluate((nid) => fetch(`/api/v1/notes/${nid}`, { method: 'DELETE' }), id).catch(() => {})
+  } },
+  // Search tokens (notes-space): a kind chip, then `in:` typed with the project suggestions open.
+  { name: 'note-tokens', server: D, async run(p) {
+    await go(p, demoBase, '/notes', () => p.locator('[data-note-key], [data-empty-state]').first().waitFor())
+    const field = p.locator('[data-note-search]'); await field.click()
+    await field.pressSequentially('kind:task in:', { delay: 15 })
+    await p.locator('[data-note-suggestions] [role="option"]').first().waitFor(); await p.mouse.move(900, 700); await settle(p, 500)
+  } },
+  // Sort (notes-sort): the header's menu open on Sort with Title checked, the list A to Z behind it.
+  { name: 'notes-sort', server: D, async run(p) {
+    await p.addInitScript(() => { try { localStorage.setItem('ot.notes.sort', '{"by":"title","reversed":false}') } catch { /* no storage */ } })
+    await go(p, demoBase, '/notes', () => p.locator('[data-note-key], [data-empty-state]').first().waitFor())
+    await p.locator('[data-page-header] button[aria-label="More actions"]').first().click()
+    await p.locator('[data-notes-sort="title"]').waitFor(); await p.mouse.move(900, 700); await settle(p, 400)
+  }, async after(p) {
+    await p.keyboard.press('Escape'); await p.evaluate(() => localStorage.removeItem('ot.notes.sort'))
+  } },
+  // The outline (note-outline): a note with four headings beside the list, its Outline menu open; removed after.
+  { name: 'note-outline', server: D, async run(p) {
+    await go(p, demoBase, '/notes', () => p.locator('[data-note-key], [data-empty-state]').first().waitFor())
+    const body = '# Flights\n\nTuesday at 9:40 from Terminal 2, window seats.\n\n## Outbound\n\nOne bag each.\n\n# Hotels\n\nTwo nights near the river, check-in after 15:00.\n\n# Days\n\nWalks, the tram, the market on Saturday.\n\n## Budget\n\nAbout 600 in all.'
+    p.outlineNote = await p.evaluate(async (d) => (await (await fetch('/api/v1/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Trip to Lisbon', description: d }) })).json()).id, body)
+    const row = p.locator(`[data-note-key="note:${p.outlineNote}"]`); await row.waitFor(); await row.click()
+    await p.locator('[data-note-form] .notes-editor').waitFor(); await settle(p, 600)
+    const opener = p.locator('[data-note-form] [data-outline-open], [data-note-form] [data-note-outline="column"]').first(); await opener.waitFor()
+    if (await p.locator('[data-note-form] [data-outline-open]').count()) await p.locator('[data-note-form] [data-outline-open]').click()
+    await p.mouse.move(600, 700); await settle(p, 500)
+  }, async after(p) {
+    await p.keyboard.press('Escape'); await p.keyboard.press('Escape')
+    await p.evaluate((nid) => fetch(`/api/v1/notes/${nid}`, { method: 'DELETE' }), p.outlineNote).catch(() => {})
+  } },
+  // The Markdown source (note-markdown-source): a task note of the sample data with a heading and a checklist, in its source.
+  { name: 'note-markdown-source', server: D, async run(p) {
+    await go(p, demoBase, '/notes', () => p.locator('[data-note-key], [data-empty-state]').first().waitFor())
+    const body = '## Hallway\n\n- [ ] Pick the paint colour\n- [x] Book the painter\n\n> Measure twice, paint once.\n\nAsk **Bob** about Saturday.'
+    p.sourceNote = await p.evaluate(async (d) => (await (await fetch('/api/v1/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: 'Paint the hall', description: d }) })).json()).id, body)
+    const row = p.locator(`[data-note-key="note:${p.sourceNote}"]`); await row.waitFor(); await row.click()
+    await p.locator('[data-note-form] .notes-editor').waitFor(); await settle(p, 600)
+    await p.locator('[data-note-form] .notes-editor').click(); await p.keyboard.press('Control+Shift+M')
+    await p.locator('textarea[data-notes-source]').waitFor(); await p.mouse.move(700, 300); await settle(p, 500)
+  }, async after(p) {
+    await p.keyboard.press('Control+Shift+M'); await p.keyboard.press('Escape')
+    await p.evaluate((nid) => fetch(`/api/v1/notes/${nid}`, { method: 'DELETE' }), p.sourceNote).catch(() => {})
+  } },
+  // A code block's Copy button (copy-code-block): a project note whose text holds a code
+  // block, as a viewer reads it (the rendered Markdown, not the editor), the pointer on the block.
+  { name: 'copy-code-block', server: D, async run(p) {
+    const note = '## Deploy\n\nRun it from the repository root, then open **localhost:8080**:\n\n```bash\nmake dev\n```'
+    await go(p, demoBase, '/inbox', () => p.getByRole('combobox', { name: 'Add a task' }).waitFor())
+    await p.evaluate(async (d) => { const j = await (await fetch('/api/v1/projects')).json(); const home = j.projects.find((x) => x.name === 'Home renovation'); await fetch(`/api/v1/projects/${home.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description: d }) }) }, note)
+    await p.reload()
+    await go(p, demoBase, '/inbox', () => p.getByRole('combobox', { name: 'Add a task' }).waitFor())
+    await openProject(p, 'Home renovation')
+    await p.locator('[data-project-note] [data-code-copy]').first().waitFor()
+    await settle(p, 600)
+    await p.locator('[data-project-note] [data-code-block]').first().hover(); await settle(p, 400)
+  }, async after(p) {
+    await p.evaluate(async () => { const j = await (await fetch('/api/v1/projects')).json(); const home = j.projects.find((x) => x.name === 'Home renovation'); await fetch(`/api/v1/projects/${home.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ description: '' }) }) }).catch(() => {})
+  } },
+  // Several notes at once (notes-bulk-actions): three new notes ticked, the Actions menu open; removed after.
+  { name: 'notes-bulk', server: D, async run(p) {
+    await go(p, demoBase, '/notes', () => p.locator('[data-note-key], [data-empty-state]').first().waitFor())
+    const add = (title, description) => p.evaluate(async ([t, d]) => (await (await fetch('/api/v1/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: t, description: d }) })).json()).id, [title, description])
+    p.bulkNotes = [await add('Agenda 3 Nov', 'Budget, rota'), await add('Agenda 4 Nov', 'Hiring'), await add('Agenda 5 Nov', 'Launch plan')]
+    const first = p.locator(`[data-note-key="note:${p.bulkNotes[2]}"] [data-note-open]`); await first.waitFor(); await first.focus()
+    await p.keyboard.press('x'); await p.keyboard.press('Shift+ArrowDown'); await p.keyboard.press('Shift+ArrowDown')
+    await p.locator('[data-selection-bar]').waitFor(); await p.keyboard.press('.')
+    await p.locator('[role="menu"]').waitFor(); await p.mouse.move(900, 100); await settle(p, 500)
+  }, async after(p) {
+    await p.keyboard.press('Escape'); await p.keyboard.press('Escape')
+    for (const id of p.bulkNotes ?? []) await p.evaluate((nid) => fetch(`/api/v1/notes/${nid}`, { method: 'DELETE' }), id).catch(() => {})
+  } },
+  // Note links (note-links): a new note, `[[` typed and the picker open on a task of the sample data; the note is removed after.
+  { name: 'note-links', server: D, async run(p) {
+    await go(p, demoBase, '/notes', () => p.locator('[data-note-key], [data-empty-state]').first().waitFor())
+    // Exact: the sidebar's brand line ("OpenTodo 1.12.0, new notes") also holds the words.
+    await p.getByRole('button', { name: 'New note', exact: true }).first().click(); await settle(p, 800)
+    const title = p.locator('input[data-note-title-field]')
+    await title.waitFor(); await title.fill('Kitchen meeting'); await title.press('Enter')
+    const editor = p.locator('[data-note-form] .notes-editor[contenteditable="true"]'); await editor.waitFor(); await editor.click()
+    await p.keyboard.type('Agenda for Thursday. Next: [[quotes', { delay: 15 })
+    await p.locator('[data-suggest="link"] [role="option"]').first().waitFor(); await p.mouse.move(600, 700); await settle(p, 500)
+  }, async after(p) {
+    const id = new URL(p.url()).pathname.split('/').pop()
+    await p.keyboard.press('Escape'); await p.keyboard.press('Escape')
+    await p.evaluate((nid) => fetch(`/api/v1/notes/${nid}`, { method: 'DELETE' }), id).catch(() => {})
+  } },
+  // Connections (notes-graph): a note linked with three others, one of them linked onward, its graph open; the notes are removed after.
+  { name: 'note-connections', server: D, async run(p) {
+    await go(p, demoBase, '/notes', () => p.locator('[data-note-key], [data-empty-state]').first().waitFor())
+    const add = (title, description) => p.evaluate(async ([t, d]) => (await (await fetch('/api/v1/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: t, description: d }) })).json()).id, [title, description])
+    const times = await add('Ferry times', 'Every 20 minutes from Cais do Sodré')
+    const food = await add('Places to eat', 'Cafés near the river')
+    const trip = await add('Trip to Lisbon', `Ferry: [Ferry times](?note=${times}). Food: [Places to eat](?note=${food}).`)
+    const packing = await add('Packing list', `For the [Trip to Lisbon](?note=${trip}): light jacket, sandals.`)
+    const tram = await add('Tram 28', `Starts near [Places to eat](?note=${food}).`)
+    p.connections = [times, food, trip, packing, tram]
+    // Open the note from its row once it has synced, then the graph button of its Linked references (Packing list links to it).
+    const row = p.locator(`[data-note-key="note:${trip}"]`); await row.waitFor(); await row.click()
+    await p.locator('[data-connections-open]').waitFor(); await settle(p, 300)
+    await p.locator('[data-connections-open]').click()
+    await p.locator('[data-connections-graph]').waitFor(); await p.mouse.move(10, 700); await settle(p, 500)
+  }, async after(p) {
+    await p.keyboard.press('Escape')
+    for (const id of p.connections ?? []) await p.evaluate((nid) => fetch(`/api/v1/notes/${nid}`, { method: 'DELETE' }), id).catch(() => {})
+  } },
+  // The graph of all notes (notes-graph-page): a dozen linked notes in the Notes page's Graph mode; removed after.
+  { name: 'notes-graph', server: D, async run(p) {
+    await go(p, demoBase, '/notes', () => p.locator('[data-note-key], [data-empty-state]').first().waitFor())
+    // Each cluster in a project of the sample data, so the graph shows its colours.
+    const projects = await p.evaluate(async () => ((await (await fetch('/api/v1/projects')).json()).projects ?? []).map((x) => x.id))
+    let cluster = 0
+    const add = (title, description) => p.evaluate(async ([t, d, pid]) => (await (await fetch('/api/v1/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: t, description: d, project_id: pid }) })).json()).id, [title, description, projects[cluster] ?? null])
+    const link = (title, id) => `[${title}](?note=${id})`
+    const index = await add('Index', '')
+    const made = { Index: index }
+    const groups = [['Trip to Lisbon', 'Packing list', 'Ferry times', 'Places to eat', 'Tram 28'], ['Reading list', 'Deep Work', 'Quotes', 'Book club'], ['Garden', 'Tomatoes', 'Compost', 'Seed swap']]
+    for (const g of groups) {
+      cluster++
+      let prev = null
+      for (const title of g) {
+        const parts = [prev && link(prev, made[prev]), g[0] !== title && link(g[0], made[g[0]])].filter(Boolean)
+        made[title] = await add(title, parts.length ? `See ${parts.join(' and ')}.` : '')
+        prev = title
+      }
+    }
+    made['Weekly review'] = await add('Weekly review', `${link('Index', index)}, ${link('Reading list', made['Reading list'])}, ${link('Garden', made.Garden)} and ${link('Trip to Lisbon', made['Trip to Lisbon'])}.`)
+    p.graphNotes = Object.values(made)
+    await go(p, demoBase, '/notes?view=graph', () => p.locator('[data-notes-graph][data-ready]').waitFor())
+    // The demo's reminder toast would cover the graph.
+    await p.addStyleTag({ content: '[aria-label^="Reminder:"] { display: none !important }' })
+    await p.mouse.move(10, 700); await settle(p, 600)
+  }, async after(p) {
+    await p.evaluate(() => localStorage.removeItem('opentodo.notes.view'))
+    for (const id of p.graphNotes ?? []) await p.evaluate((nid) => fetch(`/api/v1/notes/${nid}`, { method: 'DELETE' }), id).catch(() => {})
+  } },
+  // Focus (focus-mode 7.2): a task of the sample data, its session started a moment ago.
+  { name: 'focus', server: D, async run(p) {
+    await go(p, demoBase, '/focus', () => p.locator('[data-focus-timer], [data-empty-state="focus"]').first().waitFor())
+    if (await p.locator('[data-empty-state="focus"]').count()) {
+      await p.getByRole('button', { name: 'Choose a task' }).click()
+      await p.getByRole('option').first().click()
+      await p.locator('[data-focus-timer]').waitFor()
+    }
+    await p.locator('[data-focus-toggle]').click(); await p.mouse.move(0, 0); await settle(p, 1200)
+  }, async after(p) {
+    // The session leaves no time entry behind (Statistics would show a 0m entry): stop it and delete it.
+    await p.locator('[data-focus-toggle]').click().catch(() => {}); await settle(p, 1500)
+    await p.evaluate(async () => {
+      const json = (r) => (r.ok ? r.json() : {})
+      await fetch('/api/v1/time-entries/stop', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {})
+      const { entries = [] } = await fetch('/api/v1/time-entries').then(json)
+      for (const e of entries) if (e.startedAt > Date.now() - 10 * 60_000) await fetch(`/api/v1/time-entries/${e.id}`, { method: 'DELETE' })
+    })
+  } },
+  // stats-and-review: the weekly review on its first unfinished step, and Statistics.
+  { name: 'review', server: D, async run(p) { await go(p, demoBase, '/review', () => p.locator('#review-step-title').waitFor()); await settle(p, 300) } },
+  // Open Loops (open-loops-method): the Loop home with the sidebar by the Places, Next, and the project walk.
+  { name: 'loop', server: D, async run(p) {
+    await go(p, demoBase, '/settings/account/profile', () => p.locator('[data-method-mode="first"]').waitFor())
+    await p.locator('[data-method-mode="first"]').click()
+    await p.locator('[data-offer="start"]').getByRole('button', { name: 'Keep my start view' }).click()
+    const contexts = p.locator('[data-offer="contexts"]')
+    if (await contexts.count()) await contexts.getByRole('button', { name: 'Create them' }).click()
+    await go(p, demoBase, '/loop/clarify', () => p.locator('[data-loop-part="clarify"]').waitFor()); await settle(p, 300)
+  }, async after(p) {
+    await go(p, demoBase, '/settings/account/profile', () => p.locator('[data-method-mode="lists"]').waitFor())
+    await p.locator('[data-method-mode="lists"]').click(); await settle(p, 300)
+  } },
+  { name: 'next', server: D, async run(p) { await go(p, demoBase, '/next', () => p.locator('[data-group]').first().waitFor()); await settle(p, 300) } },
+  // close-the-day-redesign: the What moves step with its decisions.
+  { name: 'close-day', server: D, async run(p) {
+    await go(p, demoBase, '/review/close', () => p.locator('#close-step-title').waitFor())
+    await p.keyboard.press(']'); await p.locator('[data-close-step="moves"]').waitFor(); await settle(p, 300)
+  } },
+  { name: 'review-walk', server: D, async run(p) { await go(p, demoBase, '/review/projects', () => p.locator('[data-walk-card]').waitFor()); await settle(p, 300) } },
+  // Statistics with 45 minutes tracked on the kitchen quotes earlier today, deleted after the shot.
+  { name: 'stats', server: D, async run(p) {
+    await go(p, demoBase, '/today', () => p.getByRole('heading', { name: 'Earlier' }).waitFor())
+    p.statsEntry = await p.evaluate(async () => {
+      const { tasks = [] } = await fetch('/api/v1/tasks').then((r) => r.json())
+      const task = tasks.find((t) => t.title === 'Get three quotes for the kitchen')
+      const end = Math.floor((Date.now() - 2 * 3_600_000) / 900_000) * 900_000
+      const r = await fetch('/api/v1/time-entries', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId: task.id, startedAt: end - 45 * 60_000, endedAt: end }) })
+      return (await r.json()).id
+    })
+    await go(p, demoBase, '/stats', () => p.locator('[data-period-chooser]').waitFor()); await settle(p, 600)
+  }, async after(p) { if (p.statsEntry) await p.evaluate((id) => fetch(`/api/v1/time-entries/${id}`, { method: 'DELETE' }), p.statsEntry) } },
+  { name: 'upcoming', server: D, card: true, async run(p) { await go(p, demoBase, '/upcoming', () => p.getByRole('heading', { name: 'Tomorrow' }).first().waitFor()) } },
+  { name: 'project-list', server: D, card: true, async run(p) { await go(p, demoBase, '/inbox'); await openProject(p, 'Home renovation') } },
+  { name: 'task-detail', server: D, async run(p) { await go(p, demoBase, '/inbox'); await openProject(p, 'Home renovation'); await openTask(p, 'Get three quotes for the kitchen') } },
+  { name: 'board', server: D, card: true, async run(p) {
+    await go(p, demoBase, '/inbox'); await openProject(p, 'Q4 launch')
+    await p.getByRole('group', { name: 'Project layout' }).getByRole('button', { name: 'Board' }).click()
+    await p.mouse.move(0, 0); await p.locator('body').evaluate(() => (document.activeElement)?.blur()); await settle(p, 800)
+  }, async after(p) { await p.getByRole('group', { name: 'Project layout' }).getByRole('button', { name: 'List' }).click().catch(() => {}) } },
+  // Board polish (board-polish): the Q4 launch board with Review folded and the notes preview on; both are put back.
+  { name: 'board-fold-notes', server: D, async run(p) {
+    await go(p, demoBase, '/inbox'); await openProject(p, 'Q4 launch')
+    await p.getByRole('group', { name: 'Project layout' }).getByRole('button', { name: 'Board' }).click(); await p.locator('[data-board]').waitFor()
+    await p.getByRole('button', { name: 'Project menu' }).click(); await p.locator('[data-menu-label="Show notes on cards"]').click()
+    await p.getByRole('button', { name: 'Section menu for Review' }).click(); await p.locator('[data-menu-label="Fold column"]').click()
+    await p.locator('[data-column-strip]').first().waitFor(); await p.mouse.move(700, 40)
+    await p.locator('body').evaluate(() => (document.activeElement)?.blur()); await settle(p, 800)
+  }, async after(p) {
+    await p.locator('[data-column-strip]').first().click().catch(() => {})
+    await p.getByRole('button', { name: 'Project menu' }).click().catch(() => {}); await p.locator('[data-menu-label="Show notes on cards"]').click().catch(() => {})
+    await p.getByRole('group', { name: 'Project layout' }).getByRole('button', { name: 'List' }).click().catch(() => {})
+  } },
+  // Custom fields (custom-fields): the Side project's list in the columns layout.
+  { name: 'custom-fields', server: D, async run(p) {
+    await go(p, demoBase, '/inbox'); await openProject(p, 'Side project')
+    await p.locator('[data-columns-toggle]').click(); await p.getByRole('table', { name: 'Tasks and fields' }).waitFor(); await p.mouse.move(700, 700); await settle(p, 800)
+  }, async after(p) { await p.locator('[data-columns-toggle]').click().catch(() => {}) } },
+  { name: 'sidebar', server: D, async run(p) {
+    await go(p, demoBase, '/today', () => p.getByRole('heading', { name: 'Earlier' }).waitFor())
+    return clipOf(p, sidebar(p), 0)
+  } },
+  { name: 'labels', server: D, card: true, async run(p) {
+    await go(p, demoBase, '/today'); await unfold(p, sidebar(p).getByRole('button', { name: /^Labels/ }).first())
+    await sidebar(p).getByRole('button', { name: /^errand/ }).click(); await settle(p, 800)
+  } },
+  // labels-and-menus: the shared object menus.
+  { name: 'label-menu', server: D, async run(p) {
+    await go(p, demoBase, '/labels', () => p.getByRole('heading', { level: 1, name: 'Labels' }).waitFor())
+    await p.locator('main').getByRole('button', { name: 'Menu for label errand' }).click(); await settle(p, 500)
+  }, async after(p) { await p.keyboard.press('Escape') } },
+  { name: 'view-menu', server: D, async run(p) {
+    await go(p, demoBase, '/views', () => p.getByRole('button', { name: 'New view' }).waitFor())
+    await p.locator('main').getByRole('button', { name: /^Menu for view Deep work/ }).first().click(); await settle(p, 500)
+  }, async after(p) { await p.keyboard.press('Escape') } },
+  // A project grouped by priority with its display options open (list-display-options); the choice syncs, so the scene puts it back.
+  { name: 'group-and-order', server: D, async run(p) {
+    await go(p, demoBase, '/inbox'); await openProject(p, 'Home renovation')
+    await p.locator('main [data-display-trigger]').first().click(); await p.locator('[data-display-panel]').waitFor()
+    await p.locator('[data-display-panel] select[aria-label="Group by"]').selectOption('priority')
+    await p.locator('[data-group-label]').first().waitFor(); await settle(p, 500)
+  }, async after(p) {
+    await p.locator('[data-display-panel] select[aria-label="Group by"]').selectOption('section').catch(() => {})
+    await p.keyboard.press('Escape')
+  } },
+  // A project ordered by urgency (urgency-sort) with the first row's breakdown open, as Enter on its score opens it; the order syncs, so the scene puts it back.
+  { name: 'urgency-order', server: D, async run(p) {
+    await go(p, demoBase, '/inbox'); await openProject(p, 'Home renovation')
+    await p.locator('main [data-display-trigger]').first().click(); await p.locator('[data-display-panel]').waitFor()
+    await p.locator('[data-display-panel] select[aria-label="Order by"]').selectOption('urgency')
+    await p.keyboard.press('Escape'); await p.locator('[data-urgency-chip]').first().waitFor(); await p.mouse.move(700, 40)
+    await p.locator('[data-urgency-chip]').first().focus(); await p.keyboard.press('Enter')
+    await p.locator('[data-urgency-breakdown]').waitFor(); await settle(p, 500)
+  }, async after(p) {
+    await p.keyboard.press('Escape')
+    await p.locator('main [data-display-trigger]').first().click().catch(() => {})
+    await p.locator('[data-display-panel] select[aria-label="Order by"]').selectOption('position').catch(() => {})
+    await p.keyboard.press('Escape')
+  } },
+  // Priority names (priority-names): three levels named in Settings → General → Priorities, then Home renovation
+  // grouped by priority under those names. Names and grouping sync, so the scene puts both back.
+  // Keep open subtasks (keep-open-subtasks): Settings → General → Tasks with its one switch.
+  { name: 'keep-open-subtasks', server: D, async run(p) {
+    await go(p, demoBase, '/settings/general/tasks', () => p.locator('#tasks-complete-subtasks-switch').waitFor())
+    await p.mouse.move(900, 600); await settle(p, 500)
+  } },
+  { name: 'app-links', server: D, async run(p) {
+    // Links to other apps (app-links): two schemes added through the page, as a person adds them.
+    await go(p, demoBase, '/settings/integrations/app-links', () => p.locator('[data-app-link-input]').waitFor())
+    for (const scheme of ['zotero', 'obsidian:open']) {
+      if (await p.locator(`[data-app-link-remove="${scheme}"]`).count()) continue
+      await p.locator('[data-app-link-input]').fill(scheme); await p.locator('[data-app-link-add]').click()
+      await p.locator(`[data-app-link-remove="${scheme}"]`).waitFor()
+    }
+    await p.mouse.move(900, 600); await settle(p, 500)
+  } },
+  { name: 'priorities', server: D, async run(p) {
+    await go(p, demoBase, '/settings/general/priorities', () => p.locator('[data-priority-name="1"]').waitFor())
+    for (const [n, name] of [[1, 'Must'], [2, 'Should'], [3, 'Could']]) await p.locator(`[data-priority-name="${n}"]`).fill(name)
+    await settle(p, 400)
+    await go(p, demoBase, '/inbox'); await openProject(p, 'Home renovation')
+    await p.locator('main [data-display-trigger]').first().click(); await p.locator('[data-display-panel]').waitFor()
+    await p.locator('[data-display-panel] select[aria-label="Group by"]').selectOption('priority')
+    await p.keyboard.press('Escape'); await p.locator('[data-group-label]', { hasText: 'Must' }).first().waitFor()
+    // The demo's reminder toast would cover the last group.
+    await p.addStyleTag({ content: '[aria-label^="Reminder:"] { display: none !important }' })
+    await p.mouse.move(700, 40); await p.locator('body').evaluate(() => (document.activeElement)?.blur()); await settle(p, 500)
+  }, async after(p) {
+    await p.locator('main [data-display-trigger]').first().click().catch(() => {})
+    await p.locator('[data-display-panel] select[aria-label="Group by"]').selectOption('section').catch(() => {})
+    await p.keyboard.press('Escape')
+    await go(p, demoBase, '/settings/general/priorities', () => p.locator('[data-priority-names-reset]').waitFor())
+    await p.locator('[data-priority-names-reset]').click(); await settle(p, 400)
+  } },
+  // Detailed rows (row-layouts): the project's own choice in Display options; the choice syncs, so the scene puts it back.
+  { name: 'row-layouts', server: D, async run(p) {
+    await go(p, demoBase, '/inbox'); await openProject(p, 'Home renovation')
+    await p.locator('main [data-display-trigger]').first().click(); await p.locator('[data-display-panel]').waitFor()
+    await p.locator('[data-display-row-layout] [data-row-layout="detailed"]').click()
+    await p.locator('li[data-row-layout="detailed"]').first().waitFor(); await p.keyboard.press('Escape'); await p.mouse.move(700, 40)
+    await p.locator('body').evaluate(() => (document.activeElement)?.blur()); await settle(p, 500)
+  }, async after(p) {
+    await p.locator('main [data-display-trigger]').first().click().catch(() => {})
+    await p.locator('[data-display-row-layout] [data-row-layout="line"]').click().catch(() => {})
+    await p.keyboard.press('Escape')
+  } },
+  // An expanded row (row-expand): Today with the kitchen quotes' details open under the row, as → opens them.
+  { name: 'expand-a-row', server: D, async run(p) {
+    await go(p, demoBase, '/today', () => p.getByRole('heading', { level: 1, name: 'Today' }).waitFor())
+    const li = p.locator('li[data-task-id]', { has: p.locator('[data-row-title]', { hasText: 'Get three quotes for the kitchen' }) }).first()
+    // Select the row, then → (the hover cluster has Edit in Show details' place, row-edit-action D1).
+    await li.locator('[data-row-title]').click(); await p.keyboard.press('ArrowRight'); await p.locator('[data-row-details] [data-subtasks]').waitFor()
+    await p.mouse.move(700, 40); await p.locator('body').evaluate(() => (document.activeElement)?.blur()); await settle(p, 500)
+  } },
+  // Completed tasks kept in the project (project-completed-section): the switch is per device, so the scene turns it on and off again.
+  { name: 'project-completed', server: D, async run(p) {
+    await go(p, demoBase, '/inbox'); await openProject(p, 'Work')
+    await p.getByRole('button', { name: 'Project menu' }).click(); await p.locator('[data-menu-label="Show completed tasks"]').click()
+    await unfold(p, p.locator('[data-completed-group] button[aria-expanded]').first()); await p.locator('[data-completed-group] [data-task-id]').first().waitFor(); await p.mouse.move(700, 120); await settle(p, 500)
+  }, async after(p) {
+    await p.getByRole('button', { name: 'Project menu' }).click(); await p.locator('[data-menu-label="Show completed tasks"]').click().catch(() => {})
+  } },
+  { name: 'project-move', server: D, async run(p) {
+    await go(p, demoBase, '/inbox'); await openProject(p, 'Side project')
+    await p.keyboard.press('m'); await p.locator('[data-picker-step]').waitFor(); await settle(p, 500)
+  }, async after(p) { await p.keyboard.press('Escape'); await p.keyboard.press('Escape') } },
+  { name: 'filter', server: D, card: true, async run(p) {
+    await go(p, demoBase, '/views/new', () => p.getByLabel('Filter query').waitFor())
+    await p.getByLabel('Filter query').fill('(@call | @errand) & due <= 7 days'); await p.getByLabel('Filter query').press('Enter'); await settle(p, 800)
+  } },
+  { name: 'dashboard', server: D, card: true, async run(p) {
+    await go(p, demoBase, '/today'); await sidebar(p).getByRole('button', { name: /^Weekly review/ }).click(); await settle(p, 1000)
+  } },
+  // The Eisenhower board (rule-boards 4.2): created from its template once, opened again for the dark shot.
+  { name: 'eisenhower', server: D, async run(p) {
+    if (!eisenhowerPath) {
+      await go(p, demoBase, '/views', () => p.getByRole('button', { name: 'New board' }).waitFor())
+      await p.getByRole('button', { name: 'New board' }).click(); await p.locator('[data-board-choice="eisenhower"] input').check()
+      await p.getByRole('button', { name: 'Next' }).click(); await p.getByRole('button', { name: 'Create' }).click()
+      await p.locator('section[aria-label="Urgent and important"]').waitFor(); eisenhowerPath = new URL(p.url()).pathname
+    } else await go(p, demoBase, eisenhowerPath, () => p.locator('section[aria-label="Urgent and important"]').waitFor())
+    await settle(p, 800)
+  } },
+  { name: 'repeat', server: D, async run(p) {
+    // Dated tasks are not in the Inbox (inbox-means-unplaced): Run club is in Today.
+    await go(p, demoBase, '/today', () => p.getByRole('heading', { name: 'Earlier' }).waitFor()); await openTask(p, 'Run club')
+    await detail(p).getByRole('button', { name: /^Repeat: every/ }).click(); const editor = p.getByRole('dialog', { name: 'When' }); await editor.waitFor(); await settle(p, 400)
+    return clipOf(p, editor, 16)
+  }, async after(p) { await p.keyboard.press('Escape') } },
+  { name: 'reminders', server: D, async run(p) {
+    await go(p, demoBase, '/inbox'); await openProject(p, 'Home renovation'); await openTask(p, 'Get three quotes for the kitchen')
+    await detail(p).getByRole('button', { name: /^Reminder: / }).first().click(); const editor = p.getByRole('dialog', { name: 'When' }); await editor.waitFor()
+    await editor.getByRole('tab', { name: /^Reminders/ }).click(); await settle(p, 400)
+    return clipOf(p, editor, 16)
+  }, async after(p) { await p.keyboard.press('Escape') } },
+  // Location reminders (location-reminders D5): "Arriving at Post office · 150 m" in a browser, where it fires on the phone.
+  { name: 'location-reminders', server: P, async run(p, { ctx }) {
+    if (!locationReminderFixture) {
+      const api = async (method, path, body) => {
+        const r = await ctx.request.fetch(plainBase + path, { method, headers: { Origin: plainBase, 'Content-Type': 'application/json' }, data: JSON.stringify(body) })
+        if (!r.ok()) throw new Error(`${method} ${path} → ${r.status()} ${await r.text()}`)
+        return r.json()
+      }
+      const task = await api('POST', '/api/v1/tasks', { title: 'Buy stamps', location: { name: 'Post office', lat: 45.4642, lon: 9.19 } })
+      await api('POST', '/api/v1/reminders', { task_id: task.id, kind: 'arrive', radius_m: 150 })
+      await api('POST', '/api/v1/reminders', { task_id: task.id, kind: 'leave', radius_m: 300 })
+      locationReminderFixture = task.id
+    }
+    await go(p, plainBase, '/inbox'); await openTask(p, 'Buy stamps')
+    await detail(p).getByRole('button', { name: /\d+ reminders?/ }).first().click(); const editor = p.getByRole('dialog', { name: 'When' }); await editor.waitFor()
+    await editor.getByRole('tab', { name: /^Reminders/ }).click(); await editor.locator('[data-location-chip]').first().waitFor(); await settle(p, 400)
+    return clipOf(p, editor, 16)
+  }, async after(p) { await p.keyboard.press('Escape') } },
+  // Habits (habits-home): the Habits screen, and a habit's page with its numbers and month.
+  { name: 'habits', server: P, async run(p, { ctx }) {
+    await habitsScene(ctx)
+    await go(p, plainBase, '/habits', () => p.locator('[data-habit-row]').first().waitFor()); await settle(p, 400)
+  }, async after(p, { ctx }) { if (++habitShots % 2 === 0) await habitsScene(ctx, true) } },
+  { name: 'habit-page', server: P, async run(p, { ctx }) {
+    const [, , read] = await habitsScene(ctx)
+    // A habit opens a page of its own (habits-polish D3): its facts with the anchor, the tiny
+    // version, its numbers and month. The other Habits shot keeps Read plain.
+    const r = await ctx.request.fetch(`${plainBase}/api/v1/tasks/${read}`, { method: 'PATCH', headers: { Origin: plainBase, 'Content-Type': 'application/json' }, data: JSON.stringify({ habit_tiny: 'One page', habit_anchor: 'After dinner' }) })
+    if (!r.ok()) throw new Error(`PATCH habit → ${r.status()} ${await r.text()}`)
+    await go(p, plainBase, `/habits/${read}`, () => p.locator('[data-habit-numbers]').waitFor()); await settle(p, 400)
+  }, async after(p, { ctx }) { if (++habitShots % 2 === 0) await habitsScene(ctx, true) } },
+  // Away (away-periods): the dialog over the three daily habits, from Today's menu.
+  { name: 'away', server: P, async run(p, { ctx }) {
+    await habitsScene(ctx)
+    await go(p, plainBase, '/today', () => p.getByRole('combobox', { name: 'Add a task' }).waitFor())
+    await p.locator('[data-page-header] button[aria-label="More actions"]').click()
+    await p.locator('[data-away-item]').click()
+    const dialog = p.getByTestId('away')
+    await dialog.locator('[data-away-preview]', { hasText: /Skips/ }).waitFor(); await settle(p, 400)
+    return clipOf(p, dialog, 16)
+  }, async after(p, { ctx }) { await p.keyboard.press('Escape'); if (++habitShots % 2 === 0) await habitsScene(ctx, true) } },
+  // Habits on a phone (habits-complete D1): the day strip, a ring per habit and its week.
+  { name: 'habits-phone', server: P, phone: true, async run(p, { ctx }) {
+    await habitsScene(ctx)
+    await go(p, plainBase, '/habits', () => p.locator('[data-phone-habit]').first().waitFor()); await settle(p, 400)
+  }, async after(p, { ctx }) { if (++habitShots % 2 === 0) await habitsScene(ctx, true) } },
+  // Targets and amounts (habit-targets): Gym three times a week, Water eight glasses.
+  { name: 'habit-targets', server: P, async run(p, { ctx }) {
+    await targetsScene(ctx)
+    await go(p, plainBase, '/habits', () => p.locator('[data-board-row]').first().waitFor()); await settle(p, 400)
+  }, async after(p, { ctx }) { await targetsScene(ctx, true) } },
+  { name: 'week', server: D, card: true, async run(p) {
+    await go(p, demoBase, '/week', () => p.getByRole('button', { name: 'Week' }).first().waitFor())
+    await p.getByRole('button', { name: 'Hide task list' }).click().catch(() => {}); await settle(p, 500)
+  }, async after(p) { await p.getByRole('button', { name: /Show task list/ }).click().catch(() => {}) } },
+  { name: 'day', server: D, async run(p) { await go(p, demoBase, '/day', () => p.getByRole('button', { name: 'Day' }).first().waitFor()) } },
+  { name: 'completed-calendar', server: P, async run(p, { ctx }) {
+    const api = async (method, path, body) => {
+      const r = await ctx.request.fetch(plainBase + path, { method, headers: { Origin: plainBase, 'Content-Type': 'application/json' }, data: body === undefined ? undefined : JSON.stringify(body) })
+      if (!r.ok()) throw new Error(`${method} ${path} → ${r.status()} ${await r.text()}`)
+      return r.json()
+    }
+    if (!completedCalendarFixture) {
+      const date = new Date().toISOString().slice(0, 10)
+      const project = await api('POST', '/api/v1/projects', { name: 'Website launch', color: '#3b82f6' })
+      const task = (title, time, estimate_minutes) => api('POST', '/api/v1/tasks', { title, project_id: project.id, due: { date, ...(time ? { time } : {}) }, estimate_minutes })
+      const timed = await task('Send the project update', '09:00', 30)
+      const allDay = await task('Book the train tickets', undefined, 15)
+      const open = await task('Review the launch checklist', '14:00', 60)
+      for (const done of [timed, allDay]) await api('PATCH', `/api/v1/tasks/${done.id}`, { completed_at: Date.now() })
+      completedCalendarFixture = { date, timed: timed.id, allDay: allDay.id, open: open.id }
+    }
+    const fixture = completedCalendarFixture
+    await p.setViewportSize({ width: 1280, height: 800 })
+    await p.clock.setFixedTime(new Date(`${fixture.date}T12:00:00Z`))
+    await go(p, plainBase, `/day/${fixture.date}`, () => p.locator(`[data-block="${fixture.open}"]`).waitFor())
+    await p.getByRole('button', { name: 'Show completed tasks', exact: true }).click()
+    await p.locator(`[data-block="${fixture.timed}"] .line-through`).waitFor()
+    await p.locator(`[data-lane-task="${fixture.allDay}"] .line-through`).waitFor()
+    await p.locator('[data-calendar-completed-toggle][aria-pressed="true"]').waitFor()
+    await p.mouse.move(0, 0)
+  } },
+  // Projected occurrences of repeating tasks in the Week (series-occurrences): a weekday
+  // study session at 18:00 and a Monday, Wednesday and Friday habit, both due next Monday.
+  // The Year (year-view 3.1): the demo's twelve months with their density marks.
+  { name: 'year-calendar', server: D, async run(p) {
+    await p.setViewportSize({ width: 1280, height: 1240 })
+    await go(p, demoBase, '/year', () => p.locator('[data-year-grid] [data-density]').first().waitFor()); await settle(p, 300)
+    await p.mouse.move(0, 0)
+  } },
+  { name: 'repeating-calendar', server: P, async run(p, { ctx }) {
+    const api = async (method, path, body) => {
+      const r = await ctx.request.fetch(plainBase + path, { method, headers: { Origin: plainBase, 'Content-Type': 'application/json' }, data: body === undefined ? undefined : JSON.stringify(body) })
+      if (!r.ok()) throw new Error(`${method} ${path} → ${r.status()} ${await r.text()}`)
+      return r.json()
+    }
+    if (!repeatingCalendarFixture) {
+      const d = new Date()
+      d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7 || 7))
+      const date = d.toISOString().slice(0, 10)
+      const project = await api('POST', '/api/v1/projects', { name: 'Course', color: '#8b5cf6' })
+      const study = await api('POST', '/api/v1/tasks', { title: 'Study', project_id: project.id, due: { date, time: '18:00' }, recurrence: 'every weekday', estimate_minutes: 60 })
+      await api('POST', '/api/v1/tasks', { title: 'Morning run', due: { date, time: '07:00' }, recurrence: 'every mon, wed, fri', estimate_minutes: 45 })
+      await api('POST', '/api/v1/tasks', { title: 'Write the weekly report', project_id: project.id, due: { date, time: '10:00' }, estimate_minutes: 90 })
+      repeatingCalendarFixture = { date, study: study.id }
+    }
+    const fixture = repeatingCalendarFixture
+    await p.setViewportSize({ width: 1280, height: 800 })
+    await p.clock.setFixedTime(new Date(`${fixture.date}T09:00:00`))
+    await go(p, plainBase, `/week/${fixture.date}`, () => p.locator(`[data-block="${fixture.study}"]`).waitFor())
+    await p.locator('[data-projected]').first().waitFor()
+    await p.locator(`[data-block="${fixture.study}"]`).scrollIntoViewIfNeeded()
+    await p.mouse.move(0, 0)
+  } },
+  // Tasks that span days (multi-day-tasks 7.1): a three-day trip and a conference that
+  // runs into the next week as bars in the Week's all-day strip, beside a one-day task.
+  { name: 'spans-calendar', server: P, async run(p, { ctx }) {
+    const api = async (method, path, body) => {
+      const r = await ctx.request.fetch(plainBase + path, { method, headers: { Origin: plainBase, 'Content-Type': 'application/json' }, data: body === undefined ? undefined : JSON.stringify(body) })
+      if (!r.ok()) throw new Error(`${method} ${path} → ${r.status()} ${await r.text()}`)
+      return r.json()
+    }
+    if (!spansCalendarFixture) {
+      // Next Monday, so the week is the same in both themes.
+      const d = new Date()
+      d.setUTCDate(d.getUTCDate() + ((8 - d.getUTCDay()) % 7 || 7))
+      const day = (n) => new Date(d.getTime() + n * 86400000).toISOString().slice(0, 10)
+      const travel = await api('POST', '/api/v1/projects', { name: 'Travel', color: '#0ea5e9' })
+      const work = await api('POST', '/api/v1/projects', { name: 'Work', color: '#8b5cf6' })
+      const trip = await api('POST', '/api/v1/tasks', { title: 'Lisbon trip', project_id: travel.id, start: day(1), due: { date: day(3) }, span: true })
+      await api('POST', '/api/v1/tasks', { title: 'Design conference', project_id: work.id, start: day(5), due: { date: day(8) }, span: true, estimate_minutes: 240 })
+      await api('POST', '/api/v1/tasks', { title: 'Pack the bags', project_id: travel.id, due: { date: day(0) }, estimate_minutes: 30 })
+      await api('POST', '/api/v1/tasks', { title: 'Send the slides', project_id: work.id, due: { date: day(4), time: '10:00' }, estimate_minutes: 60 })
+      spansCalendarFixture = { date: day(0), trip: trip.id }
+    }
+    const fixture = spansCalendarFixture
+    await p.setViewportSize({ width: 1280, height: 800 })
+    await p.clock.setFixedTime(new Date(`${fixture.date}T09:00:00`))
+    await go(p, plainBase, `/week/${fixture.date}`, () => p.locator(`[data-span-bar="${fixture.trip}"]`).waitFor())
+    await p.mouse.move(0, 0)
+  } },
+  // Frames (calendar-frames 5.2): "Deep work" on weekday mornings and "Admin" late in the afternoon behind the Week's blocks.
+  { name: 'frames', server: D, async run(p) {
+    const api = async (method, body) => {
+      const r = await p.request.fetch(demoBase + '/api/v1/frames', { method, headers: { Origin: demoBase, 'Content-Type': 'application/json' }, data: body === undefined ? undefined : JSON.stringify(body) })
+      if (!r.ok()) throw new Error(`${method} /api/v1/frames → ${r.status()} ${await r.text()}`)
+      return r.json()
+    }
+    // Once for both themes: the second run finds them there.
+    if (!(await api('GET')).frames.length) {
+      await api('POST', { title: 'Deep work', weekdays: '1,2,3,4,5', start: '09:00', end: '11:00', color: '#7c3aed' })
+      await api('POST', { title: 'Admin', weekdays: '1,2,3,4', start: '16:00', end: '16:45', color: '#0d9488' })
+    }
+    await go(p, demoBase, '/week', () => p.locator('[data-frame-band]').first().waitFor())
+    // The demo's reminder toast would cover the late afternoon.
+    await p.addStyleTag({ content: '[aria-label^="Reminder:"] { display: none !important }' })
+    await p.getByRole('button', { name: 'Hide task list' }).click().catch(() => {}); await settle(p, 500)
+  }, async after(p) { await p.getByRole('button', { name: /Show task list/ }).click().catch(() => {}) } },
+  // Slots (calendar-slots 5.2): today's "Admin" slot holding six small tasks, one done, in the Day.
+  { name: 'slots', server: D, async run(p) {
+    const api = async (method, path, body) => {
+      const r = await p.request.fetch(demoBase + path, { method, headers: { Origin: demoBase, 'Content-Type': 'application/json' }, data: body === undefined ? undefined : JSON.stringify(body) })
+      if (!r.ok()) throw new Error(`${method} ${path} → ${r.status()} ${await r.text()}`)
+      return r.status() === 204 ? null : r.json()
+    }
+    // Once for both themes: the second run finds it there.
+    if (!(await api('GET', '/api/v1/slots')).slots.length) {
+      const today = await p.evaluate(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })
+      const ids = []
+      for (const [i, title] of ['Reply to Marco', 'Pay the invoice', 'Book the venue', 'Renew the domain', 'Send the slides', 'File the receipt'].entries()) {
+        ids.push((await api('POST', '/api/v1/tasks', { title, estimate_minutes: 5 + (i % 3) * 5 })).id)
+      }
+      await api('POST', '/api/v1/slots', { title: 'Admin', date: today, start: '14:00', minutes: 150, color: '#0d9488', task_ids: ids, move_tasks: true })
+      await api('PATCH', `/api/v1/tasks/${ids[0]}`, { completed_at: Date.now() })
+    }
+    await go(p, demoBase, '/day', () => p.locator('[data-slot]').first().waitFor())
+    await p.addStyleTag({ content: '[aria-label^="Reminder:"] { display: none !important }' })
+    await p.locator('[data-slot]').first().scrollIntoViewIfNeeded()
+    await p.getByRole('button', { name: 'Hide task list' }).click().catch(() => {}); await settle(p, 500)
+  }, async after(p) { await p.getByRole('button', { name: /Show task list/ }).click().catch(() => {}) } },
+  // The Plan (planner-view 5.2): two rows of columns with their capacity bars and a dimmed projected row.
+  { name: 'plan', server: D, async run(p) { await go(p, demoBase, '/plan', () => p.locator('[data-plan-grid]').waitFor()); await settle(p, 300) } },
+  { name: 'comments', server: D, card: true, async run(p) {
+    await go(p, demoBase, '/inbox'); await openProject(p, 'Home renovation'); await openTask(p, 'Get three quotes for the kitchen')
+    await scrollPanelTo(p, detail(p).getByRole('region', { name: 'Comments, activity, history and time' }), 8)
+  } },
+  { name: 'notifications', card: true, server: D, async run(p) {
+    await go(p, demoBase, '/today', () => p.getByRole('heading', { name: 'Earlier' }).waitFor())
+    await p.getByRole('button', { name: /^Notifications/ }).click(); const d = p.getByRole('dialog', { name: 'Notifications' }); await d.waitFor(); await settle(p, 500)
+    const b = await d.boundingBox(); const vp = p.viewportSize()
+    const x = Math.max(0, b.x - 240)
+    return { x, y: 0, width: vp.width - x, height: Math.min(vp.height, b.y + b.height + 24) }
+  }, async after(p) { await p.keyboard.press('Escape') } },
+  { name: 'activity', server: D, card: true, async run(p) { await go(p, demoBase, '/activity', () => p.getByRole('heading', { level: 1, name: 'Updates' }).waitFor()) } },
+  { name: 'workspace-activity', server: D, async run(p) {
+    // Opened from the workspace menu (workspace-activity D1).
+    await go(p, demoBase, '/inbox'); await p.locator('[data-workspace-trigger]').click(); await p.locator('[data-workspace-activity]').click()
+    await p.getByRole('heading', { level: 1, name: /activity$/ }).waitFor(); await p.mouse.move(900, 400); await settle(p, 800)
+  } },
+  { name: 'history', server: D, async run(p) {
+    await go(p, demoBase, '/inbox'); await openProject(p, 'Home renovation'); await openTask(p, 'Pick paint colours')
+    // History is a tab of the panel (task-detail-redesign); expand the newest version.
+    const hist = detail(p).getByRole('tab', { name: 'History' }); await hist.scrollIntoViewIfNeeded(); await hist.click(); await settle(p, 1200)
+    await detail(p).getByRole('list', { name: 'Versions' }).getByRole('button', { expanded: false }).first().click().catch(() => {}); await settle(p, 400)
+    await scrollPanelTo(p, hist, 8)
+    const b = await detail(p).boundingBox()
+    return { x: b.x, y: b.y, width: b.width, height: Math.min(b.height, 470) }
+  } },
+  // The time-zone popover of a timed due (task-detail-redesign 5.4).
+  { name: 'time-zone', server: D, async run(p) {
+    await go(p, demoBase, '/inbox'); await openProject(p, 'Home renovation'); await openTask(p, 'Get three quotes for the kitchen')
+    await detail(p).getByRole('button', { name: /^Do: / }).first().click(); await p.getByRole('dialog', { name: 'When' }).waitFor()
+    // The zone is quiet text at the end of the time line, "Floating" or the city (when-picker D3).
+    await p.getByRole('dialog', { name: 'When' }).locator('[data-zone-inline]').click()
+    const d = p.getByRole('dialog', { name: 'Time zone' }); await d.waitFor(); await settle(p, 400)
+    return clipOf(p, d, 16)
+  }, async after(p) { await p.keyboard.press('Escape') } },
+  // A task's location editor (task-locations): coordinates typed into the field, set as the location.
+  { name: 'locations', server: D, async run(p) {
+    await go(p, demoBase, '/today', () => p.getByRole('heading', { name: 'Earlier' }).waitFor()); await openTask(p, 'Pick up groceries')
+    const d = p.getByRole('dialog', { name: 'Location' })
+    const part = detail(p).getByRole('button', { name: /^Location: .*45\.4642/ }).first()
+    if (!(await part.count())) {
+      // The first theme sets it; the second finds it set (one sandbox for both).
+      await detail(p).getByRole('button', { name: 'Location: Add a place' }).click(); await d.waitFor()
+      await d.getByRole('combobox').fill('45.4642, 9.19'); await d.getByRole('option').first().waitFor(); await p.keyboard.press('Enter'); await settle(p, 400)
+    }
+    await part.click(); await d.waitFor(); await settle(p, 400)
+    return clipOf(p, d, 16)
+  }, async after(p) { await p.keyboard.press('Escape') } },
+  { name: 'trash', server: D, card: true, async run(p) { await go(p, demoBase, '/trash', () => p.getByRole('heading', { level: 1, name: 'Trash' }).waitFor()) } },
+  { name: 'shortcuts', server: D, card: true, async run(p) {
+    await go(p, demoBase, '/today', () => p.getByRole('heading', { name: 'Earlier' }).waitFor())
+    await p.keyboard.press('?'); await p.getByText('Keyboard shortcuts').first().waitFor(); await settle(p, 500)
+  }, async after(p) { await p.keyboard.press('Escape') } },
+  { name: 'sync-status', card: true, server: D, async run(p, { ctx }) {
+    await go(p, demoBase, '/inbox', () => p.getByRole('combobox', { name: 'Add a task' }).waitFor())
+    await ctx.setOffline(true); await settle(p, 800)
+    const qa = p.getByRole('combobox', { name: 'Add a task' }); await qa.click(); await qa.fill('Buy stamps'); await qa.press('Enter'); await settle(p, 1200)
+    // The status shows only while it needs attention, in the brand line's place at the sidebar's end (sync-indicator-attention).
+    await p.locator('[data-sync-attention]').waitFor()
+    const a = await p.locator('aside').first().boundingBox()
+    return { x: a.x, y: a.y + a.height - 240, width: a.width, height: 240 }
+  }, async after(p, { ctx }) { await ctx.setOffline(false); await settle(p, 2500) } },
+  // Phone
+  { name: 'mobile-today', card: true, server: D, phone: true, async run(p) { await go(p, demoBase, '/today', () => p.getByRole('heading', { name: 'Earlier' }).waitFor()) } },
+  { name: 'mobile-menu', server: D, phone: true, async run(p) {
+    await go(p, demoBase, '/today', () => p.getByRole('heading', { name: 'Earlier' }).waitFor())
+    await p.getByRole('button', { name: 'Open menu' }).click(); await settle(p, 600)
+  } },
+  // F-Droid's phone screenshots (fastlane/README.md): one theme each, as PNG, at a sharper scale.
+  { name: 'store-today', store: 1, server: D, phone: true, async run(p) { await go(p, demoBase, '/today', () => p.getByRole('heading', { name: 'Earlier' }).waitFor()) } },
+  { name: 'store-upcoming-dark', store: 2, dark: true, server: D, phone: true, async run(p) { await go(p, demoBase, '/upcoming', () => p.getByRole('heading', { name: 'Tomorrow' }).first().waitFor()) } },
+  { name: 'store-menu', store: 3, server: D, phone: true, async run(p) {
+    await go(p, demoBase, '/today', () => p.getByRole('heading', { name: 'Earlier' }).waitFor())
+    await p.getByRole('button', { name: 'Open menu' }).click(); await settle(p, 600)
+  } },
+  // Ordinary instance: account, settings and sharing
+  { name: 'signin', card: true, server: FRESH, async run(p) {
+    await p.goto(plainBase); await p.getByRole('button', { name: 'Sign in', exact: true }).first().waitFor(); await settle(p)
+    return clipOf(p, p.locator('div[class*="rounded"]').filter({ has: p.locator('form') }).first(), 32)
+  } },
+  { name: 'share-dialog', server: P, async run(p, { home }) {
+    await go(p, plainBase, `/project/${home.id}`, () => row(p, 'Pick paint colours').waitFor())
+    await p.getByRole('button', { name: /^Share/ }).first().click(); const d = p.getByRole('dialog', { name: /Share/ }); await d.waitFor()
+    await d.getByRole('textbox').first().fill('chen@example.com').catch(() => {}); await settle(p, 500)
+    return clipOf(p, d, 16)
+  }, async after(p) { await p.keyboard.press('Escape') } },
+  { name: 'settings', server: P, card: true, async run(p) { await go(p, plainBase, '/settings', () => p.getByRole('heading', { name: 'Account', level: 1 }).waitFor()) } },
+  { name: 'settings-security', card: true, server: P, async run(p) {
+    await go(p, plainBase, '/settings/account/security', () => p.getByRole('heading', { name: 'Security', level: 1 }).waitFor())
+    const h = p.getByRole('heading', { level: 2, name: 'Two-factor authentication' }); await h.waitFor()
+    await h.evaluate((el) => el.scrollIntoView({ block: 'start' })); await settle(p, 400)
+    const main = await p.locator('main').boundingBox(); const top = await h.boundingBox()
+    return { x: main.x, y: Math.max(0, top.y - 20), width: main.width, height: 350 }
+  } },
+  // The custom accent picker (accent-colour D5): a pale yellow typed, previewed and adjusted for contrast.
+  { name: 'custom-accent', server: P, async run(p) {
+    await go(p, plainBase, '/settings/appearance/theme', () => p.locator('[data-theme-tile="custom"]').waitFor())
+    await p.locator('[data-theme-tile="custom"]').click()
+    const field = p.locator('[data-accent-hex]'); await field.waitFor()
+    await field.fill('#ffe066'); await p.locator('[data-accent-adjusted]').waitFor(); await settle(p, 400)
+  } },
+  // The built-in catalogue (theme-catalogue): Solarized Light chosen, the Light and Dark lists and the offer of Solarized Dark at night.
+  { name: 'theme-catalogue', server: P, async run(p) {
+    await p.setViewportSize({ width: DESKTOP.width, height: 1300 })
+    await go(p, plainBase, '/settings/appearance/theme', () => p.locator('[data-theme-card="nord"]').waitFor())
+    await p.locator('[data-theme-card="solarized-light"]').click(); await p.locator('[data-theme-offer]').waitFor(); await settle(p, 600)
+    return clipOf(p, p.locator('#appearance-themes'), 16)
+  }, async after(p) { await p.locator('[data-theme-card="opentodo-light"]').click(); await settle(p, 600) } },
+  // A task page as a guest sees it (task-pages): its own document at /t/<secret>.
+  { name: 'task-page', server: P, async run(p) {
+    await p.goto(plain.pageLink); await p.getByRole('heading', { level: 1, name: 'Paint the fence' }).waitFor(); await settle(p, 800)
+  } },
+  // A note page as a guest sees it (note-public-links): the same document at /n/<secret>.
+  { name: 'note-page', server: P, async run(p) {
+    await p.goto(plain.notePageLink); await p.getByRole('heading', { level: 1, name: 'Babysitter how-to' }).waitFor(); await settle(p, 800)
+  } },
+  { name: 'settings-passkeys', server: P, async run(p) {
+    await go(p, plainBase, '/settings/account/security', () => p.getByRole('heading', { name: 'Security', level: 1 }).waitFor())
+    const h = p.getByRole('heading', { level: 2, name: 'Passkeys', exact: true }); await h.waitFor()
+    await h.evaluate((el) => el.scrollIntoView({ block: 'start' })); await settle(p, 400)
+    const main = await p.locator('main').boundingBox(); const top = await h.boundingBox()
+    return { x: main.x, y: Math.max(0, top.y - 20), width: main.width, height: 270 }
+  } },
+  { name: 'settings-notifications', server: P, permissions: ['notifications'], async run(p) {
+    await go(p, plainBase, '/settings/notifications/push', () => p.getByRole('heading', { name: 'Push notifications', level: 1 }).waitFor())
+    const h = p.getByRole('heading', { level: 2, name: 'Notifications' }); await h.waitFor()
+    await h.evaluate((el) => el.scrollIntoView({ block: 'start' })); await settle(p, 400)
+    const main = await p.locator('main').boundingBox(); const top = await h.boundingBox()
+    return { x: main.x, y: Math.max(0, top.y - 20), width: main.width, height: 240 }
+  } },
+  // Default reminders (default-reminders D8): 30 minutes before a time, 1 day before a date.
+  { name: 'settings-default-reminders', server: P, async run(p) {
+    await go(p, plainBase, '/settings/notifications/push', () => p.getByRole('heading', { name: 'Push notifications', level: 1 }).waitFor())
+    await p.evaluate(async () => {
+      const op = (field, value) => ({ id: `docs-${field}`, entity: 'user_prefs', entityId: 'me', field, value, ts: Date.now(), device: 'docs' })
+      await fetch('/api/v1/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ device: 'docs', cursor: 0, ops: [op('reminder_default_timed', '-30'), op('reminder_default_dated', '-1440')] }) })
+    })
+    await go(p, plainBase, '/settings/notifications/reminders', () => p.locator('#default-reminder-timed').waitFor())
+    await p.waitForFunction(() => document.querySelector('#default-reminder-timed')?.value === '-30', null, { timeout: 20000 })
+    const h = p.getByRole('heading', { level: 2, name: 'Default reminders' }); await h.waitFor()
+    await h.evaluate((el) => el.scrollIntoView({ block: 'start' })); await settle(p, 400)
+    const main = await p.locator('main').boundingBox(); const top = await h.boundingBox()
+    return { x: main.x, y: Math.max(0, top.y - 20), width: main.width, height: 230 }
+  } },
+  // Delivery channels (notification-channels): one ntfy channel added through the API.
+  { name: 'settings-notification-channels', server: P, async run(p) {
+    await go(p, plainBase, '/settings/notifications/channels', () => p.getByRole('heading', { name: 'Delivery channels', level: 1 }).waitFor())
+    await p.evaluate(async () => {
+      const { channels } = await (await fetch('/api/v1/notification-channels')).json()
+      if (channels.length) return
+      await fetch('/api/v1/notification-channels', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'ntfy', name: 'Phone', url: 'https://ntfy.sh', topic: 'ana-tasks', events: ['reminder', 'assigned', 'mentioned'] }) })
+    })
+    await go(p, plainBase, '/settings/notifications/channels', () => p.locator('[data-channel]').first().waitFor())
+    const h = p.getByRole('heading', { level: 2, name: 'Delivery channels' }); await h.waitFor()
+    await h.evaluate((el) => el.scrollIntoView({ block: 'start' })); await settle(p, 400)
+    const main = await p.locator('main').boundingBox(); const top = await h.boundingBox()
+    return { x: main.x, y: Math.max(0, top.y - 20), width: main.width, height: 330 }
+  } },
+  // All projects as a table with health (projects-table): the header, the tabs and the table.
+  { name: 'all-projects', server: P, async run(p) {
+    // Each row carries its health twice (a hidden copy under the name for narrow tables): wait for the shown one.
+    await go(p, plainBase, '/projects', () => p.locator('[data-projects-table] [data-health]:visible').first().waitFor())
+    await settle(p, 400)
+    const main = await p.locator('main').boundingBox(); const table = await p.locator('[data-projects-table]').boundingBox()
+    return { x: main.x, y: main.y, width: main.width, height: Math.min(table.y + table.height - main.y + 56, 640) }
+  } },
+  // Archived projects are the Projects page's second tab (projects-table D7).
+  { name: 'archived-projects', server: P, async run(p) {
+    await go(p, plainBase, '/projects', () => p.getByRole('tab', { name: /^Archived/ }).waitFor())
+    const tab = p.getByRole('tab', { name: /^Archived/ }); await tab.click(); await p.getByTestId('archived-projects').waitFor()
+    await settle(p, 400)
+    const main = await p.locator('main').boundingBox()
+    const list = await p.getByTestId('archived-projects').boundingBox()
+    return { x: main.x, y: main.y, width: main.width, height: list.y + list.height - main.y + 32 }
+  } },
+  { name: 'members', server: P, async run(p) {
+    await go(p, plainBase, '/settings/people/users', () => p.getByRole('heading', { name: 'Users and invitations', level: 1 }).waitFor())
+    const h = p.getByRole('heading', { level: 2, name: 'Members' }); await h.waitFor()
+    await h.evaluate((el) => el.scrollIntoView({ block: 'start' })); await settle(p, 400)
+    const main = await p.locator('main').boundingBox(); const top = await h.boundingBox()
+    return { x: main.x, y: Math.max(0, top.y - 20), width: main.width, height: 380 }
+  } },
+  { name: 'rules', server: P, async run(p) { await go(p, plainBase, '/rules', () => p.locator('[data-rule-row]').nth(2).waitFor()); await settle(p, 600) } },
+  { name: 'import', card: true, server: P, async run(p) { await go(p, plainBase, '/settings/import', () => p.getByRole('heading', { level: 1 }).first().waitFor()) } },
+  // The switch guides (named-importers 7.4): the import preview of each app's real
+  // export, from the sanitised fixtures in internal/importer/testdata (and the
+  // synthesised ones of more-importers).
+  ...[['todoist', 'todoist-backup/backup.zip'], ['things', 'things-db/main.sqlite'], ['ticktick', 'ticktick-csv/backup.csv'], ['linear', 'linear-csv/export.csv'],
+    ['google-tasks', 'google-tasks-json/Tasks.json'], ['trello', 'trello-json/board.json'], ['asana', 'asana-csv/export.csv'],
+    ['microsoft-todo', 'microsoft-todo-json/todo.json'], ['apple-reminders', 'apple-reminders-json/reminders.json'], ['anydo', 'anydo-json/data.json']].map(([app, fixture]) => (
+    { name: `import-${app}`, server: P, async run(p) {
+      await go(p, plainBase, '/settings/import', () => p.getByRole('heading', { level: 1 }).first().waitFor())
+      // Choosing a file starts the preview by itself and the button turns into "Refresh preview";
+      // clicking "Preview" raced that and timed out when the preview won (#924). Wait for the result.
+      await p.waitForFunction(() => document.querySelector('#import-file') && !document.querySelector('#import-file').disabled, null, { timeout: 20000 })
+      await p.locator('#import-file').setInputFiles(`internal/importer/testdata/${fixture}`)
+      const h = p.getByRole('heading', { level: 2, name: /^Preview · / }); await h.waitFor({ timeout: 20000 })
+      await h.evaluate((el) => el.scrollIntoView({ block: 'start' })); await settle(p, 400)
+      const main = await p.locator('main').boundingBox(); const top = await h.boundingBox()
+      return { x: main.x, y: Math.max(0, top.y - 16), width: main.width, height: 460 }
+    } })),
+  // In-app assistant (in-app-assistant), against the scripted fake provider.
+  { name: 'assistant-chat', card: true, server: 'assistant', async run(p) {
+    await ask(p, 'What is due today?', () => p.locator('[data-assistant-panel] li').filter({ hasText: 'Want me to move' }).waitFor({ timeout: 20000 }))
+  } },
+  { name: 'assistant-review', server: 'assistant', async run(p) {
+    await ask(p, 'Move everything overdue to Friday', () => p.locator('[data-assistant-review]').waitFor({ timeout: 20000 }))
+  }, async after(p) { await p.locator('[data-assistant-review]').getByRole('button', { name: 'Discard' }).click().catch(() => {}) } },
+  // Blocks in an answer (assistant-generative-ui): the day's tasks and the day as planned.
+  { name: 'assistant-answers', server: 'assistant', async run(p) {
+    await ask(p, 'Plan my day', () => p.locator('[data-assistant-panel] [data-assistant-block="calendar"] [data-agenda-item]').first().waitFor({ timeout: 20000 }))
+  } },
+  { name: 'assistant-phone', server: 'assistant', phone: true, async run(p) {
+    await ask(p, 'Move everything overdue to Friday', () => p.locator('[data-assistant-review]').waitFor({ timeout: 20000 }))
+  }, async after(p) { await p.locator('[data-assistant-review]').getByRole('button', { name: 'Discard' }).click().catch(() => {}) } },
+  // Workspaces (workspaces): last, because the scene adds a second workspace to the instance.
+  { name: 'workspace-switcher', server: P, async run(p) {
+    const api = async (method, path, body) => {
+      const r = await p.request.fetch(plainBase + path, { method, headers: { Origin: plainBase, 'Content-Type': 'application/json' }, data: body === undefined ? undefined : JSON.stringify(body) })
+      if (!r.ok()) throw new Error(`${method} ${path} → ${r.status()} ${await r.text()}`)
+      const t = await r.text(); return t ? JSON.parse(t) : null
+    }
+    // Once for both themes: the second run finds Family there.
+    const { workspaces } = await api('GET', '/api/v1/workspaces')
+    if (!workspaces.some((w) => w.name === 'Family')) {
+      const family = await api('POST', '/api/v1/workspaces', { name: 'Family', color: '#22c55e' })
+      await api('POST', `/api/v1/workspaces/${family.id}/members`, { email: 'bob@example.com', role: 'member' })
+      const adults = await api('POST', `/api/v1/workspaces/${family.id}/groups`, { name: 'Adults' })
+      await api('PUT', `/api/v1/workspaces/${family.id}/groups/${adults.id}/members/${family.ownerId}`)
+      const house = await api('POST', '/api/v1/projects', { name: 'House', color: '#f97316', workspace_id: family.id })
+      await api('POST', '/api/v1/tasks', { title: 'Fix the gutter', project_id: house.id })
+    }
+    await go(p, plainBase, '/today', () => p.locator('[data-workspace-trigger]').waitFor())
+    await settle(p, 1500)
+    await p.locator('[data-workspace-trigger]').click(); const menu = p.getByRole('menu'); await menu.waitFor(); await settle(p, 400)
+    const side = await p.locator('[data-sidebar-header]').boundingBox(); const m = await menu.boundingBox()
+    return { x: Math.max(0, side.x - 8), y: Math.max(0, side.y - 8), width: Math.max(side.width, m.x + m.width - side.x) + 24, height: m.y + m.height - side.y + 24 }
+  }, async after(p) { await p.keyboard.press('Escape') } },
+  { name: 'workspaces', server: P, async run(p) { await go(p, plainBase, '/today', () => p.locator('[data-workspace-trigger]').waitFor()) } },
+  { name: 'settings-workspaces', server: P, card: true, async run(p) {
+    await go(p, plainBase, '/settings/workspaces', () => p.getByRole('heading', { name: 'Workspaces', level: 1 }).waitFor())
+    await p.getByRole('button', { name: /^Family/ }).first().click(); await p.getByRole('tab', { name: /^Members/ }).click()
+    await p.locator('#workspace-members').waitFor(); await settle(p, 600)
+  } },
+  // The Features tab of a shared workspace (workspace-feature-switches D5).
+  { name: 'workspace-features', server: P, async run(p) {
+    // Family keeps its time to itself: Time tracking off, the rest on.
+    const head = { Origin: plainBase, 'Content-Type': 'application/json' }
+    const { workspaces } = await (await p.request.fetch(plainBase + '/api/v1/workspaces', { headers: head })).json()
+    const family = workspaces.find((w) => w.name === 'Family')
+    await p.request.fetch(plainBase + `/api/v1/workspaces/${family.id}`, { method: 'PATCH', headers: head, data: JSON.stringify({ features: { 'time-tracking': false } }) })
+    await go(p, plainBase, '/settings/workspaces', () => p.getByRole('heading', { name: 'Workspaces', level: 1 }).waitFor())
+    await p.getByRole('button', { name: /^Family/ }).first().click(); await p.getByRole('tab', { name: /^Features/ }).click()
+    await p.locator('[data-feature-switch="locations"]').waitFor(); await settle(p, 600)
+  } },
+  // A reusable list sorting into aisles (reusable-lists): made for these two scenes and
+  // deleted after the last one, so no other screenshot shows it.
+  { name: 'reusable-list', server: P, async run(p, { ctx }) {
+    const id = await groceries(ctx)
+    await go(p, plainBase, `/project/${id}`, () => p.getByRole('heading', { level: 1, name: 'Groceries' }).waitFor())
+    await unfold(p, p.locator('[data-completed-group] button[aria-expanded]').first()); await p.locator('[data-completed-group] [data-task-id]').first().waitFor()
+    await p.mouse.move(700, 120); await settle(p, 500)
+  } },
+  { name: 'reusable-list-menu', server: P, async run(p, { ctx }) {
+    const id = await groceries(ctx)
+    await go(p, plainBase, `/project/${id}`, () => p.getByRole('heading', { level: 1, name: 'Groceries' }).waitFor())
+    await p.getByRole('button', { name: 'Project menu' }).click(); await p.locator('[data-menu-label="List…"]').click()
+    await p.locator('[data-list-mode]').waitFor(); await p.locator('[data-list-mode]').hover(); await settle(p, 500)
+  }, async after(p, { ctx }) {
+    await p.keyboard.press('Escape')
+    if (++groceryShots === 2) await groceries(ctx, true)
+  } },
+  { name: 'assistant-settings', server: 'assistant', async run(p) {
+    await go(p, assistantBase, '/settings/integrations/assistant', () => p.getByRole('heading', { name: 'Assistant', level: 1 }).waitFor())
+    const h = p.locator('#assistant-settings-heading'); await h.waitFor(); await p.locator('[data-assistant-owner]').waitFor()
+    await h.evaluate((el) => el.scrollIntoView({ block: 'start' })); await settle(p, 400)
+    const main = await p.locator('main').boundingBox(); const top = await h.boundingBox()
+    return { x: main.x, y: Math.max(0, top.y - 20), width: main.width, height: 560 }
+  } },
+  // Brief me under Assistant in Today's menu (assistant-in-context), the menu open.
+  { name: 'assistant-in-context', server: 'assistant', async run(p) {
+    await go(p, assistantBase, '/today', () => p.getByRole('heading', { name: 'Today', level: 1 }).waitFor())
+    await p.locator('[data-page-header] button[aria-label="More actions"]').first().click()
+    const menu = p.getByRole('menu'); await p.locator('[data-assistant-brief]').waitFor(); await p.mouse.move(2, 2); await settle(p, 500)
+    return clipOf(p, menu, 16)
+  }, async after(p) { await p.keyboard.press('Escape') } },
+  // The owner's switch for the on-device assistant of encrypted accounts (assistant-on-device), not saved.
+  { name: 'assistant-device-owner', server: 'assistant', async run(p) {
+    await go(p, assistantBase, '/settings/integrations/assistant', () => p.getByRole('heading', { name: 'Assistant', level: 1 }).waitFor())
+    await p.locator('[data-assistant-owner]').getByRole('button', { name: 'Configure' }).click()
+    const group = p.locator('[data-assistant-group="device"]'); await group.waitFor()
+    await group.getByLabel('Let encrypted accounts use the assistant from their own device').check()
+    await group.getByLabel('Anthropic (Claude)').check()
+    await group.getByLabel(/^A model server/).check()
+    await group.locator('textarea').fill('http://localhost:11434')
+    await group.evaluate((el) => el.scrollIntoView({ block: 'center' })); await settle(p, 400)
+    const box = await group.boundingBox()
+    return { x: Math.max(0, box.x - 24), y: Math.max(0, box.y - 24), width: box.width + 48, height: box.height + 48 }
+  } },
+  // The assistant card's Memory (assistant-memory): three facts added there, cleared after each shot.
+  { name: 'assistant-memory', server: 'assistant', async run(p) {
+    await go(p, assistantBase, '/settings/integrations/assistant', () => p.getByRole('heading', { name: 'Assistant', level: 1 }).waitFor())
+    const group = p.locator('[data-assistant-card-group="assistant-memory"]'); await group.waitFor(); await settle(p, 1500)
+    if (await group.locator('[data-memory-text]').count()) await clearMemory(p)
+    for (const text of ['Works Monday to Thursday', 'Mornings are for deep work; meetings after 14:00', 'Anna is my manager']) {
+      await group.locator('[data-memory-add]').click()
+      await group.locator('[data-memory-input]').fill(text); await group.locator('[data-memory-input]').press('Enter')
+      await group.locator('[data-memory-text]', { hasText: text }).waitFor()
+    }
+    await p.evaluate(() => (document.activeElement instanceof HTMLElement) && document.activeElement.blur())
+    await group.evaluate((el) => el.scrollIntoView({ block: 'center' })); await p.mouse.move(2, 2); await settle(p, 600)
+    const box = await group.boundingBox()
+    return { x: Math.max(0, box.x - 24), y: box.y + 2, width: box.width + 48, height: box.height + 14 }
+  }, async after(p) { await clearMemory(p); await settle(p, 2500) } },
+]
+
+// ------------------------------------------------------------------ run
+const demo = shots.some((s) => s.server === D && want(s.name)) ? await demoState() : null
+const plain = shots.some((s) => s.server === P && want(s.name)) || want('signin') ? await plainSetup() : null
+const assistant = shots.some((s) => s.server === 'assistant' && want(s.name)) ? await assistantSetup() : null
+let failed = 0
+for (const shot of shots) {
+  if (!want(shot.name)) continue
+  for (const theme of shot.store ? [shot.dark ? 'dark' : 'light'] : ['light', 'dark']) {
+    const opts = shot.phone ? { viewport: PHONE, deviceScaleFactor: shot.store ? 2.5 : 1.5, isMobile: true, hasTouch: true } : {}
+    let extra = {}
+    if (shot.server === 'setup') extra.setupBase = await startServer({})
+    const storageState = shot.server === D ? demo : shot.server === P ? plain.state : shot.server === 'assistant' ? assistant : undefined
+    const ctx = await context(theme, { ...opts, storageState, ...(shot.permissions ? { permissions: shot.permissions } : {}) })
+    const p = await ctx.newPage()
+    if (MORNING.has(shot.name)) await p.clock.setFixedTime(morning())
+    try {
+      const clip = await shot.run(p, { ctx, home: plain?.home, ...extra })
+      const png = await p.screenshot(clip ? { clip } : {})
+      if (shot.store) { const wrote = await writeIfChanged(enc, `${STORE}/${shot.store}.png`, png); console.log(`  ${STORE}/${shot.store}.png${wrote ? '' : ' (unchanged)'}`) } else await save(shot.name, theme, png, shot.card)
+      if (shot.after) await shot.after(p, { ctx })
+    } catch (err) {
+      failed++
+      console.error(`  ${shot.name}-${theme}: ${err.message.split('\n')[0]}`)
+    }
+    await ctx.close()
+  }
+}
+await browser.close()
+stopServers()
+console.log(`${failed ? "SHOTS FAILED" : "SHOTS OK"}: ${(bytes / 1024).toFixed(0)} KB rendered, ${kept} unchanged files kept in ${OUT}/`)
+process.exit(failed ? 1 : 0)

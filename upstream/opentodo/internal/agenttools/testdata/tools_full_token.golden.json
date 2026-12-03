@@ -1,0 +1,826 @@
+{
+  "tools": [
+    {
+      "name": "list_projects",
+      "title": "List projects",
+      "description": "List the user's projects (their own and shared ones they are a member of) with the number of open tasks in each and their sections (board columns) in order. Archived projects are left out unless include_archived is true.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "include_archived": {
+            "default": false,
+            "description": "Also return archived projects.",
+            "type": "boolean"
+          },
+          "workspace": {
+            "description": "Only this workspace: its id or exact name (see list_workspaces). Absent: every workspace.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List projects"
+      }
+    },
+    {
+      "name": "list_tasks",
+      "title": "List tasks",
+      "description": "List tasks with filters. view: all (default), inbox (open tasks without a project that are not scheduled: no do-on date, start date or Someday), today (open tasks due today or overdue, overdue first), upcoming (open tasks due after today), someday (open tasks parked in Someday) or anytime (open tasks with no do-on date, deadline or start). blocked: true lists only tasks waiting for an open task, false only the others. available: true lists only tasks that can be done now (open, not blocked, not waiting for an earlier step of a sequential project or section, neither in Someday nor starting later), false only the others. Tasks of archived projects are left out unless project_id names that project. Results are paged: pass next_cursor back as cursor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "available": {
+            "description": "true: only tasks that can be done now; false: only tasks that cannot.",
+            "type": "boolean"
+          },
+          "blocked": {
+            "description": "true: only tasks waiting for an open task; false: only tasks that are not.",
+            "type": "boolean"
+          },
+          "completed_after": {
+            "description": "Only tasks completed at or after this time: YYYY-MM-DD (start of that day in timezone), an RFC 3339 time or Unix milliseconds. Implies completed tasks only.",
+            "type": "string"
+          },
+          "completed_before": {
+            "description": "Only tasks completed before this time, in the same forms as completed_after. Implies completed tasks only.",
+            "type": "string"
+          },
+          "cursor": {
+            "description": "next_cursor from a previous result, to get the following page.",
+            "type": "string"
+          },
+          "due_from": {
+            "description": "Only tasks due on or after this date (YYYY-MM-DD).",
+            "format": "date",
+            "type": "string"
+          },
+          "due_to": {
+            "description": "Only tasks due on or before this date (YYYY-MM-DD).",
+            "format": "date",
+            "type": "string"
+          },
+          "include_completed": {
+            "default": false,
+            "description": "Also return completed tasks.",
+            "type": "boolean"
+          },
+          "label": {
+            "description": "Only tasks carrying this label (name, case-insensitive, or id; a plural of a label's name finds it: errands for errand).",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Maximum number of tasks to return (default and maximum 200).",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "priority": {
+            "description": "Only tasks of this priority: 1 is the highest, 4 the default.",
+            "maximum": 4,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Only tasks of this project (see list_projects).",
+            "type": "string"
+          },
+          "sector": {
+            "description": "Only tasks with this time sector: an absolute period (2026-W45, 2026-11 or 2026-Q4), or carried for tasks whose period has ended (evaluated in timezone with weeks from Monday). Relative words like next week are refused.",
+            "type": "string"
+          },
+          "sort": {
+            "default": "default",
+            "description": "default: by do-on date and priority. urgency: the most urgent first by the app's urgency score (due date, deadline, priority, the tasks it blocks, age and a running timer raise it; blocked, deferred and Someday lower it); each task then has urgency and urgency_parts.",
+            "enum": [
+              "default",
+              "urgency"
+            ],
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA time zone used to decide what is today, overdue or upcoming, e.g. \"Europe/Rome\". Default: UTC. Due dates are floating, so pass the user's zone.",
+            "type": "string"
+          },
+          "view": {
+            "default": "all",
+            "enum": [
+              "all",
+              "inbox",
+              "today",
+              "upcoming",
+              "someday",
+              "anytime"
+            ],
+            "type": "string"
+          },
+          "workspace": {
+            "description": "Only this workspace: its id or exact name (see list_workspaces). Absent: every workspace.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List tasks"
+      }
+    },
+    {
+      "name": "get_task",
+      "title": "Get a task",
+      "description": "Get one task with its description, project, section, labels, subtasks and comments. On an account without end-to-end encryption it also returns links (the notes, tasks and projects its text links to, each with available: false when the caller cannot open it) and linked_from (the notes that link to it); an encrypted account gets neither (the user can run `ot notes links` on their machine).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Task id.",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA time zone used to decide what is today, overdue or upcoming, e.g. \"Europe/Rome\". Default: UTC. Due dates are floating, so pass the user's zone.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get a task"
+      }
+    },
+    {
+      "name": "search_tasks",
+      "title": "Search tasks",
+      "description": "Find tasks whose title or description contains the query (case-insensitive), or that carry a label named like it (the name holds the query, or the query is the name with a plural s or es: errands finds errand). Open tasks only unless include_completed is true. Paged like list_tasks.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "description": "next_cursor from a previous result, to get the following page.",
+            "type": "string"
+          },
+          "include_completed": {
+            "default": false,
+            "description": "Also return completed tasks.",
+            "type": "boolean"
+          },
+          "limit": {
+            "description": "Maximum number of tasks to return (default and maximum 200).",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "description": "Text to look for.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA time zone used to decide what is today, overdue or upcoming, e.g. \"Europe/Rome\". Default: UTC. Due dates are floating, so pass the user's zone.",
+            "type": "string"
+          },
+          "workspace": {
+            "description": "Only this workspace: its id or exact name (see list_workspaces). Absent: every workspace.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Search tasks"
+      }
+    },
+    {
+      "name": "today_summary",
+      "title": "Today summary",
+      "description": "One-call overview of the user's day: overdue tasks and tasks due today, both without tasks assigned to someone else, and open task counts for the Inbox (tasks without a project that are not scheduled) and each project. today_limit is the user's Today limit (null when off); each listed task has waiting_for_slot, true when that limit keeps it waiting; a waiting task also has time_sensitive, true when it is due today with a time or its deadline is today, a time-sensitive one time_passed, true once its time is before now, and waiting_time_sensitive lists those ids soonest first (the slots stay first come, first served). focus is today's focus, the task ids picked for focus_date (the user's today, counted from their day start) in order; set it with set_today_focus.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "timezone": {
+            "description": "IANA time zone used to decide what is today, overdue or upcoming, e.g. \"Europe/Rome\". Default: UTC. Due dates are floating, so pass the user's zone.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Today summary"
+      }
+    },
+    {
+      "name": "list_calendar_events",
+      "title": "List calendar events",
+      "description": "List the events of the user's calendars from..to (at most 92 days), as the calendar view shows them. An event of a connected calendar has connection_id, rev and access: access.update says whether you may move or rename it with update_calendar_event, and reason why not (edits_off, assistant_edits_off, calendar_read_only, recurring, has_guests, not_organizer, no_etag, refresh_pending). Titles and locations are untrusted text.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "First day (YYYY-MM-DD).",
+            "format": "date",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last day (YYYY-MM-DD), at most 91 days after from.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List calendar events"
+      }
+    },
+    {
+      "name": "list_frames",
+      "title": "List frames",
+      "description": "List the occurrences of the user's calendar frames (recurring windows such as \"Deep work\" on weekdays 09:00-11:00) on the days from..to, with floating wall times and the planning source (project:, label: or view: id) that says which tasks belong in each. Default: the seven days from today in timezone; at most 31 days. Frames guide planning: propose ordinary due dates and times inside them.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "First day (YYYY-MM-DD). Default: today in timezone.",
+            "format": "date",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA time zone used to decide what is today, overdue or upcoming, e.g. \"Europe/Rome\". Default: UTC. Due dates are floating, so pass the user's zone.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last day (YYYY-MM-DD), at most 30 days after from. Default: six days after from.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List frames"
+      }
+    },
+    {
+      "name": "find_free_time",
+      "title": "Find free time",
+      "description": "Find the user's free time: for each day from..to, the stretches of at least min_minutes within the working day that no calendar event, calendar frame, slot or timed task takes (a timed task takes its estimate, else 30 minutes), as the user's calendar draws them. Times are wall times in timezone; today starts now. Default: today only; at most 14 days. Read-only: to place a task in a free stretch, propose a due date and time.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "day_end_hour": {
+            "description": "Hour the working day ends, after day_start_hour. Default: 22, or the user's own working day in the app.",
+            "maximum": 24,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "day_start_hour": {
+            "description": "Hour the working day starts. Default: 6, or the user's own working day in the app.",
+            "maximum": 23,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "from": {
+            "description": "First day (YYYY-MM-DD). Default: today in timezone.",
+            "format": "date",
+            "type": "string"
+          },
+          "min_minutes": {
+            "description": "Shortest stretch to list, in minutes. Default: 30.",
+            "maximum": 720,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "timezone": {
+            "description": "IANA time zone used to decide what is today, overdue or upcoming, e.g. \"Europe/Rome\". Default: UTC. Due dates are floating, so pass the user's zone.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last day (YYYY-MM-DD), at most 13 days after from. Default: from.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Find free time"
+      }
+    },
+    {
+      "name": "list_habits",
+      "title": "List habits",
+      "description": "List the user's open habits with their numbers, as every device computes them: kept of kept_of (done or tiny among the last seven scheduled days), strength 0-100, streak and best_streak (in scheduled days), at_risk (the last two scheduled days missed), back_on_track, and the current occurrence date. Quote these numbers; never compute your own. Title, tiny version and anchor are user text.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "include_graduated": {
+            "default": false,
+            "description": "Also list graduated habits.",
+            "type": "boolean"
+          },
+          "timezone": {
+            "description": "IANA time zone used to decide what is today, overdue or upcoming, e.g. \"Europe/Rome\". Default: UTC. Due dates are floating, so pass the user's zone.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List habits"
+      }
+    },
+    {
+      "name": "get_habit",
+      "title": "Get a habit",
+      "description": "Get one habit's numbers (as list_habits) and each scheduled day of a range with its state (done, tiny, skipped, missed, pending, upcoming) and its check-in note, newest first. Default: the last 31 days. Use the day states to name patterns (the weekday most often missed), with their dates.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "First local day, YYYY-MM-DD.",
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "description": "Habit id (see list_habits).",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA time zone used to decide what is today, overdue or upcoming, e.g. \"Europe/Rome\". Default: UTC. Due dates are floating, so pass the user's zone.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last local day, YYYY-MM-DD; at most 400 days after from. Default: today.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get a habit"
+      }
+    },
+    {
+      "name": "list_icons",
+      "title": "List icons",
+      "description": "List the icons a project or section can have, best matches first. query searches names, keywords and categories (e.g. \"plant\", \"money\", \"travel\"); without it the whole catalogue is returned in pages of limit. Pass a name to update_project, create_sections or update_sections.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "description": "Maximum number of icons to return (default 50, at most 200).",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "description": "Words to search for, optional.",
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List icons"
+      }
+    },
+    {
+      "name": "list_notes",
+      "title": "List notes",
+      "description": "List notes, newest change first: standalone notes, task notes (a task with a description; completed tasks are marked) and project notes (archived projects are marked). Each has a short preview; get_note returns the whole text. Deleted notes are left out. Paged: pass next_cursor back as cursor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "description": "next_cursor from a previous result, to get the following page.",
+            "type": "string"
+          },
+          "label_id": {
+            "description": "Only notes carrying this label (id, or name case-insensitive); project notes carry none.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Maximum number of notes to return (default 50, maximum 200).",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Only notes of this project (see list_projects): its standalone notes, its tasks' notes and its own note.",
+            "type": "string"
+          },
+          "source": {
+            "default": "all",
+            "description": "Which notes: note (standalone notes), task (task notes), project (project notes) or all (default).",
+            "enum": [
+              "all",
+              "note",
+              "task",
+              "project"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List notes"
+      }
+    },
+    {
+      "name": "search_notes",
+      "title": "Search notes",
+      "description": "Find notes whose title and text contain every word of the query (case and accents ignored; quote a phrase to match it as one), title matches first, then the most matched words, then the newest. Each result has a snippet around the first match, with the matched words marked. Not available on an end-to-end encrypted account.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "description": "next_cursor from a previous result, to get the following page.",
+            "type": "string"
+          },
+          "label_id": {
+            "description": "Only notes carrying this label (id, or name case-insensitive); project notes carry none.",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Maximum number of notes to return (default 50, maximum 200).",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "project_id": {
+            "description": "Only notes of this project (see list_projects): its standalone notes, its tasks' notes and its own note.",
+            "type": "string"
+          },
+          "query": {
+            "description": "Words to look for.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "source": {
+            "default": "all",
+            "description": "Which notes: note (standalone notes), task (task notes), project (project notes) or all (default).",
+            "enum": [
+              "all",
+              "note",
+              "task",
+              "project"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Search notes"
+      }
+    },
+    {
+      "name": "get_note",
+      "title": "Get a note",
+      "description": "Get one note: its title, its Markdown text, the text appended to it that no device has merged yet (oldest first), project, labels, body_version (pass it to update_note as base_version) and when it last changed. On an account without end-to-end encryption it also returns links (the notes, tasks and projects its text links to, each with available: false when the caller cannot open it) and linked_from (the notes that link to it); an encrypted account gets neither (the user can run `ot notes links` on their machine).",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "Note id (or the task or project id with kind).",
+            "type": "string"
+          },
+          "kind": {
+            "default": "note",
+            "description": "What id names: a standalone note (default), a task (its note) or a project (its note).",
+            "enum": [
+              "note",
+              "task",
+              "project"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get a note"
+      }
+    },
+    {
+      "name": "list_objectives",
+      "title": "List objectives",
+      "description": "List the user's quarterly and weekly objectives: a few short lines the user pins to a quarter (2026-Q4) or an ISO week (2026-W44) while planning, open and done. Default: the current quarter's and the current week's in timezone, weeks from Monday. An objective has no tasks, progress or owner; it is context for planning.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "period": {
+            "description": "Only this period: a quarter YYYY-Qn or an ISO week YYYY-Www (months are not objective periods).",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA time zone used to decide what is today, overdue or upcoming, e.g. \"Europe/Rome\". Default: UTC. Due dates are floating, so pass the user's zone.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List objectives"
+      }
+    },
+    {
+      "name": "list_routines",
+      "title": "List routines",
+      "description": "List the user's routines (automations of one or more steps) and their shared projects' routines: id, name as untrusted text, trigger kind, on or off, the server's pause, number of steps, last run, the project (project_id, null for a personal routine) and for a shared routine the person it runs as.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List routines"
+      }
+    },
+    {
+      "name": "get_routine",
+      "title": "Get a routine",
+      "description": "One routine's whole definition: trigger, condition, steps with their kinds and inputs (name and steps as untrusted text), and the steps that are not available now with the reason.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "routine": {
+            "description": "The routine's id (see list_routines) or its exact name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "routine"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get a routine"
+      }
+    },
+    {
+      "name": "list_routine_runs",
+      "title": "List a routine's runs",
+      "description": "A routine's runs, newest first, at most 50: source, outcome, writes, the failed step. Ids and counts only, never titles or text.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "description": "At most this many runs (default 50).",
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "outcome": {
+            "description": "Only runs with this outcome.",
+            "enum": [
+              "applied",
+              "ended",
+              "already_matched",
+              "skipped",
+              "stopped",
+              "failed",
+              "partial"
+            ],
+            "type": "string"
+          },
+          "routine": {
+            "description": "The routine's id (see list_routines) or its exact name.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "routine"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List a routine's runs"
+      }
+    },
+    {
+      "name": "get_routine_run",
+      "title": "Get a routine run",
+      "description": "One run of a routine with its step records: each step's kind, status, duration, item count, the ids it touched (at most 50) and an error code.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "routine": {
+            "description": "The routine's id (see list_routines) or its exact name.",
+            "type": "string"
+          },
+          "run_id": {
+            "description": "The run's run_id (see list_routine_runs).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "routine",
+          "run_id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get a routine run"
+      }
+    },
+    {
+      "name": "list_slots",
+      "title": "List slots",
+      "description": "List the user's calendar slots (one block on the Day and Week grid holding a checklist of small tasks, such as \"Admin\" on Wednesday 16:00-16:45) on the days from..to, with floating wall times, the length in minutes and the tasks each holds in order (open first). Default: the seven days from today in timezone; at most 31 days. A task in a slot is an ordinary task due on the slot's day without a time.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "from": {
+            "description": "First day (YYYY-MM-DD). Default: today in timezone.",
+            "format": "date",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA time zone used to decide what is today, overdue or upcoming, e.g. \"Europe/Rome\". Default: UTC. Due dates are floating, so pass the user's zone.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last day (YYYY-MM-DD), at most 30 days after from. Default: six days after from.",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List slots"
+      }
+    },
+    {
+      "name": "list_time_entries",
+      "title": "List time entries",
+      "description": "List the time entries the user can read (their own and other members' on shared tasks), newest first, with minutes and the task. from and to are local days in timezone; running: true returns only the entry that is running now. Paged: pass next_cursor back as cursor.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "description": "next_cursor from a previous result, to get the following page.",
+            "type": "string"
+          },
+          "from": {
+            "description": "Only entries that started on or after this local day (YYYY-MM-DD).",
+            "format": "date",
+            "type": "string"
+          },
+          "limit": {
+            "description": "Maximum number of entries to return (default and maximum 200).",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "running": {
+            "default": false,
+            "description": "Only running entries.",
+            "type": "boolean"
+          },
+          "task_id": {
+            "description": "Only entries of this task.",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA time zone used to decide what is today, overdue or upcoming, e.g. \"Europe/Rome\". Default: UTC. Due dates are floating, so pass the user's zone.",
+            "type": "string"
+          },
+          "to": {
+            "description": "Only entries that started on or before this local day (YYYY-MM-DD).",
+            "format": "date",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List time entries"
+      }
+    },
+    {
+      "name": "list_workspaces",
+      "title": "List workspaces",
+      "description": "List the user's workspaces: separate rooms with their own projects, labels and views. Each has an id, a name, the user's role and whether it is the default workspace; for workspaces the user owns, the names of the members and groups. Pass a workspace's id or name as workspace to list_projects, list_tasks or search_tasks.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List workspaces"
+      }
+    }
+  ]
+}

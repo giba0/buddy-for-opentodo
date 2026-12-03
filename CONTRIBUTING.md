@@ -2,11 +2,25 @@
 
 ## Workflow
 
-Work from a focused branch such as `feat/offline-task-capture` or `fix/sync-checkpoint`. Inspect the checkout before editing. Keep unrelated work intact. `main` is the intended integration branch; protection and CI are not configured yet.
+Work from a focused branch such as `feat/quick-capture-polish` or `fix/tray-menu`. Inspect the checkout before editing. Keep unrelated work intact. `main` is the integration branch. GitHub Actions CI is configured; branch protection may not be enabled.
 
 Before implementation, identify the requirement, dependencies, acceptance criteria, and applicable ADRs. Keep proposals separate from accepted decisions. Use a short implementation plan for each substantial subsystem once its dependencies are resolved.
 
 All authored artifacts, commit messages, PR titles, and descriptions must be in English. See `AGENTS.md` for the language boundary.
+
+## Local development
+
+Install both locked frontend dependency trees from a clean checkout, then start the native Tauri app:
+
+```sh
+npm ci
+npm ci --prefix upstream/opentodo/web
+npm run tauri -- dev
+```
+
+The upstream web package has its own lockfile and is not installed by the root `npm ci`.
+
+The OpenTodo frontend source is pinned in `upstream/opentodo/`. Keep its upstream license and notices with the source. Never commit `node_modules`, generated build output, credentials, or personal task data. The `web/src/generated/` files are part of the build input and must remain available to a clean checkout; do not ignore or remove them unless the required upstream generation steps are added to CI.
 
 ## Commits
 
@@ -39,7 +53,7 @@ Use an imperative, specific English description. Mark incompatible public-contra
 
 A PR describes the problem, resulting behavior, validation, compatibility effects, and known limitations. Include screenshots or interaction evidence for visible UI changes. Name each tested OS; identify unavailable platform checks.
 
-After scaffolding, CI must validate formatting, lint, frontend types, Rust/frontend tests, protocol fixtures, and platform builds as appropriate. These checks are planned, not installed. Do not invent successful test runs.
+GitHub Actions runs frontend checks and builds, Rust formatting, Clippy, workspace tests, and Tauri compilation on macOS, Windows, and Linux. Tagged releases build platform installers; see [Desktop Architecture](ARCHITECTURE.md) for the matrix and validation limits. A passing package build does not prove runtime behavior on that operating system. Report the exact checks you ran and their results.
 
 Never commit secrets, customer data, generated build output, or ignored planning documents. Commit lockfiles once dependency manifests exist. Public code reuse requires a license and attribution review of the exact source revision.
 

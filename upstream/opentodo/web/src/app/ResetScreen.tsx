@@ -1,0 +1,121 @@
+import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react'
+import { api, ApiError, isNetworkError } from '../lib/api'
+import { useOnline } from '../lib/online'
+import type { ResetPreview, User } from '../lib/types'
+import { t } from '../lib/i18n'
+import { useAction } from '../lib/useAction'
+import { LinkCard as Card, LinkStateCard, type LinkState } from './LinkCard'
+import { Button, ErrorText, LinkButton } from '../ui'
+
+export type ResetState = LinkState<ResetPreview>
+
+interface Props {
+  token: string
+  /** The signed-in user, if any: they are offered to sign out first. */
+  user: User | null
+  /** Called after the new password was set; the app shows sign-in with a confirmation. */
+  onDone: () => void
+  onLogout: () => void
+}
+
+/**
+ * Screen behind /reset/<token> (OpenSpec `user-management`): shows the
+ * account's email and a new-password form. Nothing is cached; offline it waits
+ * and retries when the network returns, and the change is never queued.
+ */
+export function ResetScreen({ token, user, onDone, onLogout }: Props) {
+  const online = useOnline()
+  const [state, setState] = useState<ResetState>({ kind: 'loading' })
+  const [password, setPassword] = useState('')
+  const { busy, error, setError, run } = useAction({ describe: (err) => {
+    if (err instanceof ApiError && err.code === 'invalid_input') return err.message
+    setState(stateFor(err))
+    return null
+  } })
+
+  const load = useCallback(async () => {
+    setState({ kind: 'loading' })
+    try {
+      setState({ kind: 'ready', preview: await api.previewPasswordReset(token) })
+    } catch (err) {
+      setState(stateFor(err))
+    }
+  }, [token])
+
+  useEffect(() => {
+    if (user) return
+    if (online) void load()
+    else setState({ kind: 'offline' })
+  }, [user, online, load])
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setError(null)
+    if (password.length < 10) {
+      setError(t('The new password needs at least 10 characters.'))
+      return
+    }
+    await run(async () => {
+      await api.resetPassword(token, password)
+      onDone()
+    })
+  }
+
+  return (
+    <ResetView
+      state={user ? { kind: 'loading' } : state}
+      user={user}
+      onRetry={() => void load()}
+      onLogout={onLogout}
+      form={state.kind === 'ready' && !user ? (
+        <form onSubmit={(e) => void submit(e)} className="space-y-3" id="reset-form">
+          <p className="text-body text-muted">{t.rich('Choose a new password for <strong>{email}</strong>. You will be signed out everywhere and can then sign in with it.', { email: state.preview.email, strong: (chunks) => <strong>{chunks}</strong> })}</p>
+          <input type="text" name="username" autoComplete="username" value={state.preview.email} hidden readOnly />
+          <label className="block text-body">
+            <span className="mb-1 block text-muted">{t('New password')}</span>
+            <input className="ui-input" type="password" autoComplete="new-password" autoFocus minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} required />
+          </label>
+          {error && <ErrorText size="body">{error}</ErrorText>}
+          <Button variant="primary" type="submit" className="w-full" disabled={busy || !online}>{busy ? t('Saving…') : t('Set new password')}</Button>
+        </form>
+      ) : null}
+    />
+  )
+}
+
+function stateFor(err: unknown): ResetState {
+  if (isNetworkError(err)) return { kind: 'offline' }
+  const e = err as ApiError
+  if (e.code === 'reset_invalid') return { kind: 'invalid' }
+  if (e.code === 'rate_limited') return { kind: 'rate-limited' }
+  return { kind: 'error', message: e.message }
+}
+
+/** Pure rendering of every reset-screen state, for tests. */
+export function ResetView({ state, user, form, onRetry, onLogout }: {
+  state: ResetState
+  user: User | null
+  form: ReactNode
+  onRetry: () => void
+  onLogout: () => void
+}) {
+  if (user) {
+    return (
+      <Card title={t('You are already signed in')}>
+        <p className="text-body text-muted">
+          {t.rich('This device is signed in as <b>{name}</b>. Sign out first to use this password reset link.', { name: user.name || user.email, b: (chunks) => <strong>{chunks}</strong> })}
+        </p>
+        <div className="flex gap-2">
+          <Button variant="primary" onClick={onLogout}>{t('Sign out and continue')}</Button>
+          <LinkButton href="/">{t('Back to my tasks')}</LinkButton>
+        </div>
+      </Card>
+    )
+  }
+  if (state.kind === 'ready') return <Card title={t('Set a new password')}>{form}</Card>
+  return <LinkStateCard state={state} onRetry={onRetry}
+    checking={t('Checking your reset link…')}
+    offline={t('Setting a new password needs a connection to the server. The page will retry when the network returns.')}
+    invalidTitle={t('This reset link is no longer valid')}
+    invalid={t('It may have expired, been replaced by a newer link, or already been used. Ask the server owner or an admin for a new one.')} />
+}

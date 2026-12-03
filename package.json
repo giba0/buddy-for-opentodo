@@ -1,11 +1,13 @@
 {
   "name": "opentodo-desktop",
-  "version": "0.1.0-alpha.4",
+  "version": "0.1.0-alpha.9",
   "description": "Independent OpenTodo desktop client",
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
+    "dev:desktop": "npm run build:opentodo && npm run dev",
+    "build:opentodo": "npm --prefix upstream/opentodo/web run build",
+    "build": "npm run build:opentodo && vite build",
     "preview": "vite preview",
     "check": "tsc --noEmit",
     "tauri": "tauri"

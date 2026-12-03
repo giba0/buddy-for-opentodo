@@ -1,0 +1,145 @@
+// The docked task (OpenSpec change ux-overhaul, web-app "Task panel layout"): the
+// task beside a list in the shell's panel slot, on a page that keeps a split (the
+// Inbox, task-full-page D3). Everywhere else a task opens as its page (TaskPageView);
+// both read the same model (useTaskDetail) and the same parts.
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { roleOf } from '../../lib/sharing'
+import type { Label, Project, Task } from '../../lib/types'
+import { focusInto, IconButton, overlayDepth, playExit, useMediaQuery } from '../../ui'
+import { navigate } from '../router'
+import { ProjectMark } from '../ProjectMark'
+import { panelTaskId, setPanelCovering } from '../panel'
+import { PanelResizeHandle } from '../sidePanel'
+import { SampleNotice } from '../SampleNotice'
+import { isSample } from '../../lib/sampleTasks'
+import { t } from '../../lib/i18n'
+import { AttachmentsRow } from './AttachmentsRow'
+import { ConversationTabs } from './ConversationTabs'
+import { Facets } from './Facets'
+import { FieldsGroup } from './FieldsGroup'
+import { Subtasks } from './Subtasks'
+import { TaskActionsMenu } from './TaskActionsMenu'
+import { startFocusOn } from '../focus/startFocus'
+import { act } from '../actionError'
+import { ReadOnlyNote, TaskHead, TaskRelations } from './TaskHead'
+import { useFollowing, useOccurrenceView } from './occurrenceView'
+import { TaskNotes } from './TaskNotes'
+import { TaskPageDialog } from './TaskPageDialog'
+import { TaskPath } from './TaskPath'
+import { useTaskDetail } from './useTaskDetail'
+
+export { AddSubtask } from './Subtasks'
+// The habit's page and a day's note show a task note too (habit-notes): from here, so it stays in this chunk.
+export { TaskNotes }
+
+export interface TaskDetailProps {
+  taskId: string
+  /** The task as already read, shown until the detail's own read arrives (no empty first frame). */
+  initial?: Task
+  /** The panel was closed before this task opened: it slides in (web-app "Overlay motion"). */
+  entering?: boolean
+  /** Signed-in account; enables the assignee row (task-assignment). */
+  userId?: string
+  /** Viewer of the task's shared project: values read as text, no Complete or Delete. */
+  readOnly?: boolean
+  projects: Project[]
+  labelMap: Map<string, Label>
+  onClose: () => void
+  /** The header's Close, when it does more than close (the side panel stays closed, task-side-panel D4); defaults to onClose. */
+  onDismiss?: () => void
+  /** Open another task (a subtask or the parent). */
+  onOpen?: (id: string) => void
+  /** Complete / reopen through the list so the "complete parent too" prompt can follow. */
+  onToggleComplete?: (task: Task) => void
+}
+
+export function TaskDetail({ taskId, initial, userId, projects, labelMap, onClose, onDismiss, onOpen, onToggleComplete, readOnly: viewer = false, entering = false }: TaskDetailProps) {
+  const panel = useRef<HTMLElement>(null)
+  const m = useTaskDetail({ taskId, initial, readOnly: viewer, projects, labelMap, onClose, onOpen, onToggleComplete, scope: panel })
+  // On This occurrence a series' values show without editing them: an edit there
+  // goes to the occurrence's record (series-exceptions D5).
+  const occurrence = useOccurrenceView(m.task)
+  const readOnly = viewer || !!occurrence
+  // Under This and following only the series' own fields are edited: the first edit splits it (series-split D6).
+  const following = useFollowing(m.task)
+  const locked = readOnly || !!following
+  // Closing the panel (not switching its task) slides it out on a copy (motion-v2 D5).
+  useLayoutEffect(() => {
+    const el = panel.current
+    return () => { if (panelTaskId() === null) playExit(el, { className: 'panel-exit' }) }
+  }, [])
+  // Below 48 rem the panel is as wide as the page, a sheet over the list (tablet-layouts): while
+  // it is on screen the page behind it is inert (setPanelCovering), so focus moves into the
+  // panel; closing it puts focus back where it was when the panel opened (panel.ts).
+  const covers = !useMediaQuery('(min-width: 48rem)')
+  const shown = !!m.task
+  useEffect(() => {
+    const el = panel.current
+    if (!covers || !shown || !el) return
+    setPanelCovering(true, el)
+    // A picker or menu opened from the panel keeps focus (a window narrowed with it open).
+    if (overlayDepth() === 0) focusInto(el)
+    return () => setPanelCovering(false)
+  }, [covers, shown])
+  // The pinned bottom of the panel: the comment composer renders here while the
+  // Comments tab is shown, so it is in view without scrolling (ux-overhaul).
+  const [footer, setFooter] = useState<HTMLDivElement | null>(null)
+  const { task } = m
+  if (!task) return null
+  const project = task.project_id ? projects.find((p) => p.id === task.project_id) : undefined
+  const open = (id: string) => (onOpen ? onOpen(id) : navigate({ view: 'task', id }))
+
+  return (
+    <aside ref={panel} data-detail-for={task.id} data-detail-variant="panel"
+      className={`fixed inset-y-0 inset-e-0 z-panel flex w-full flex-col border-s border-default bg-surface pb-safe max-[56.25rem]:pe-safe shadow-3 md:max-w-md min-[56.25rem]:relative min-[56.25rem]:z-auto min-[56.25rem]:w-(--panel-w) min-[56.25rem]:max-w-none min-[56.25rem]:shadow-none ${entering ? 'panel-enter' : ''}`}>
+      <PanelResizeHandle />
+      {/* Sticky header (ux-overhaul, web-app "Task panel layout"): the checkbox, the title, the menu, Close. */}
+      <div data-panel-header className="border-b border-default pt-[max(0.5rem,var(--safe-top))]">
+        {m.parents.length > 0 && (
+          <div className="px-2">
+            <TaskPath compact
+              project={project
+                ? { label: project.name, onClick: () => navigate({ view: 'project', id: project.id }), mark: <ProjectMark project={project} /> }
+                : { label: t('Inbox'), onClick: () => navigate({ view: 'inbox' }) }}
+              parents={m.parents.map((p) => ({ id: p.id, title: p.title }))}
+              current={task.title || t('Untitled')}
+              onOpen={open}
+            />
+          </div>
+        )}
+        {/* px-4: the checkbox shares its left edge with the facet lines' icons below it (sidebar-brand-and-row-grid D5). */}
+        <div className="flex items-start gap-2 px-4 py-2">
+        <TaskHead m={m} readOnly={readOnly} completeLocked={locked} projects={projects} size="panel" />
+        {/* Start focus in one tap (focus-everywhere D2): beside the menu, for an open task the user can edit. */}
+        {!locked && !task.completed_at && !task.deleted_at && (
+          <IconButton icon="clock" label={t('Start focus')} onClick={() => act(startFocusOn(task.id))} data-panel-focus className="touch-target" />
+        )}
+        <TaskActionsMenu m={m} page={false} readOnly={locked} onOpen={onOpen} />
+        <IconButton icon="x" label={t('Close')} onClick={onDismiss ?? onClose} data-overlay-close className="touch-target" />
+        </div>
+      </div>
+      {viewer && <ReadOnlyNote />}
+      {isSample(task) && !readOnly && <SampleNotice />}
+      {/* Relative, so absolutely placed descendants (screen-reader labels) scroll and clip
+          with the body instead of hanging below the window and scrolling the whole page
+          (GitHub issue 395). */}
+      <div className="relative min-w-0 flex-1 overflow-y-auto" data-panel-body>
+        <div className="min-w-0 space-y-4 p-4">
+          <TaskRelations m={m} onOpen={onOpen} readOnly={viewer} />
+          {/* The properties first and the notes in full after the attachments, so long notes
+              never push the facts out of view (task-panel-notes-below, GitHub issue 444). */}
+          <Facets task={task} userId={userId} readOnly={readOnly} projects={projects} labelMap={labelMap}
+            parent={m.parent ?? undefined} childCount={m.children.length} onOpen={onOpen} />
+          {/* Custom field values of the task's project (custom-fields). */}
+          <FieldsGroup task={task} readOnly={locked} />
+          <Subtasks task={task} items={m.children} progress={m.progress} readOnly={locked} onToggle={m.toggle} onOpen={onOpen} />
+          <AttachmentsRow taskId={task.id} userId={userId} role={roleOf(task.project_id, m.memberships ?? new Map())} dropTarget={panel} />
+          <TaskNotes task={task} readOnly={locked} />
+        </div>
+        <ConversationTabs task={task} userId={userId} readOnly={readOnly} onOpen={onOpen} composerHost={footer} />
+      </div>
+      <div ref={setFooter} data-panel-footer className="shrink-0 border-t border-default bg-surface px-4 py-3 empty:hidden" />
+      {m.pageDialog && <TaskPageDialog task={task} status={m.pageStatus ?? null} onClose={() => m.setPageDialog(false)} />}
+    </aside>
+  )
+}

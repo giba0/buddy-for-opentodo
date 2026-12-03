@@ -1,6 +1,7 @@
 mod account;
 mod desktop;
 mod health;
+mod local_web;
 
 use std::{
     fs,
@@ -377,7 +378,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             application_status,
-            desktop::show_capture_panel,
+            desktop::capture_window_ready,
+            desktop::show_main_window_from_capture,
+            desktop::open_task_in_main,
+            desktop::show_native_notification,
             desktop::get_capture_shortcut,
             desktop::set_capture_shortcut,
             desktop::get_show_main_shortcut,

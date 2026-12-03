@@ -1,0 +1,35 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/main.tsx!",
+    "src/page/main.tsx!",
+    "src/sw.ts!",
+    "public/*.js!",
+    "scripts/**/*.mjs!",
+    "src/app/screens.ts!",
+    "src/**/*.stories.tsx",
+    "src/**/*.test.{ts,tsx}",
+    "src/test-setup.ts",
+    "src/test/contractSetup.ts"
+  ],
+  "project": ["src/**/*.{ts,tsx}!", "scripts/**/*.mjs!", "public/*.js!"],
+  "ignore": ["src/generated/**"],
+  "ignoreFiles": [
+    "src/lib/testdata/**",
+    "src/test/**",
+    "src/**/*.testkit.tsx",
+    "src/ui/test-utils.tsx",
+    "src/app/stories/**",
+    "src/phone/stories/**",
+    "src/ui/foundations/tokens.tsx",
+    "src/ui/tokens/{contrast,css,notYetMigrated,resolve,styleLint}.ts",
+    "src/lib/theme/catalogue/**",
+    "src/lib/theme/{generate,sweep}.ts",
+    "src/lib/voice/fakeRecognition.ts"
+  ],
+  "ignoreBinaries": ["knip"],
+  "ignoreIssues": {
+    "src/lib/testdata/*-1.0{.ts,/**}": ["exports", "types"]
+  },
+  "ignoreExportsUsedInFile": true
+}

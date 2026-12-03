@@ -1,0 +1,834 @@
+{
+  "about": "Shared fixture for the activity rule (OpenSpec comments-and-activity, design D4). internal/activity (Go) and web/src/lib/activity.ts (TypeScript) must both derive exactly these events from these ops. Ops are listed in seq order; events oldest first.",
+  "cases": [
+    {
+      "name": "a piece of a split series (series-split)",
+      "ops": [
+        {"id":"p1","seq":1,"actor":"alice","entity":"task","entityId":"piece","field":"title","value":"Study","ts":1000,"device":"da"},
+        {"id":"p2","seq":2,"actor":"alice","entity":"task","entityId":"piece","field":"recurrence","value":"every weekday","ts":1000,"device":"da"},
+        {"id":"p3","seq":3,"actor":"alice","entity":"task","entityId":"piece","field":"split_from","value":{"series":"s1","date":"2026-10-14"},"ts":1000,"device":"da"},
+        {"id":"p4","seq":4,"actor":"alice","entity":"task","entityId":"piece","field":"created_at","value":1000,"ts":1000,"device":"da"}
+      ],
+      "events": [
+        {"id":"p1","kind":"created","actor":"alice","entity":"task","entityId":"piece","taskId":"piece","ts":1000,"opIds":["p1","p2","p3","p4"],"changes":[{"field":"created_at","from":null,"to":1000},{"field":"recurrence","from":null,"to":"every weekday"},{"field":"split_from","from":null,"to":{"series":"s1","date":"2026-10-14"}},{"field":"title","from":null,"to":"Study"}]}
+      ]
+    },
+    {
+      "name": "an occurrence record moved alone (series-exceptions)",
+      "ops": [
+        {"id":"r1","seq":1,"actor":"alice","entity":"task","entityId":"rec","field":"title","value":"Study","ts":1000,"device":"da"},
+        {"id":"r2","seq":2,"actor":"alice","entity":"task","entityId":"rec","field":"series_id","value":"s1","ts":1000,"device":"da"},
+        {"id":"r3","seq":3,"actor":"alice","entity":"task","entityId":"rec","field":"occurrence_date","value":"2026-10-14","ts":1000,"device":"da"},
+        {"id":"r4","seq":4,"actor":"alice","entity":"task","entityId":"rec","field":"due","value":{"date":"2026-10-14","time":"19:00"},"ts":1000,"device":"da"},
+        {"id":"r5","seq":5,"actor":"alice","entity":"task","entityId":"rec","field":"created_at","value":1000,"ts":1000,"device":"da"}
+      ],
+      "events": [
+        {"id":"r1","kind":"created","actor":"alice","entity":"task","entityId":"rec","taskId":"rec","ts":1000,"opIds":["r1","r2","r3","r4","r5"],"changes":[{"field":"created_at","from":null,"to":1000},{"field":"due","from":null,"to":{"date":"2026-10-14","time":"19:00"}},{"field":"occurrence_date","from":null,"to":"2026-10-14"},{"field":"series_id","from":null,"to":"s1"},{"field":"title","from":null,"to":"Study"}]}
+      ]
+    },
+    {
+      "name": "create folded into one event",
+      "ops": [
+        {"id":"o1","seq":1,"actor":"alice","entity":"task","entityId":"t1","field":"title","value":"Buy milk","ts":1000,"device":"da"},
+        {"id":"o2","seq":2,"actor":"alice","entity":"task","entityId":"t1","field":"project_id","value":"p1","ts":1000,"device":"da"},
+        {"id":"o3","seq":3,"actor":"alice","entity":"task","entityId":"t1","field":"priority","value":4,"ts":1000,"device":"da"},
+        {"id":"o4","seq":4,"actor":"alice","entity":"task","entityId":"t1","field":"due","value":null,"ts":1000,"device":"da"},
+        {"id":"o5","seq":5,"actor":"alice","entity":"task","entityId":"t1","field":"created_at","value":1000,"ts":1000,"device":"da"},
+        {"id":"o6","seq":6,"actor":"alice","entity":"task","entityId":"t1","field":"completed_at","value":null,"ts":1000,"device":"da"}
+      ],
+      "events": [
+        {
+          "id": "o1",
+          "kind": "created",
+          "actor": "alice",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 1000,
+          "opIds": [
+            "o1",
+            "o2",
+            "o3",
+            "o4",
+            "o5",
+            "o6"
+          ],
+          "changes": [
+            {
+              "field": "completed_at",
+              "from": null,
+              "to": null
+            },
+            {
+              "field": "created_at",
+              "from": null,
+              "to": 1000
+            },
+            {
+              "field": "due",
+              "from": null,
+              "to": null
+            },
+            {
+              "field": "priority",
+              "from": null,
+              "to": 4
+            },
+            {
+              "field": "project_id",
+              "from": null,
+              "to": "p1"
+            },
+            {
+              "field": "title",
+              "from": null,
+              "to": "Buy milk"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "meaningful changes by several members",
+      "ops": [
+        {"id":"a1","seq":1,"actor":"alice","entity":"task","entityId":"t1","field":"title","value":"Buy milk","ts":1000,"device":"da"},
+        {"id":"a2","seq":2,"actor":"alice","entity":"task","entityId":"t1","field":"created_at","value":1000,"ts":1000,"device":"da"},
+        {"id":"b1","seq":3,"actor":"bob","entity":"task","entityId":"t1","field":"completed_at","value":11000,"ts":11000,"device":"db"},
+        {"id":"c1","seq":4,"actor":"carol","entity":"task","entityId":"t1","field":"due","value":{"date":"2026-10-12"},"ts":21000,"device":"dc"},
+        {"id":"a3","seq":5,"actor":"alice","entity":"task","entityId":"t1","field":"assignee_id","value":"bob","ts":31000,"device":"da"},
+        {"id":"a4","seq":6,"actor":"alice","entity":"task","entityId":"t1","field":"project_id","value":"p2","ts":41000,"device":"da"},
+        {"id":"b2","seq":7,"actor":"bob","entity":"task","entityId":"t1","field":"completed_at","value":null,"ts":51000,"device":"db"},
+        {"id":"b3","seq":8,"actor":"bob","entity":"task","entityId":"t1","field":"assignee_id","value":null,"ts":61000,"device":"db"},
+        {"id":"b4","seq":9,"actor":"bob","entity":"task","entityId":"t1","field":"deleted_at","value":71000,"ts":71000,"device":"db"},
+        {"id":"a5","seq":10,"actor":"alice","entity":"task","entityId":"t1","field":"deleted_at","value":null,"ts":81000,"device":"da"}
+      ],
+      "events": [
+        {
+          "id": "a1",
+          "kind": "created",
+          "actor": "alice",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 1000,
+          "opIds": [
+            "a1",
+            "a2"
+          ],
+          "changes": [
+            {
+              "field": "created_at",
+              "from": null,
+              "to": 1000
+            },
+            {
+              "field": "title",
+              "from": null,
+              "to": "Buy milk"
+            }
+          ]
+        },
+        {
+          "id": "b1",
+          "kind": "completed",
+          "actor": "bob",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 11000,
+          "opIds": [
+            "b1"
+          ],
+          "changes": [
+            {
+              "field": "completed_at",
+              "from": null,
+              "to": 11000
+            }
+          ]
+        },
+        {
+          "id": "c1",
+          "kind": "rescheduled",
+          "actor": "carol",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 21000,
+          "opIds": [
+            "c1"
+          ],
+          "changes": [
+            {
+              "field": "due",
+              "from": null,
+              "to": {
+                "date": "2026-10-12"
+              }
+            }
+          ]
+        },
+        {
+          "id": "a3",
+          "kind": "assigned",
+          "actor": "alice",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 31000,
+          "opIds": [
+            "a3"
+          ],
+          "changes": [
+            {
+              "field": "assignee_id",
+              "from": null,
+              "to": "bob"
+            }
+          ]
+        },
+        {
+          "id": "a4",
+          "kind": "moved",
+          "actor": "alice",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 41000,
+          "opIds": [
+            "a4"
+          ],
+          "changes": [
+            {
+              "field": "project_id",
+              "from": null,
+              "to": "p2"
+            }
+          ]
+        },
+        {
+          "id": "b2",
+          "kind": "reopened",
+          "actor": "bob",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 51000,
+          "opIds": [
+            "b2"
+          ],
+          "changes": [
+            {
+              "field": "completed_at",
+              "from": 11000,
+              "to": null
+            }
+          ]
+        },
+        {
+          "id": "b3",
+          "kind": "unassigned",
+          "actor": "bob",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 61000,
+          "opIds": [
+            "b3"
+          ],
+          "changes": [
+            {
+              "field": "assignee_id",
+              "from": "bob",
+              "to": null
+            }
+          ]
+        },
+        {
+          "id": "b4",
+          "kind": "deleted",
+          "actor": "bob",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 71000,
+          "opIds": [
+            "b4"
+          ],
+          "changes": [
+            {
+              "field": "deleted_at",
+              "from": null,
+              "to": 71000
+            }
+          ]
+        },
+        {
+          "id": "a5",
+          "kind": "restored",
+          "actor": "alice",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 81000,
+          "opIds": [
+            "a5"
+          ],
+          "changes": [
+            {
+              "field": "deleted_at",
+              "from": 71000,
+              "to": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "quick edits fold and the window splits",
+      "ops": [
+        {"id":"e1","seq":1,"actor":"alice","entity":"task","entityId":"t1","field":"title","value":"Milk","ts":100000,"device":"da"},
+        {"id":"e2","seq":2,"actor":"alice","entity":"task","entityId":"t1","field":"title","value":"Milk and eggs","ts":103000,"device":"da"},
+        {"id":"e3","seq":3,"actor":"alice","entity":"task","entityId":"t1","field":"priority","value":1,"ts":105000,"device":"da"},
+        {"id":"e4","seq":4,"actor":"alice","entity":"task","entityId":"t1","field":"description","value":"two litres","ts":105001,"device":"da"},
+        {"id":"e5","seq":5,"actor":"bob","entity":"task","entityId":"t1","field":"labels","value":["l1"],"ts":105500,"device":"db"}
+      ],
+      "events": [
+        {
+          "id": "e1",
+          "kind": "edited",
+          "actor": "alice",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 100000,
+          "opIds": [
+            "e1",
+            "e2",
+            "e3"
+          ],
+          "changes": [
+            {
+              "field": "priority",
+              "from": null,
+              "to": 1
+            },
+            {
+              "field": "title",
+              "from": null,
+              "to": "Milk and eggs"
+            }
+          ]
+        },
+        {
+          "id": "e4",
+          "kind": "edited",
+          "actor": "alice",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 105001,
+          "opIds": [
+            "e4"
+          ],
+          "changes": [
+            {
+              "field": "description",
+              "from": null,
+              "to": "two litres"
+            }
+          ]
+        },
+        {
+          "id": "e5",
+          "kind": "edited",
+          "actor": "bob",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 105500,
+          "opIds": [
+            "e5"
+          ],
+          "changes": [
+            {
+              "field": "labels",
+              "from": null,
+              "to": [
+                "l1"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "old values follow last-writer-wins order, not arrival",
+      "ops": [
+        {"id":"w1","seq":1,"actor":"dave","entity":"task","entityId":"t1","field":"title","value":"B","ts":20000,"device":"dd"},
+        {"id":"w2","seq":2,"actor":"carol","entity":"task","entityId":"t1","field":"title","value":"A","ts":10000,"device":"dc"},
+        {"id":"w3","seq":3,"actor":"erin","entity":"task","entityId":"t1","field":"title","value":"C","ts":20000,"device":"de"}
+      ],
+      "events": [
+        {
+          "id": "w2",
+          "kind": "edited",
+          "actor": "carol",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 10000,
+          "opIds": [
+            "w2"
+          ],
+          "changes": [
+            {
+              "field": "title",
+              "from": null,
+              "to": "A"
+            }
+          ]
+        },
+        {
+          "id": "w1",
+          "kind": "edited",
+          "actor": "dave",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 20000,
+          "opIds": [
+            "w1"
+          ],
+          "changes": [
+            {
+              "field": "title",
+              "from": "A",
+              "to": "B"
+            }
+          ]
+        },
+        {
+          "id": "w3",
+          "kind": "edited",
+          "actor": "erin",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 20000,
+          "opIds": [
+            "w3"
+          ],
+          "changes": [
+            {
+              "field": "title",
+              "from": "B",
+              "to": "C"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no-op writes are dropped and other entities ignored",
+      "ops": [
+        {"id":"n1","seq":1,"actor":"alice","entity":"task","entityId":"t1","field":"title","value":"Same","ts":1000,"device":"da"},
+        {"id":"n2","seq":2,"actor":"alice","entity":"task","entityId":"t1","field":"title","value":"Same","ts":60000,"device":"da"},
+        {"id":"n3","seq":3,"actor":"alice","entity":"label","entityId":"l1","field":"name","value":"Home","ts":61000,"device":"da"},
+        {"id":"n4","seq":4,"actor":"alice","entity":"reminder","entityId":"r1","field":"task_id","value":"t1","ts":62000,"device":"da"},
+        {"id":"n5","seq":5,"actor":"alice","entity":"view","entityId":"v1","field":"query","value":"today","ts":63000,"device":"da"}
+      ],
+      "events": [
+        {
+          "id": "n1",
+          "kind": "edited",
+          "actor": "alice",
+          "entity": "task",
+          "entityId": "t1",
+          "taskId": "t1",
+          "ts": 1000,
+          "opIds": [
+            "n1"
+          ],
+          "changes": [
+            {
+              "field": "title",
+              "from": null,
+              "to": "Same"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "comment created, edited, deleted by an admin",
+      "ops": [
+        {"id":"k1","seq":1,"actor":"bob","entity":"comment","entityId":"c1","field":"task_id","value":"t1","ts":5000,"device":"db"},
+        {"id":"k2","seq":2,"actor":"bob","entity":"comment","entityId":"c1","field":"author_id","value":"bob","ts":5000,"device":"db"},
+        {"id":"k3","seq":3,"actor":"bob","entity":"comment","entityId":"c1","field":"body","value":"Looks good @Alice","ts":5000,"device":"db"},
+        {"id":"k4","seq":4,"actor":"bob","entity":"comment","entityId":"c1","field":"parent_id","value":null,"ts":5000,"device":"db"},
+        {"id":"k5","seq":5,"actor":"bob","entity":"comment","entityId":"c1","field":"mentions","value":["alice"],"ts":5000,"device":"db"},
+        {"id":"k6","seq":6,"actor":"bob","entity":"comment","entityId":"c1","field":"created_at","value":5000,"ts":5000,"device":"db"},
+        {"id":"k7","seq":7,"actor":"bob","entity":"comment","entityId":"c1","field":"body","value":"Looks great @Alice","ts":65000,"device":"db"},
+        {"id":"k8","seq":8,"actor":"bob","entity":"comment","entityId":"c1","field":"edited_at","value":65000,"ts":65000,"device":"db"},
+        {"id":"k9","seq":9,"actor":"alice","entity":"comment","entityId":"c1","field":"deleted_at","value":125000,"ts":125000,"device":"da"}
+      ],
+      "events": [
+        {
+          "id": "k1",
+          "kind": "commented",
+          "actor": "bob",
+          "entity": "comment",
+          "entityId": "c1",
+          "taskId": "t1",
+          "ts": 5000,
+          "opIds": [
+            "k1",
+            "k2",
+            "k3",
+            "k4",
+            "k5",
+            "k6"
+          ],
+          "changes": []
+        },
+        {
+          "id": "k7",
+          "kind": "comment_edited",
+          "actor": "bob",
+          "entity": "comment",
+          "entityId": "c1",
+          "taskId": "t1",
+          "ts": 65000,
+          "opIds": [
+            "k7",
+            "k8"
+          ],
+          "changes": []
+        },
+        {
+          "id": "k9",
+          "kind": "comment_deleted",
+          "actor": "alice",
+          "entity": "comment",
+          "entityId": "c1",
+          "taskId": "t1",
+          "ts": 125000,
+          "opIds": [
+            "k9"
+          ],
+          "changes": []
+        }
+      ]
+    },
+    {
+      "name": "project created, renamed, archived",
+      "ops": [
+        {"id":"p1","seq":1,"actor":"alice","entity":"project","entityId":"p1","field":"name","value":"Home","ts":1000,"device":"da"},
+        {"id":"p2","seq":2,"actor":"alice","entity":"project","entityId":"p1","field":"created_at","value":1000,"ts":1000,"device":"da"},
+        {"id":"p3","seq":3,"actor":"alice","entity":"project","entityId":"p1","field":"name","value":"House","ts":2000,"device":"da"},
+        {"id":"p4","seq":4,"actor":"alice","entity":"project","entityId":"p1","field":"name","value":"Household","ts":90000,"device":"da"},
+        {"id":"p5","seq":5,"actor":"bob","entity":"project","entityId":"p1","field":"archived","value":true,"ts":95000,"device":"db"}
+      ],
+      "events": [
+        {
+          "id": "p1",
+          "kind": "created",
+          "actor": "alice",
+          "entity": "project",
+          "entityId": "p1",
+          "ts": 1000,
+          "opIds": [
+            "p1",
+            "p2",
+            "p3"
+          ],
+          "changes": [
+            {
+              "field": "created_at",
+              "from": null,
+              "to": 1000
+            },
+            {
+              "field": "name",
+              "from": null,
+              "to": "House"
+            }
+          ]
+        },
+        {
+          "id": "p4",
+          "kind": "edited",
+          "actor": "alice",
+          "entity": "project",
+          "entityId": "p1",
+          "ts": 90000,
+          "opIds": [
+            "p4"
+          ],
+          "changes": [
+            {
+              "field": "name",
+              "from": "House",
+              "to": "Household"
+            }
+          ]
+        },
+        {
+          "id": "p5",
+          "kind": "archived",
+          "actor": "bob",
+          "entity": "project",
+          "entityId": "p1",
+          "ts": 95000,
+          "opIds": [
+            "p5"
+          ],
+          "changes": [
+            {
+              "field": "archived",
+              "from": null,
+              "to": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "note documents are left out, their description projection counts",
+      "ops": [
+        {"id":"r1","seq":1,"actor":"alice","entity":"task","entityId":"t9","field":"description","value":"- [ ] call the plumber","ts":1000,"device":"da"},
+        {"id":"r2","seq":2,"actor":"alice","entity":"task","entityId":"t9","field":"notes_doc","value":"ydoc:v1:AQLBlvjtAgAHAQ==","ts":1000,"device":"da"},
+        {"id":"r3","seq":3,"actor":"bob","entity":"task","entityId":"t9","field":"notes_doc","value":"ydoc:v1:AgLBlvjtAgAHAQ==","ts":90000,"device":"db"}
+      ],
+      "events": [
+        {
+          "id": "r1",
+          "kind": "edited",
+          "actor": "alice",
+          "entity": "task",
+          "entityId": "t9",
+          "taskId": "t9",
+          "ts": 1000,
+          "opIds": [
+            "r1"
+          ],
+          "changes": [
+            {
+              "field": "description",
+              "from": null,
+              "to": "- [ ] call the plumber"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "user_prefs ops derive no event (date-time-preferences)",
+      "ops": [
+        {"id":"up1","seq":1,"actor":"alice","entity":"user_prefs","entityId":"me","field":"date_format","value":"day-month","ts":1000,"device":"da"},
+        {"id":"up2","seq":2,"actor":"alice","entity":"user_prefs","entityId":"me","field":"time_format","value":"24h","ts":1000,"device":"da"},
+        {"id":"up3","seq":3,"actor":"alice","entity":"user_prefs","entityId":"me","field":"week_start","value":"sun","ts":2000,"device":"db"}
+      ],
+      "events": []
+    },
+    {
+      "name": "review ops derive no event (stats-and-review)",
+      "ops": [
+        {"id":"rv1","seq":1,"actor":"alice","entity":"review","entityId":"me","field":"completed_at","value":1760000000000,"ts":1000,"device":"da"},
+        {"id":"rv2","seq":2,"actor":"alice","entity":"review","entityId":"me","field":"completed_at","value":1760600000000,"ts":2000,"device":"db"}
+      ],
+      "events": []
+    },
+    {
+      "name": "a project note edit is one edited event naming description only (project-notes)",
+      "ops": [
+        {"id":"pn1","seq":1,"actor":"alice","entity":"project","entityId":"p1","field":"description","value":"# Trip plan","ts":500000,"device":"da"},
+        {"id":"pn2","seq":2,"actor":"alice","entity":"project","entityId":"p1","field":"notes_doc","value":"ydoc:v1:AAEC","ts":500000,"device":"da"}
+      ],
+      "events": [
+        {"id":"pn1","kind":"edited","actor":"alice","entity":"project","entityId":"p1","ts":500000,"opIds":["pn1"],"changes":[{"field":"description","from":null,"to":"# Trip plan"}]}
+      ]
+    },
+    {
+      "name": "a public tick next to the creator's edit stays its own event (public-links)",
+      "ops": [
+        {"id":"pl1","seq":1,"actor":"alice","entity":"task","entityId":"t1","field":"title","value":"Milk (2 l)","ts":400000,"device":"da"},
+        {"id":"pl2","seq":2,"actor":"alice","entity":"task","entityId":"t1","field":"completed_at","value":401000,"ts":401000,"device":"public:link1"}
+      ],
+      "events": [
+        {"id":"pl1","kind":"edited","actor":"alice","entity":"task","entityId":"t1","taskId":"t1","ts":400000,"opIds":["pl1"],"changes":[{"field":"title","from":null,"to":"Milk (2 l)"}]},
+        {"id":"pl2","kind":"completed","actor":"alice","entity":"task","entityId":"t1","taskId":"t1","ts":401000,"opIds":["pl2"],"changes":[{"field":"completed_at","from":null,"to":401000}],"device":"public:link1"}
+      ]
+    },
+    {
+      "name": "a task page guest's tick next to the publisher's edit stays its own event (task-pages)",
+      "ops": [
+        {"id":"tp1","seq":1,"actor":"alice","entity":"task","entityId":"t1","field":"title","value":"Paint the fence","ts":400000,"device":"da"},
+        {"id":"tp2","seq":2,"actor":"alice","entity":"task","entityId":"st1","field":"completed_at","value":401000,"ts":401000,"device":"page:page1"},
+        {"id":"tp3","seq":3,"actor":"alice","entity":"task","entityId":"t1","field":"completed_at","value":402000,"ts":402000,"device":"page:page1"}
+      ],
+      "events": [
+        {"id":"tp1","kind":"edited","actor":"alice","entity":"task","entityId":"t1","taskId":"t1","ts":400000,"opIds":["tp1"],"changes":[{"field":"title","from":null,"to":"Paint the fence"}]},
+        {"id":"tp2","kind":"completed","actor":"alice","entity":"task","entityId":"st1","taskId":"st1","ts":401000,"opIds":["tp2"],"changes":[{"field":"completed_at","from":null,"to":401000}],"device":"page:page1"},
+        {"id":"tp3","kind":"completed","actor":"alice","entity":"task","entityId":"t1","taskId":"t1","ts":402000,"opIds":["tp3"],"changes":[{"field":"completed_at","from":null,"to":402000}],"device":"page:page1"}
+      ]
+    },
+    {
+      "name": "a deadline edit is an edited event (deadlines)",
+      "ops": [
+        {"id":"dl1","seq":1,"actor":"alice","entity":"task","entityId":"t1","field":"deadline","value":"2026-11-20","ts":200000,"device":"da"}
+      ],
+      "events": [
+        {"id":"dl1","kind":"edited","actor":"alice","entity":"task","entityId":"t1","taskId":"t1","ts":200000,"opIds":["dl1"],"changes":[{"field":"deadline","from":null,"to":"2026-11-20"}]}
+      ]
+    },
+    {
+      "name": "start and evening edits are edited events (someday-and-evening)",
+      "ops": [
+        {"id":"se1","seq":1,"actor":"alice","entity":"task","entityId":"t1","field":"start","value":"someday","ts":300000,"device":"da"},
+        {"id":"se2","seq":2,"actor":"bob","entity":"task","entityId":"t2","field":"evening","value":true,"ts":300000,"device":"db"}
+      ],
+      "events": [
+        {"id":"se1","kind":"edited","actor":"alice","entity":"task","entityId":"t1","taskId":"t1","ts":300000,"opIds":["se1"],"changes":[{"field":"start","from":null,"to":"someday"}]},
+        {"id":"se2","kind":"edited","actor":"bob","entity":"task","entityId":"t2","taskId":"t2","ts":300000,"opIds":["se2"],"changes":[{"field":"evening","from":null,"to":true}]}
+      ]
+    },
+    {
+      "name": "a time sector edit is an edited event like a start edit (time-sectors)",
+      "ops": [
+        {"id":"ts1","seq":1,"actor":"alice","entity":"task","entityId":"t1","field":"sector","value":"2026-W45","ts":320000,"device":"da"}
+      ],
+      "events": [
+        {"id":"ts1","kind":"edited","actor":"alice","entity":"task","entityId":"t1","taskId":"t1","ts":320000,"opIds":["ts1"],"changes":[{"field":"sector","from":null,"to":"2026-W45"}]}
+      ]
+    },
+    {
+      "name": "a part of the day is one edited event with both fields (day-parts)",
+      "ops": [
+        {"id":"dp1","seq":1,"actor":"alice","entity":"task","entityId":"t1","field":"day_part","value":"morning","ts":350000,"device":"da"},
+        {"id":"dp2","seq":2,"actor":"alice","entity":"task","entityId":"t1","field":"evening","value":false,"ts":350000,"device":"da"}
+      ],
+      "events": [
+        {"id":"dp1","kind":"edited","actor":"alice","entity":"task","entityId":"t1","taskId":"t1","ts":350000,"opIds":["dp1","dp2"],"changes":[{"field":"day_part","from":null,"to":"morning"},{"field":"evening","from":null,"to":false}]}
+      ]
+    },
+    {
+      "name": "attachment ops derive no event (attachments)",
+      "ops": [
+        {"id":"at1","seq":1,"actor":"alice","entity":"attachment","entityId":"a1","field":"task_id","value":"t1","ts":400000,"device":"da"},
+        {"id":"at2","seq":2,"actor":"alice","entity":"attachment","entityId":"a1","field":"name","value":"photo.png","ts":400000,"device":"da"},
+        {"id":"at3","seq":3,"actor":"alice","entity":"attachment","entityId":"a1","field":"uploaded_at","value":400500,"ts":400500,"device":"server"}
+      ],
+      "events": []
+    },
+    {
+      "name": "blocked_by with a title edit in one window is a dependencies event (task-dependencies)",
+      "ops": [
+        {"id":"bb1","seq":1,"actor":"alice","entity":"task","entityId":"t1","field":"blocked_by","value":["t2"],"ts":300000,"device":"da"},
+        {"id":"bb2","seq":2,"actor":"alice","entity":"task","entityId":"t1","field":"title","value":"Book flights","ts":300000,"device":"da"}
+      ],
+      "events": [
+        {"id":"bb1","kind":"dependencies","actor":"alice","entity":"task","entityId":"t1","taskId":"t1","ts":300000,"opIds":["bb1","bb2"],
+         "changes":[{"field":"blocked_by","from":null,"to":["t2"]},{"field":"title","from":null,"to":"Book flights"}]}
+      ]
+    },
+    {
+      "name": "habit and skipped edits are edited events (habits)",
+      "ops": [
+        {"id":"hb1","seq":1,"actor":"alice","entity":"task","entityId":"t1","field":"habit","value":true,"ts":300000,"device":"da"},
+        {"id":"hb2","seq":2,"actor":"bob","entity":"task","entityId":"t2","field":"skipped","value":true,"ts":300000,"device":"db"}
+      ],
+      "events": [
+        {"id":"hb1","kind":"edited","actor":"alice","entity":"task","entityId":"t1","taskId":"t1","ts":300000,"opIds":["hb1"],"changes":[{"field":"habit","from":null,"to":true}]},
+        {"id":"hb2","kind":"edited","actor":"bob","entity":"task","entityId":"t2","taskId":"t2","ts":300000,"opIds":["hb2"],"changes":[{"field":"skipped","from":null,"to":true}]}
+      ]
+    },
+    {
+      "name": "field definitions derive no event, value edits are edited events (custom-fields)",
+      "ops": [
+        {"id":"cf1","seq":1,"actor":"alice","entity":"field","entityId":"f1","field":"name","value":"Cost","ts":400000,"device":"da"},
+        {"id":"cf2","seq":2,"actor":"alice","entity":"field","entityId":"f1","field":"type","value":"number","ts":400000,"device":"da"},
+        {"id":"cf3","seq":3,"actor":"alice","entity":"task","entityId":"t1","field":"fields.f1","value":120,"ts":400000,"device":"da"},
+        {"id":"cf4","seq":4,"actor":"alice","entity":"task","entityId":"t1","field":"fields.f1","value":150,"ts":405000,"device":"da"},
+        {"id":"cf5","seq":5,"actor":"bob","entity":"task","entityId":"occ1","field":"fields.f1","value":40,"ts":500000,"device":"db"}
+      ],
+      "events": [
+        {"id":"cf3","kind":"edited","actor":"alice","entity":"task","entityId":"t1","taskId":"t1","ts":400000,"opIds":["cf3","cf4"],"changes":[{"field":"fields.f1","from":null,"to":150}]},
+        {"id":"cf5","kind":"edited","actor":"bob","entity":"task","entityId":"occ1","taskId":"occ1","ts":500000,"opIds":["cf5"],"changes":[{"field":"fields.f1","from":null,"to":40}]}
+      ]
+    },
+    {
+      "name": "a rule's change next to the user's edit stays its own event (automation-rules)",
+      "ops": [
+        {"id":"ru1","seq":1,"actor":"alice","entity":"task","entityId":"t1","field":"title","value":"Call Ana","ts":500000,"device":"da"},
+        {"id":"ru2","seq":2,"actor":"alice","entity":"task","entityId":"t1","field":"priority","value":1,"ts":501000,"device":"rule:r1"}
+      ],
+      "events": [
+        {"id":"ru1","kind":"edited","actor":"alice","entity":"task","entityId":"t1","taskId":"t1","ts":500000,"opIds":["ru1"],"changes":[{"field":"title","from":null,"to":"Call Ana"}]},
+        {"id":"ru2","kind":"edited","actor":"alice","entity":"task","entityId":"t1","taskId":"t1","ts":501000,"opIds":["ru2"],"changes":[{"field":"priority","from":null,"to":1}],"device":"rule:r1"}
+      ]
+    },
+    {
+      "name": "reaction ops derive no event (editor-everywhere)",
+      "ops": [
+        {"id":"x1","seq":1,"actor":"bob","entity":"comment","entityId":"c7","field":"reactions.bob","value":["heart"],"ts":1000,"device":"db"},
+        {"id":"x2","seq":2,"actor":"carol","entity":"comment","entityId":"c7","field":"reactions.carol","value":["thumbs_up","check"],"ts":2000,"device":"dc"}
+      ],
+      "events": []
+    },
+    {
+      "name": "note mentions fold into the note edit (editor-everywhere)",
+      "ops": [
+        {"id":"y1","seq":1,"actor":"alice","entity":"task","entityId":"t9","field":"description","value":"Ask @bob about the tiles","ts":1000,"device":"da"},
+        {"id":"y2","seq":2,"actor":"alice","entity":"task","entityId":"t9","field":"notes_doc","value":"ydoc:v1:AQLBlvjtAgAHAQ==","ts":1000,"device":"da"},
+        {"id":"y3","seq":3,"actor":"alice","entity":"task","entityId":"t9","field":"note_mentions","value":["bob"],"ts":1000,"device":"da"}
+      ],
+      "events": [
+        {"id":"y1","kind":"edited","actor":"alice","entity":"task","entityId":"t9","taskId":"t9","ts":1000,"opIds":["y1"],"changes":[{"field":"description","from":null,"to":"Ask @bob about the tiles"}]}
+      ]
+    },
+    {
+      "name": "a timer stopped after 42 minutes (workspace-activity D3): the running entry has no event, the stop is time_tracked, the note never appears",
+      "ops": [
+        {"id":"t1","seq":1,"actor":"bob","entity":"time_entry","entityId":"run","field":"task_id","value":"fix","ts":1700000000000,"device":"db"},
+        {"id":"t2","seq":2,"actor":"bob","entity":"time_entry","entityId":"run","field":"user_id","value":"bob","ts":1700000000000,"device":"db"},
+        {"id":"t3","seq":3,"actor":"bob","entity":"time_entry","entityId":"run","field":"started_at","value":1700000000000,"ts":1700000000000,"device":"db"},
+        {"id":"t4","seq":4,"actor":"bob","entity":"time_entry","entityId":"run","field":"ended_at","value":null,"ts":1700000000000,"device":"db"},
+        {"id":"t5","seq":5,"actor":"bob","entity":"time_entry","entityId":"run","field":"note","value":"secret words","ts":1700000000000,"device":"db"},
+        {"id":"t6","seq":6,"actor":"bob","entity":"time_entry","entityId":"run","field":"created_at","value":1700000000000,"ts":1700000000000,"device":"db"},
+        {"id":"t7","seq":7,"actor":"bob","entity":"time_entry","entityId":"run","field":"ended_at","value":1700002540000,"ts":1700002540000,"device":"db"}
+      ],
+      "events": [
+        {"id":"t7","kind":"time_tracked","actor":"bob","entity":"time_entry","entityId":"run","taskId":"fix","ts":1700002540000,"opIds":["t7"],"changes":[{"field":"ended_at","from":null,"to":1700002540000}],"minutes":42}
+      ]
+    },
+    {
+      "name": "a logged entry, then edited, its note changed and deleted: time_tracked, time_changed, nothing for the note, time_changed",
+      "ops": [
+        {"id":"m1","seq":1,"actor":"bob","entity":"time_entry","entityId":"log","field":"task_id","value":"fix","ts":1700000000000,"device":"db"},
+        {"id":"m2","seq":2,"actor":"bob","entity":"time_entry","entityId":"log","field":"started_at","value":1700000000000,"ts":1700000000000,"device":"db"},
+        {"id":"m3","seq":3,"actor":"bob","entity":"time_entry","entityId":"log","field":"ended_at","value":1700005400000,"ts":1700000000000,"device":"db"},
+        {"id":"m4","seq":4,"actor":"bob","entity":"time_entry","entityId":"log","field":"created_at","value":1700000000000,"ts":1700000000000,"device":"db"},
+        {"id":"m5","seq":5,"actor":"bob","entity":"time_entry","entityId":"log","field":"ended_at","value":1700004500000,"ts":1700000100000,"device":"db"},
+        {"id":"m6","seq":6,"actor":"bob","entity":"time_entry","entityId":"log","field":"note","value":"only the note","ts":1700000200000,"device":"db"},
+        {"id":"m7","seq":7,"actor":"bob","entity":"time_entry","entityId":"log","field":"deleted_at","value":1700000300000,"ts":1700000300000,"device":"db"}
+      ],
+      "events": [
+        {"id":"m1","kind":"time_tracked","actor":"bob","entity":"time_entry","entityId":"log","taskId":"fix","ts":1700000000000,"opIds":["m1","m2","m3","m4"],"changes":[{"field":"created_at","from":null,"to":1700000000000},{"field":"ended_at","from":null,"to":1700005400000},{"field":"started_at","from":null,"to":1700000000000},{"field":"task_id","from":null,"to":"fix"}],"minutes":90},
+        {"id":"m5","kind":"time_changed","actor":"bob","entity":"time_entry","entityId":"log","taskId":"fix","ts":1700000100000,"opIds":["m5"],"changes":[{"field":"ended_at","from":1700005400000,"to":1700004500000}],"minutes":75},
+        {"id":"m7","kind":"time_changed","actor":"bob","entity":"time_entry","entityId":"log","taskId":"fix","ts":1700000300000,"opIds":["m7"],"changes":[{"field":"deleted_at","from":null,"to":1700000300000}],"minutes":75}
+      ]
+    },
+    {
+      "name": "a running timer discarded: no event",
+      "ops": [
+        {"id":"r1","seq":1,"actor":"bob","entity":"time_entry","entityId":"gone","field":"task_id","value":"fix","ts":1700000000000,"device":"db"},
+        {"id":"r2","seq":2,"actor":"bob","entity":"time_entry","entityId":"gone","field":"started_at","value":1700000000000,"ts":1700000000000,"device":"db"},
+        {"id":"r3","seq":3,"actor":"bob","entity":"time_entry","entityId":"gone","field":"created_at","value":1700000000000,"ts":1700000000000,"device":"db"},
+        {"id":"r4","seq":4,"actor":"bob","entity":"time_entry","entityId":"gone","field":"deleted_at","value":1700000060000,"ts":1700000060000,"device":"db"}
+      ],
+      "events": []
+    }
+  ]
+}

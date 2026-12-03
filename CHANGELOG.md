@@ -6,14 +6,35 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 No unreleased changes yet.
 
-## [0.1.0-alpha.4] - 2026-12-03
+## [0.1.0-alpha.9] - 2026-12-03
 
-This preview replaces Windows WebView notifications with native desktop notifications and uses the OpenTodo Desktop application identity for macOS notifications.
+This preview bundles OpenTodo's web client at v1.13.3 and connects it to the configured OpenTodo server through a local Rust proxy. It also contains desktop-specific changes to support native capture and notifications.
+
+### Added
+
+- Bundle the pinned OpenTodo frontend source and build it with the desktop application.
+- Use a server-specific loopback origin for the bundled interface and proxy its API and health requests to the configured HTTPS server.
+- Open OpenTodo's native Quick Add composer in a dedicated floating capture window, preserving its natural-language parsing and local-first task creation.
+- Forward due reminders through the native notification bridge before rendering the OpenTodo web reminder card.
+- Include macOS Apple silicon and Intel, Windows x64, and Linux x64 package builds in the release workflow.
 
 ### Fixed
 
-- Intercept Windows WebView2 notifications and forward them through the native notification plugin.
-- Bind macOS native notifications to the configured OpenTodo Desktop application identity, including development runs.
+- Configure macOS Quick Add panel operations on the AppKit main thread to avoid the startup crash.
+- Serve precompressed frontend assets with the correct response headers.
+- Keep the native reminder card suppressed only when the operating system accepts the native notification request; retain the OpenTodo card if native dispatch fails.
+- Avoid sending a second browser notification when the native desktop bridge is available.
+
+### Upgrade notes
+
+- This build uses a different, server-specific WebView origin from earlier desktop previews. Users may need to sign in again.
+- Unsynchronized local changes from earlier builds are not migrated automatically. Keep the previous application data intact until the server has received all pending changes.
+
+### Validation status
+
+- macOS is the primary runtime validation platform. Native reminder routing was reported working by the project owner; the project did not independently verify every reminder action.
+- Windows and Linux package builds are provided for community testing. A successful CI build is not runtime validation.
+- macOS packages use ad-hoc signing and are not notarized. Windows packages are unsigned.
 
 ## [0.1.0-alpha.3] - 2026-12-03
 
@@ -27,7 +48,7 @@ This preview includes desktop lifecycle and shortcut reliability fixes.
 
 ## [0.1.0-alpha.2] - 2026-12-03
 
-This early preview introduces the desktop shell and native desktop conveniences. It is not a claim of full OpenTodo feature parity.
+This early preview introduced the desktop shell and native desktop conveniences. It was not a claim of full OpenTodo feature parity.
 
 ### Added
 
@@ -39,6 +60,5 @@ This early preview introduces the desktop shell and native desktop conveniences.
 
 ### Known limitations
 
-- macOS is the primary runtime validation platform; Windows and Linux packages have not yet been runtime-validated by the project owner.
-- macOS packages use ad-hoc signing and are not notarized. Windows packages are unsigned.
-- Server-version compatibility and complete feature parity have not been established.
+- macOS was the primary runtime validation platform; Windows and Linux packages had not yet been runtime-validated.
+- macOS packages used ad-hoc signing and were not notarized. Windows packages were unsigned.

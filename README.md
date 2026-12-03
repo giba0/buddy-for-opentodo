@@ -1,38 +1,49 @@
-# OpenTodo Desktop Client (Unofficial)
+# OpenTodo Desktop
 
-> This is an independent, unofficial community client created because its owner loves OpenTodo. It is not an official OpenTodo product and has no relationship with OpenTodo or its maintainers: they do not develop, maintain, operate, sponsor, or endorse this project.
+[![Continuous integration](https://github.com/giba0/open-todo-desktop/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/giba0/open-todo-desktop/actions/workflows/ci.yml)
+[![Latest preview](https://img.shields.io/github/v/release/giba0/open-todo-desktop?include_prereleases&label=latest%20preview)](https://github.com/giba0/open-todo-desktop/releases)
 
-## Project status
+An independent desktop companion for OpenTodo, made by community members because we love the project.
 
-This project is an early prototype for macOS, Linux, and Windows. macOS is the current development platform; Windows, Linux/X11, and Linux/Wayland have not been validated. No public release is available.
+> **Unofficial community project.** OpenTodo Desktop is not made, maintained, sponsored, or endorsed by OpenTodo or its maintainers, and is not affiliated with them.
 
-The accepted architecture is a Tauri 2 shell that loads the configured OpenTodo HTTPS server's own web application in remote WebViews. This keeps the interface, same-origin API, account session, browser storage, and synchronization on the same origin. Remote content receives no general native IPC: the main server window gets only the documented native-notification permission, and the quick-capture window gets only the window lifecycle permissions needed to appear after QuickAdd is ready and hide after dismissal. The capture window is intended to show only OpenTodo's own QuickAdd dialog in Add mode, preserving the upstream parser and task-creation flow. Native reminder forwarding uses Tauri's notification plugin, but real reminder delivery and web-toast suppression remain unverified in the current build. The Rust sync prototype remains preserved and is not the selected active runtime.
+## Download
 
-The desktop goal includes a polished floating quick-capture window opened by a configurable global shortcut, with the main app remaining available in the system tray. The tray menu includes Quick Add, OpenTodo view navigation, and a local shortcut settings window. Desktop settings configure both Quick Add and a global shortcut to bring the main window forward when macOS hides its menu bar in a full-screen space. The shortcut editor captures keyboard events at the window level, persists accepted accelerators, and rejects operating-system or in-app conflicts. The tray uses the full-color OpenTodo app mark instead of treating its opaque background as a macOS template image. These native interactions still need owner confirmation in the rebuilt app. Linux, Windows, X11, and Wayland remain unvalidated.
+Download the latest preview from [GitHub Releases](https://github.com/giba0/open-todo-desktop/releases).
 
-## CI and release assets
+| Platform | Available packages |
+| --- | --- |
+| macOS Apple silicon | DMG and app archive |
+| macOS Intel | DMG and app archive |
+| Windows x64 | EXE and MSI |
+| Linux x64 | AppImage, DEB, and RPM |
 
-The CI workflow runs frontend and Rust checks on macOS, Windows, and Linux. Pushing a `v*` tag that exactly matches the package, Tauri, and Cargo versions starts platform builds and creates a draft GitHub Release with the generated installers attached. The workflow currently builds macOS arm64 and x64, Windows x64, and Linux x64 packages. macOS builds use ad-hoc signing and are not notarized; Windows builds are unsigned. Review and publish draft releases manually after platform validation. No release tag has been created by this change.
+This is an early preview. macOS is the primary runtime validation platform. Windows and Linux packages are built by CI, but have not yet been runtime-validated by the project owner. macOS downloads use ad-hoc signing and are not notarized; Windows downloads are unsigned.
 
-## Product identity and licensing
+**Storage notice for users upgrading from earlier desktop previews:** the bundled frontend uses a new, server-specific WebView origin and profile. You may need to sign in again. Unsynchronized local changes from earlier builds are not migrated automatically. Keep the previous app data intact until you have confirmed your changes reached your OpenTodo server.
 
-This project is an unofficial third-party client created out of appreciation for OpenTodo. OpenTodo names and product references identify the service this client connects to; they do not imply ownership, affiliation, partnership, sponsorship, or endorsement. OpenTodo and its maintainers do not develop, maintain, operate, sponsor, or endorse this project. The project will not present itself as an official OpenTodo application.
+## Features
 
-The OpenTodo application served by the configured server is licensed AGPL-3.0-only; this shell currently plans to load it remotely rather than copy or bundle its source. Before distribution, finalize the shell's own code license and audit any separately bundled dependencies/assets. Detailed architecture and release planning is kept in the local `docs/` directory, which is currently excluded from Git at the owner's request and is absent from fresh clones.
+- The OpenTodo web client and its existing synchronization implementation.
+- A dedicated Quick Add window with a global shortcut and OpenTodo's natural-language parser.
+- System tray and menu-bar access.
+- Native desktop reminders.
+- OpenTodo workflows and keyboard shortcuts, including Vim conventions.
 
-The application icon is derived from the OpenTodo brand mark and distributed with its upstream AGPL-3.0 license notice in `src-tauri/icons/`. This identifies the connected service and does not imply affiliation or endorsement.
+The desktop app bundles a pinned OpenTodo frontend snapshot. Updating your server does not automatically update the desktop interface; desktop releases update it separately. The configured server provides API access and synchronization. This project does not claim complete feature parity or official support from OpenTodo.
 
-## Development
+## Source and notices
 
-Install Node.js 24 and Rust 1.94.0, then run `npm ci`. Use `npm run check` for frontend type checks, `npm run build` for the frontend build, `cargo test -p opentodo-core` for core tests, and `npm run tauri dev` to run the desktop shell. Tauri also requires its platform-specific system dependencies. The bundle identifier is provisional and must change before distribution.
+The bundled frontend is based on OpenTodo `v1.13.3`, commit [`3adf1696197f5f397c2428939b8702185e41f369`](https://github.com/OpenTodoApp/OpenTodo/tree/3adf1696197f5f397c2428939b8702185e41f369), and is licensed under AGPL-3.0-only. The corresponding source snapshot and desktop changes are included in [`upstream/opentodo/`](upstream/opentodo/); see its [license](upstream/opentodo/LICENSE) and [source notes](upstream/opentodo/README.md).
 
-All authored project artifacts are in English. Communication with the project owner is in Portuguese. User data and external protocol identifiers retain their original content.
+The original desktop-shell code does not yet have a project-wide license. See [third-party notices](THIRD_PARTY_NOTICES.md) for the bundled frontend and icon notices. OpenTodo's name and visual identity identify the service this client connects to; they do not imply a partnership or endorsement. The OpenTodo-derived application icon has a separate notice in [`src-tauri/icons/LICENSE-OpenTodo.txt`](src-tauri/icons/LICENSE-OpenTodo.txt).
 
-## Project policies
+## Contributing
 
-- [Agent instructions](AGENTS.md)
-- [Contribution policy](CONTRIBUTING.md)
-- [Versioning and release policy](VERSIONING.md)
+Ideas, bug reports, and contributions are welcome. Please include your operating system, app version, and steps to reproduce an issue. Remove API tokens and personal task content from screenshots and logs before sharing them.
+
+- [Contribution guide](CONTRIBUTING.md)
+- [Desktop architecture and platform notes](ARCHITECTURE.md)
+- [Third-party notices](THIRD_PARTY_NOTICES.md)
 - [Changelog](CHANGELOG.md)
-
-Do not submit this client to an app store or claim support for an unvalidated platform. Store distribution is a later, separately authorized phase.
+- [Releases](https://github.com/giba0/open-todo-desktop/releases)

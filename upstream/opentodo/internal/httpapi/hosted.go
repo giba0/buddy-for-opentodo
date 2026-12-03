@@ -1,0 +1,87 @@
+package httpapi
+
+import (
+	"net/http"
+	"time"
+
+	"github.com/OpenTodoApp/opentodo/internal/audit"
+)
+
+// hostRules are the settings a host's operator owns (design D4). writes
+// limits a rule to methods other than GET and HEAD, where reading the current
+// value is harmless and the app needs it (whether MCP or the assistant is on).
+// Data and per-user routes are never listed: custom fields (/api/v1/fields)
+// are tenant data like tasks, and the weekly digest opt-in
+// (/api/v1/me/email-digest) is each user's; it sends through the operator's
+// outgoing email and answers smtp_disabled while there is none.
+var hostRules = []demoRule{
+	{"Outgoing email", false, prefix("/api/v1/settings/smtp")},
+	{"Single sign-on", false, prefix("/api/v1/settings/oidc")},
+	{"Backups", false, prefix("/api/v1/backups")},
+	{"AI assistants (MCP)", true, prefix("/api/v1/settings/mcp")},
+	{"The assistant", true, prefix("/api/v1/settings/assistant")},
+	{"Webhook network policy", true, prefix("/api/v1/settings/webhooks")},
+	{"Attachment limits", true, prefix("/api/v1/settings/attachments")},
+}
+
+// hostManaged returns the operator-owned feature a request reaches, or "".
+func hostManaged(method, path string) string {
+	write := method != http.MethodGet && method != http.MethodHead
+	for _, r := range hostRules {
+		if r.writes && !write {
+			continue
+		}
+		if r.match(path) {
+			return r.feature
+		}
+	}
+	return ""
+}
+
+// hostGuard wraps the router of a hosted tenant. Like demoGuard it runs before
+// authentication: nobody reaches an operator setting through a tenant.
+func (s *Server) hostGuard(next http.Handler) http.Handler {
+	if !s.hosted {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if f := hostManaged(r.Method, r.URL.Path); f != "" {
+			writeError(w, http.StatusForbidden, "host_managed", f+" is managed by the operator of this hosted service.")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// registerHostedRoutes adds the owner's archive download on a hosted tenant.
+func (s *Server) registerHostedRoutes(mux *routes) {
+	if !s.hosted {
+		return
+	}
+	mux.handle("GET /api/v1/export/archive", ownerOnly("download the server archive").Sensitive().DemoDenied(), s.handleArchiveDownload)
+}
+
+// handleArchiveDownload streams the whole tenant as a backup archive, the
+// format `opentodo restore` reads (multi-tenant-host "Owners can take their
+// data away"). Owner only, from a recently confirmed session or an admin
+// token: the archive holds every account's credentials (route policy,
+// route-authorization-policy).
+func (s *Server) handleArchiveDownload(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	name, err := s.backups.ExportName(ctx)
+	if err != nil {
+		s.internal(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "application/gzip")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
+	w.Header().Set("Cache-Control", "no-store")
+	// A large archive takes longer than the server's write deadline.
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
+	if err := s.backups.Export(ctx, w); err != nil {
+		// Headers are gone; the truncated body fails the archive's checks.
+		s.log.Error("archive download failed", "err", err)
+		return
+	}
+	s.audit.Record(ctx, audit.ExportRequested(userFrom(ctx).ID, "archive"))
+}

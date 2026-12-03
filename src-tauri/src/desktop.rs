@@ -3,13 +3,17 @@ use std::{
     io::Write,
     path::PathBuf,
     str::FromStr,
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
 };
 
 use reqwest::Url;
 #[cfg(target_os = "macos")]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::{
+    ipc::CapabilityBuilder,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
     AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
@@ -20,7 +24,6 @@ use tauri_nspanel::{
     WebviewWindowExt as PanelWindowExt,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
-#[cfg(target_os = "windows")]
 use tauri_plugin_notification::NotificationExt;
 
 #[cfg(target_os = "macos")]
@@ -47,85 +50,53 @@ const NOTIFICATION_BRIDGE_SCRIPT: &str = r#"
   if (window.__openTodoNativeNotificationBridge) return;
   window.__openTodoNativeNotificationBridge = true;
 
-  const seen = new Set();
-  const recentReminders = new Map();
-  let initialized = false;
-  const sendNativeNotification = async (title, body) => {
-    const notifications = window.__TAURI__?.notification;
-    if (typeof notifications?.sendNotification !== 'function') return false;
+  const existingShell = window.opentodoShell;
+  const existingCapabilities = Array.isArray(existingShell?.capabilities)
+    ? existingShell.capabilities
+    : [];
+  const nativeNotification = async (json) => {
+    let payload;
     try {
-      if (typeof notifications.isPermissionGranted === 'function'
-        && !(await notifications.isPermissionGranted())) return false;
-      await notifications.sendNotification({ title, body });
-      return true;
+      payload = JSON.parse(json);
     } catch {
       return false;
     }
+    if (!payload || typeof payload.title !== 'string' || typeof payload.body !== 'string') return false;
+    const invoke = window.__TAURI__?.core?.invoke;
+    if (typeof invoke !== 'function') {
+      console.error('The native OpenTodo notification command is unavailable.');
+      return false;
+    }
+    try {
+      await invoke('show_native_notification', { title: payload.title, body: payload.body });
+      return true;
+    } catch (error) {
+      console.error('Could not forward the OpenTodo reminder to a system notification.', error);
+      return false;
+    }
   };
-  const nativeNotification = async (kind) => {
+  window.opentodoShell = {
+    ...existingShell,
+    bridge: 1,
+    platform: 'desktop',
+    app: '__APP_VERSION__',
+    capabilities: [...new Set([...existingCapabilities, 'native-notifications'])],
+    nativeNotification,
+  };
+
+  const seen = new Set();
+  let initialized = false;
+  const sendNativeNotification = async (title, body) => {
+    const bridge = window.opentodoShell?.nativeNotification;
+    if (typeof bridge !== 'function') return false;
+    return (await bridge(JSON.stringify({ title, body }))) === true;
+  };
+  const notifyServerNotification = async (kind) => {
     const body = kind === 'assigned'
       ? 'A task was assigned to you.'
       : 'You have a new OpenTodo notification.';
     await sendNativeNotification('OpenTodo', body);
   };
-
-  const nativeReminder = async (node) => {
-    // The upstream client already sends hidden-window reminders through its native notification path.
-    if (document.visibilityState !== 'visible') return;
-    if (!(node instanceof Element) || node.getAttribute('role') !== 'alertdialog') return;
-    if (!node.querySelector('[data-reminder-first]')) return;
-    if (node.dataset.opentodoNativeReminder === 'true'
-      || node.dataset.opentodoNativeReminderPending === 'true') return;
-
-    const task = node.querySelector(':scope > div:first-child > button');
-    const title = task?.querySelector('p')?.textContent?.trim() || 'OpenTodo reminder';
-    const body = task?.querySelectorAll('p')[1]?.textContent?.trim() || 'A reminder is due.';
-    const key = `${title}\n${body}`;
-    const now = Date.now();
-    const lastShown = recentReminders.get(key) || 0;
-    if (now - lastShown < 60_000) {
-      node.dataset.opentodoNativeReminder = 'true';
-      node.hidden = true;
-      return;
-    }
-    node.dataset.opentodoNativeReminderPending = 'true';
-    if (!(await sendNativeNotification(title, body))) {
-      delete node.dataset.opentodoNativeReminderPending;
-      return;
-    }
-
-    recentReminders.set(key, now);
-    while (recentReminders.size > 100) recentReminders.delete(recentReminders.keys().next().value);
-    delete node.dataset.opentodoNativeReminderPending;
-    node.dataset.opentodoNativeReminder = 'true';
-    node.hidden = true;
-    node.setAttribute('aria-hidden', 'true');
-    node.querySelectorAll('button, [tabindex]').forEach((element) => element.setAttribute('tabindex', '-1'));
-  };
-
-  const observeReminders = (target) => {
-    if (!(target instanceof Element)) return;
-    const alert = target.closest('[role="alertdialog"]');
-    if (alert) nativeReminder(alert);
-    if (target.matches('[role="alertdialog"]')) nativeReminder(target);
-    target.querySelectorAll('[role="alertdialog"]').forEach(nativeReminder);
-  };
-  new MutationObserver((records) => {
-    for (const record of records) {
-      if (record.type === 'attributes') {
-        observeReminders(record.target);
-        continue;
-      }
-      observeReminders(record.target);
-      for (const node of record.addedNodes) observeReminders(node);
-    }
-  }).observe(document, {
-    attributes: true,
-    attributeFilter: ['data-reminder-first', 'role'],
-    childList: true,
-    subtree: true,
-  });
-  document.querySelectorAll('[role="alertdialog"]').forEach((node) => void nativeReminder(node));
 
   const originalFetch = window.fetch.bind(window);
   window.fetch = async (...args) => {
@@ -154,7 +125,7 @@ const NOTIFICATION_BRIDGE_SCRIPT: &str = r#"
           || notification.readAt != null
           || seen.has(notification.id)) continue;
         seen.add(notification.id);
-        await nativeNotification(notification.kind);
+        await notifyServerNotification(notification.kind);
       }
       while (seen.size > 500) seen.delete(seen.values().next().value);
     } catch {
@@ -165,120 +136,19 @@ const NOTIFICATION_BRIDGE_SCRIPT: &str = r#"
 })();
 "#;
 
-const QUICK_CAPTURE_SCRIPT: &str = r#"
-(() => {
-  const url = new URL(window.location.href);
-  if (url.pathname.replace(/\/+$/, '') !== '/settings/account' || url.searchParams.get('desktopCapture') !== '1') return;
-
-  document.documentElement.dataset.opentodoDesktopCapture = 'true';
-  const style = document.createElement('style');
-  style.textContent = `
-    html[data-opentodo-desktop-capture],
-    html[data-opentodo-desktop-capture] body,
-    html[data-opentodo-desktop-capture] #root {
-      width: 100% !important;
-      height: 100% !important;
-      min-height: 100% !important;
-      margin: 0 !important;
-      overflow: hidden !important;
-      background: transparent !important;
-      color-scheme: light dark;
-    }
-    html[data-opentodo-desktop-capture] [data-opentodo-capture-hidden="true"] {
-      visibility: hidden !important;
-      pointer-events: none !important;
-    }
-  `;
-  (document.head || document.documentElement).appendChild(style);
-
-  let quickAddWasOpen = false;
-  let opening = false;
-  let captureShown = false;
-  const quickAddDialog = () => document.querySelector('[data-testid="command-palette"] [data-bar-add]');
-  const hideCaptureWindow = () => {
-    captureShown = false;
-    const api = window.__TAURI__?.window;
-    if (api?.getCurrentWindow) void api.getCurrentWindow().hide().catch(() => undefined);
-  };
-  const revealCaptureWindow = () => {
-    if (captureShown) return;
-    const invoke = window.__TAURI__?.core?.invoke;
-    if (typeof invoke !== 'function') return;
-    captureShown = true;
-    void invoke('show_capture_panel').catch(() => { captureShown = false; });
-  };
-  const isolateQuickAdd = (dialog) => {
-    let branch = dialog;
-    while (branch.parentElement) {
-      const parent = branch.parentElement;
-      for (const sibling of parent.children) {
-        if (sibling !== branch && !sibling.contains(dialog)) {
-          sibling.setAttribute('data-opentodo-capture-hidden', 'true');
-        }
-      }
-      if (parent === document.body) break;
-      branch = parent;
-    }
-    let ancestor = dialog.parentElement;
-    while (ancestor && ancestor !== document.body) {
-      ancestor.style.setProperty('background', 'transparent', 'important');
-      ancestor.style.setProperty('box-shadow', 'none', 'important');
-      ancestor = ancestor.parentElement;
-    }
-  };
-  const openQuickAdd = () => {
-    if (opening || quickAddDialog()) return;
-    const button = document.querySelector('[data-add-task-button]');
-    if (!(button instanceof HTMLButtonElement) || button.disabled) return;
-    opening = true;
-    button.click();
-    requestAnimationFrame(() => {
-      opening = false;
-      const field = quickAddDialog()?.querySelector('textarea');
-      if (field instanceof HTMLTextAreaElement) {
-        quickAddWasOpen = true;
-        field.focus();
-      }
-    });
-  };
-  const activateCapture = () => {
-    const field = quickAddDialog()?.querySelector('textarea');
-    if (field instanceof HTMLTextAreaElement) {
-      quickAddWasOpen = true;
-      field.focus();
-      revealCaptureWindow();
-      return;
-    }
-    openQuickAdd();
-  };
-  const observeQuickAdd = () => {
-    const field = quickAddDialog()?.querySelector('textarea');
-    if (field instanceof HTMLTextAreaElement) {
-      const dialog = field.closest('[data-testid="command-palette"]');
-      if (dialog) isolateQuickAdd(dialog);
-      if (!quickAddWasOpen) field.focus();
-      quickAddWasOpen = true;
-      revealCaptureWindow();
-      return;
-    }
-    if (quickAddWasOpen && !opening) {
-      quickAddWasOpen = false;
-      hideCaptureWindow();
-      return;
-    }
-    openQuickAdd();
-  };
-  new MutationObserver(observeQuickAdd).observe(document, { childList: true, subtree: true });
-  window.addEventListener('opentodo-desktop-activate-capture', activateCapture);
-  window.addEventListener('focus', () => requestAnimationFrame(activateCapture));
-  window.addEventListener('blur', () => { captureShown = false; });
-  document.addEventListener('DOMContentLoaded', observeQuickAdd, { once: true });
-  observeQuickAdd();
-})();
-"#;
+fn notification_bridge_script() -> String {
+    NOTIFICATION_BRIDGE_SCRIPT.replace("__APP_VERSION__", env!("CARGO_PKG_VERSION"))
+}
 
 pub struct DesktopState {
     server_origin: Mutex<Option<Url>>,
+    local_web_origin: Mutex<Option<Url>>,
+    local_web_server_origin: Mutex<Option<Url>>,
+    local_web_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
+    capture_ready: AtomicBool,
+    capture_requested: AtomicBool,
+    #[cfg(target_os = "macos")]
+    capture_panel_configured: AtomicBool,
     capture_shortcut: Mutex<Option<String>>,
     show_main_shortcut: Mutex<Option<String>>,
     capture_menu_item: Mutex<Option<MenuItem<tauri::Wry>>>,
@@ -288,6 +158,13 @@ impl Default for DesktopState {
     fn default() -> Self {
         Self {
             server_origin: Mutex::new(None),
+            local_web_origin: Mutex::new(None),
+            local_web_server_origin: Mutex::new(None),
+            local_web_task: Mutex::new(None),
+            capture_ready: AtomicBool::new(false),
+            capture_requested: AtomicBool::new(false),
+            #[cfg(target_os = "macos")]
+            capture_panel_configured: AtomicBool::new(false),
             capture_shortcut: Mutex::new(None),
             show_main_shortcut: Mutex::new(None),
             capture_menu_item: Mutex::new(None),
@@ -307,11 +184,99 @@ pub fn get_capture_shortcut(
 }
 
 #[tauri::command]
-pub fn show_capture_panel(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+pub fn capture_window_ready(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+) -> Result<(), String> {
     if window.label() != CAPTURE_WINDOW {
-        return Err("The capture panel can be shown only by its own window.".into());
+        return Err("Capture readiness can be reported only by the capture window.".into());
     }
-    show_capture_panel_window(&app, &window)
+    state.capture_ready.store(true, Ordering::Release);
+    if state.capture_requested.load(Ordering::Acquire) {
+        show_capture_panel_window(&app, &window)?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn show_main_window_from_capture(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
+    if window.label() != CAPTURE_WINDOW {
+        return Err("The main window can be opened from the capture window only.".into());
+    }
+    show_main_window(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn open_task_in_main(
+    app: AppHandle,
+    window: WebviewWindow,
+    task_id: String,
+) -> Result<(), String> {
+    if window.label() != CAPTURE_WINDOW {
+        return Err("A task can be opened from the capture window only.".into());
+    }
+    let origin = current_local_web_origin(&app.state::<DesktopState>())?;
+    let task_id = task_id.trim();
+    if task_id.is_empty() || task_id.len() > 256 || task_id.chars().any(char::is_control) {
+        return Err("The task identifier is invalid.".into());
+    }
+    let mut url = origin.clone();
+    url.path_segments_mut()
+        .map_err(|_| "Could not prepare the OpenTodo task address")?
+        .pop_if_empty()
+        .push("task")
+        .push(task_id);
+
+    if let Some(main) = app.get_webview_window(MAIN_WINDOW) {
+        main.navigate(url)
+            .and_then(|_| main.show())
+            .and_then(|_| main.unminimize())
+            .and_then(|_| main.set_focus())
+            .map_err(|_| "Could not open the task in OpenTodo")?;
+    } else {
+        let main = build_local_window(&app, MAIN_WINDOW, url, &origin, false)?;
+        main.show()
+            .and_then(|_| main.set_focus())
+            .map_err(|_| "Could not open the task in OpenTodo")?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn show_native_notification(
+    app: AppHandle,
+    window: WebviewWindow,
+    title: String,
+    body: String,
+) -> Result<(), String> {
+    if window.label() != MAIN_WINDOW {
+        return Err("Native notifications are available only in the main OpenTodo window.".into());
+    }
+
+    let title: String = title.trim().chars().take(256).collect();
+    let body: String = body.trim().chars().take(1024).collect();
+    let title = if title.is_empty() {
+        "OpenTodo reminder".to_string()
+    } else {
+        title
+    };
+    let body = if body.is_empty() {
+        "An OpenTodo reminder is due.".to_string()
+    } else {
+        body
+    };
+
+    app.notification()
+        .builder()
+        .title(title)
+        .body(body)
+        .show()
+        .map_err(|error| {
+            eprintln!("Could not show a native OpenTodo notification: {error}");
+            "Could not show a native OpenTodo notification.".to_string()
+        })
 }
 
 #[tauri::command]
@@ -365,7 +330,7 @@ pub fn set_show_main_shortcut(
 }
 
 #[tauri::command]
-pub fn connect_server(
+pub async fn connect_server(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, DesktopState>,
@@ -376,10 +341,12 @@ pub fn connect_server(
     }
 
     let origin = normalize_server_origin(&url)?;
+    let local_origin = ensure_local_web(&app, &state, origin.clone()).await?;
     save_server_origin(&app, &origin)?;
     set_server_origin(&state, origin.clone())?;
 
-    open_main_window(&app, &origin)?;
+    open_main_window(&app, &local_origin)?;
+    prepare_capture_window(&app, &local_origin)?;
     window
         .destroy()
         .map_err(|_| "Could not close the setup window".to_string())
@@ -422,10 +389,34 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
 
     if let Some(origin) = read_server_origin(app.handle()) {
         set_server_origin(&state, origin.clone()).map_err(std::io::Error::other)?;
-        open_main_window(app.handle(), &origin).map_err(std::io::Error::other)?;
-        if let Some(setup_window) = app.get_webview_window("main") {
-            let _ = setup_window.destroy();
-        }
+        let app_handle = app.handle().clone();
+        tauri::async_runtime::spawn(async move {
+            let state = app_handle.state::<DesktopState>();
+            match ensure_local_web(&app_handle, &state, origin).await {
+                Ok(local_origin) => {
+                    if let Err(error) = open_main_window(&app_handle, &local_origin) {
+                        eprintln!("Could not open the OpenTodo window: {error}");
+                        return;
+                    }
+                    if let Err(error) = prepare_capture_window(&app_handle, &local_origin) {
+                        eprintln!("Could not prepare quick capture: {error}");
+                    }
+                    if let Some(setup_window) = app_handle.get_webview_window("main") {
+                        let _ = setup_window.destroy();
+                    }
+                }
+                Err(error) => {
+                    eprintln!("Could not start the local OpenTodo interface: {error}");
+                    if let Some(setup_window) = app_handle.get_webview_window("main") {
+                        let _ = setup_window.show();
+                        let _ = setup_window.set_focus();
+                    }
+                }
+            }
+        });
+    } else if let Some(setup_window) = app.get_webview_window("main") {
+        let _ = setup_window.show();
+        let _ = setup_window.set_focus();
     }
 
     let capture_item = MenuItem::with_id(
@@ -555,7 +546,7 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
 
 fn show_main_window(app: &AppHandle) {
     let state = app.state::<DesktopState>();
-    let Ok(origin) = current_server_origin(&state) else {
+    let Ok(origin) = current_local_web_origin(&state) else {
         if let Some(window) = app.get_webview_window("main") {
             let _ = window.show();
             let _ = window.set_focus();
@@ -574,7 +565,7 @@ fn show_main_window(app: &AppHandle) {
 
 fn navigate_main_to(app: &AppHandle, route: &str) {
     let state = app.state::<DesktopState>();
-    let Ok(origin) = current_server_origin(&state) else {
+    let Ok(origin) = current_local_web_origin(&state) else {
         show_main_window(app);
         return;
     };
@@ -619,53 +610,41 @@ fn open_desktop_settings(app: &AppHandle) {
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-enum CaptureWindowAction {
-    Navigate(Url),
-    ActivateInWebview,
-}
-
-fn existing_capture_window_action(current: &Url, expected: &Url) -> CaptureWindowAction {
-    if current == expected {
-        CaptureWindowAction::ActivateInWebview
-    } else {
-        CaptureWindowAction::Navigate(expected.clone())
-    }
-}
-
 fn show_capture_window(app: &AppHandle) {
     let state = app.state::<DesktopState>();
-    let Ok(origin) = current_server_origin(&state) else {
-        show_main_window(app);
-        return;
+    let origin = match current_local_web_origin(&state) {
+        Ok(origin) => origin,
+        Err(_) => {
+            let server_is_configured = state
+                .server_origin
+                .lock()
+                .ok()
+                .is_some_and(|origin| origin.is_some());
+            if server_is_configured {
+                // Startup is still preparing the loopback frontend. Keep the
+                // request pending so readiness reveals only the capture window.
+                state.capture_requested.store(true, Ordering::Release);
+                return;
+            }
+            show_main_window(app);
+            return;
+        }
     };
 
     if let Some(window) = app.get_webview_window(CAPTURE_WINDOW) {
-        let expected_url = capture_url(&origin);
-        let action = window
-            .url()
-            .map(|current| existing_capture_window_action(&current, &expected_url))
-            .unwrap_or_else(|_| CaptureWindowAction::Navigate(expected_url.clone()));
-        match action {
-            CaptureWindowAction::Navigate(url) => {
-                if let Err(error) = window.navigate(url) {
-                    eprintln!("Could not reload quick capture: {error}");
-                }
-            }
-            CaptureWindowAction::ActivateInWebview => {
-                if let Err(error) = window.eval(CAPTURE_ACTIVATION_SCRIPT) {
-                    eprintln!("Could not activate quick capture: {error}");
-                    if let Err(navigate_error) = window.navigate(expected_url) {
-                        eprintln!("Could not reload quick capture: {navigate_error}");
-                    }
-                }
+        state.capture_requested.store(true, Ordering::Release);
+        if state.capture_ready.load(Ordering::Acquire) {
+            if let Err(error) = show_capture_panel_window(app, &window) {
+                eprintln!("Could not show quick capture: {error}");
+                return;
             }
         }
         return;
     }
 
-    if let Err(error) =
-        build_remote_window(app, CAPTURE_WINDOW, capture_url(&origin), &origin, true)
+    state.capture_ready.store(false, Ordering::Release);
+    state.capture_requested.store(true, Ordering::Release);
+    if let Err(error) = build_local_window(app, CAPTURE_WINDOW, capture_url(&origin), &origin, true)
     {
         eprintln!("Could not open quick capture: {error}");
     }
@@ -674,13 +653,15 @@ fn show_capture_window(app: &AppHandle) {
 fn open_main_window(app: &AppHandle, origin: &Url) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         window
-            .show()
+            .navigate(origin.clone())
+            .and_then(|_| window.show())
+            .and_then(|_| window.unminimize())
             .and_then(|_| window.set_focus())
             .map_err(|_| "Could not focus the OpenTodo window")?;
         return Ok(());
     }
 
-    let window = build_remote_window(app, MAIN_WINDOW, origin.clone(), origin, false)?;
+    let window = build_local_window(app, MAIN_WINDOW, origin.clone(), origin, false)?;
     window
         .show()
         .and_then(|_| window.unminimize())
@@ -688,7 +669,22 @@ fn open_main_window(app: &AppHandle, origin: &Url) -> Result<(), String> {
         .map_err(|_| "Could not focus the OpenTodo window".to_string())
 }
 
-fn build_remote_window(
+fn prepare_capture_window(app: &AppHandle, origin: &Url) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(CAPTURE_WINDOW) {
+        let state = app.state::<DesktopState>();
+        state.capture_ready.store(false, Ordering::Release);
+        window
+            .navigate(capture_url(origin))
+            .map_err(|_| "Could not prepare quick capture")?;
+        return Ok(());
+    }
+    let state = app.state::<DesktopState>();
+    state.capture_ready.store(false, Ordering::Release);
+    build_local_window(app, CAPTURE_WINDOW, capture_url(origin), origin, true)?;
+    Ok(())
+}
+
+fn build_local_window(
     app: &AppHandle,
     label: &str,
     url: Url,
@@ -710,16 +706,15 @@ fn build_remote_window(
             tauri::webview::NewWindowResponse::Deny
         });
 
-    if capture {
-        builder = builder.initialization_script(QUICK_CAPTURE_SCRIPT);
-    } else {
-        builder = builder.initialization_script(NOTIFICATION_BRIDGE_SCRIPT);
+    if !capture {
+        builder = builder.initialization_script(notification_bridge_script());
     }
 
     if capture {
         builder = builder
-            .inner_size(1100.0, 720.0)
-            .min_inner_size(1100.0, 720.0)
+            .inner_size(760.0, 300.0)
+            .min_inner_size(680.0, 300.0)
+            .max_inner_size(920.0, 620.0)
             .resizable(false)
             .decorations(false)
             .transparent(true)
@@ -737,7 +732,7 @@ fn build_remote_window(
         .build()
         .map_err(|_| "Could not create an OpenTodo window")?;
     if capture {
-        configure_capture_panel(&window)?;
+        configure_capture_panel(app, &window)?;
     } else {
         #[cfg(target_os = "windows")]
         install_windows_web_notification_handler(&window)?;
@@ -814,48 +809,113 @@ fn install_windows_web_notification_handler(window: &WebviewWindow) -> Result<()
     result
 }
 
-fn configure_capture_panel(window: &WebviewWindow) -> Result<(), String> {
+fn configure_capture_panel(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        let panel = window
-            .to_panel::<QuickCapturePanel>()
-            .map_err(|_| "Could not create the native quick-capture panel")?;
-        panel
-            .set_style_mask(StyleMask::empty().borderless().nonactivating_panel().into())
-            .map_err(|_| "Could not configure the native quick-capture panel")?;
-        panel.set_collection_behavior(
-            CollectionBehavior::new()
-                .can_join_all_spaces()
-                .full_screen_auxiliary()
-                .into(),
-        );
-        panel.set_level(PanelLevel::Floating.value());
-        panel.set_floating_panel(true);
-        panel.set_hides_on_deactivate(false);
+        let dispatcher = app.clone();
+        let app = app.clone();
+        let window = window.clone();
+        dispatcher
+            .run_on_main_thread(move || {
+                if let Err(error) = configure_capture_panel_on_main_thread(&window) {
+                    eprintln!("Could not configure the native quick-capture panel: {error}");
+                    return;
+                }
+                app.state::<DesktopState>()
+                    .capture_panel_configured
+                    .store(true, Ordering::Release);
+                reveal_capture_panel_if_requested(&app, &window);
+            })
+            .map_err(|_| {
+                "Could not schedule native quick-capture configuration on the main thread"
+            })?;
     }
 
     #[cfg(not(target_os = "macos"))]
-    let _ = window;
+    let _ = (app, window);
 
     Ok(())
 }
 
-fn show_capture_panel_window(_app: &AppHandle, _window: &WebviewWindow) -> Result<(), String> {
+#[cfg(target_os = "macos")]
+fn configure_capture_panel_on_main_thread(window: &WebviewWindow) -> Result<(), String> {
+    let _main_thread = tauri_nspanel::objc2_foundation::MainThreadMarker::new()
+        .ok_or("Native quick-capture panel configuration requires the main thread")?;
+    let panel = window
+        .to_panel::<QuickCapturePanel>()
+        .map_err(|_| "Could not create the native quick-capture panel")?;
+    panel
+        .set_style_mask(StyleMask::empty().borderless().nonactivating_panel().into())
+        .map_err(|_| "Could not configure the native quick-capture panel")?;
+    // Keep the native window clear; the composer itself paints its own solid surface.
+    panel.set_transparent(true);
+    // The composer has its own shadow. A native panel shadow would outline the full
+    // transparent window and make the capture look like a large rectangular sheet.
+    panel.set_has_shadow(false);
+    panel.set_collection_behavior(
+        CollectionBehavior::new()
+            .can_join_all_spaces()
+            .full_screen_auxiliary()
+            .into(),
+    );
+    panel.set_level(PanelLevel::Floating.value());
+    panel.set_floating_panel(true);
+    panel.set_hides_on_deactivate(false);
+    Ok(())
+}
+
+fn show_capture_panel_window(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
-        let panel = _app
-            .get_webview_panel(CAPTURE_WINDOW)
-            .map_err(|_| "The native quick-capture panel is not ready")?;
-        panel.show_and_make_key();
+        let dispatcher = app.clone();
+        let app = app.clone();
+        let window = window.clone();
+        dispatcher
+            .run_on_main_thread(move || reveal_capture_panel_if_requested(&app, &window))
+            .map_err(|_| "Could not schedule quick capture on the main thread")?;
         Ok(())
     }
 
     #[cfg(not(target_os = "macos"))]
     {
-        _window
+        app.state::<DesktopState>()
+            .capture_requested
+            .store(false, Ordering::Release);
+        window
             .show()
-            .and_then(|_| _window.set_focus())
-            .map_err(|_| "Could not show and focus quick capture".to_string())
+            .and_then(|_| window.set_focus())
+            .map_err(|_| "Could not show and focus quick capture".to_string())?;
+        window
+            .eval(CAPTURE_ACTIVATION_SCRIPT)
+            .map_err(|_| "Could not focus quick capture".to_string())
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn reveal_capture_panel_if_requested(app: &AppHandle, window: &WebviewWindow) {
+    let state = app.state::<DesktopState>();
+    if tauri_nspanel::objc2_foundation::MainThreadMarker::new().is_none() {
+        eprintln!("Native quick capture can only be shown from the main thread");
+        return;
+    }
+    if !state.capture_ready.load(Ordering::Acquire)
+        || !state.capture_panel_configured.load(Ordering::Acquire)
+        || !state.capture_requested.swap(false, Ordering::AcqRel)
+    {
+        return;
+    }
+
+    let panel = match app.get_webview_panel(CAPTURE_WINDOW) {
+        Ok(panel) => panel,
+        Err(_) => {
+            state.capture_requested.store(true, Ordering::Release);
+            eprintln!("The native quick-capture panel is not ready");
+            return;
+        }
+    };
+    panel.show_and_make_key();
+    if let Err(error) = window.eval(CAPTURE_ACTIVATION_SCRIPT) {
+        eprintln!("Could not focus quick capture: {error}");
     }
 }
 
@@ -872,11 +932,103 @@ fn open_external_url(url: &Url) {
 }
 
 fn capture_url(origin: &Url) -> Url {
-    let mut url = origin
-        .join("settings/account")
-        .expect("A validated origin accepts the account settings route");
+    let mut url = origin.clone();
     url.query_pairs_mut().append_pair("desktopCapture", "1");
     url
+}
+
+async fn ensure_local_web(
+    app: &AppHandle,
+    state: &DesktopState,
+    server_origin: Url,
+) -> Result<Url, String> {
+    let current_server = state
+        .local_web_server_origin
+        .lock()
+        .map_err(|_| "Could not read the active OpenTodo server")?
+        .clone();
+    if current_server.as_ref() == Some(&server_origin) {
+        if let Some(origin) = state
+            .local_web_origin
+            .lock()
+            .map_err(|_| "Could not read the local OpenTodo address")?
+            .clone()
+        {
+            return Ok(origin);
+        }
+    }
+
+    if let Some(task) = state
+        .local_web_task
+        .lock()
+        .map_err(|_| "Could not update the local OpenTodo connection")?
+        .take()
+    {
+        task.abort();
+    }
+    for label in [MAIN_WINDOW, CAPTURE_WINDOW] {
+        if let Some(window) = app.get_webview_window(label) {
+            let _ = window.destroy();
+        }
+    }
+    state.capture_ready.store(false, Ordering::Release);
+    state.capture_requested.store(false, Ordering::Release);
+    #[cfg(target_os = "macos")]
+    state
+        .capture_panel_configured
+        .store(false, Ordering::Release);
+
+    let instance = crate::local_web::start(app, server_origin.clone()).await?;
+    let local_origin = instance.origin.clone();
+    let remote_origin = local_origin.origin().ascii_serialization();
+    let capability_id = local_origin.port().unwrap_or_default();
+    let main_capability = CapabilityBuilder::new(format!("opentodo-main-web-{capability_id}"))
+        .local(false)
+        .remote(remote_origin.clone())
+        .window(MAIN_WINDOW)
+        .permission("allow-native-notifications");
+    if let Err(error) = app.add_capability(main_capability) {
+        instance.task.abort();
+        return Err(format!(
+            "Could not authorize the bundled OpenTodo interface: {error}"
+        ));
+    }
+    let capture_capability =
+        CapabilityBuilder::new(format!("opentodo-capture-web-{capability_id}"))
+            .local(false)
+            .remote(remote_origin)
+            .window(CAPTURE_WINDOW)
+            .permission("allow-capture-window-commands")
+            .permission("core:window:allow-hide");
+    if let Err(error) = app.add_capability(capture_capability) {
+        instance.task.abort();
+        return Err(format!(
+            "Could not authorize the bundled OpenTodo interface: {error}"
+        ));
+    }
+
+    *state
+        .local_web_origin
+        .lock()
+        .map_err(|_| "Could not save the local OpenTodo address")? = Some(local_origin.clone());
+    *state
+        .local_web_server_origin
+        .lock()
+        .map_err(|_| "Could not save the configured OpenTodo server")? = Some(server_origin);
+    *state
+        .local_web_task
+        .lock()
+        .map_err(|_| "Could not keep the local OpenTodo connection running")? = Some(instance.task);
+    Ok(local_origin)
+}
+
+fn current_local_web_origin(state: &DesktopState) -> Result<Url, String> {
+    state
+        .local_web_origin
+        .lock()
+        .map_err(|_| "Could not read the local OpenTodo address")?
+        .clone()
+        .ok_or_else(|| "Configure an OpenTodo server first.".into())
 }
 
 fn normalize_server_origin(input: &str) -> Result<Url, String> {
@@ -955,15 +1107,6 @@ fn read_server_origin(app: &AppHandle) -> Option<Url> {
     let path = server_origin_path(app).ok()?;
     let saved = fs::read_to_string(path).ok()?;
     normalize_server_origin(&saved).ok()
-}
-
-fn current_server_origin(state: &DesktopState) -> Result<Url, String> {
-    state
-        .server_origin
-        .lock()
-        .map_err(|_| "Could not read the configured server")?
-        .clone()
-        .ok_or_else(|| "Configure an OpenTodo server first.".into())
 }
 
 fn set_server_origin(state: &DesktopState, origin: Url) -> Result<(), String> {
@@ -1127,32 +1270,16 @@ mod capture_window_tests {
 
     use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
 
-    use super::{
-        capture_url, existing_capture_window_action, replace_shortcut_registration,
-        CaptureWindowAction, Url,
-    };
+    use super::{capture_url, replace_shortcut_registration, Url};
 
     #[test]
-    fn reloads_capture_page_when_quick_add_marker_is_missing() {
-        let origin = Url::parse("https://todo.example.test/").unwrap();
-        let expected = capture_url(&origin);
-        let current = origin.join("settings/account").unwrap();
-
-        assert_eq!(
-            existing_capture_window_action(&current, &expected),
-            CaptureWindowAction::Navigate(expected)
-        );
-    }
-
-    #[test]
-    fn activates_quick_add_only_when_capture_page_is_loaded() {
-        let origin = Url::parse("https://todo.example.test/").unwrap();
+    fn capture_window_uses_the_bundled_local_origin() {
+        let origin = Url::parse("http://127.0.0.1:41234/").unwrap();
         let expected = capture_url(&origin);
 
-        assert_eq!(
-            existing_capture_window_action(&expected, &expected),
-            CaptureWindowAction::ActivateInWebview
-        );
+        assert_eq!(expected.origin(), origin.origin());
+        assert_eq!(expected.path(), "/");
+        assert_eq!(expected.query(), Some("desktopCapture=1"));
     }
 
     #[test]

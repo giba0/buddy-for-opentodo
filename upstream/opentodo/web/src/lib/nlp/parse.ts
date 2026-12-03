@@ -1,0 +1,436 @@
+// parse(line, ctx): the quick-add grammar. Pure and deterministic: the result depends
+// only on the line, the reference date, time and day start, the languages, the project list and
+// the dismissed spans. No network, no clock reads, no randomness.
+import type { Due, Priority } from '../types'
+import { addDaysISO } from '../dateParts'
+import { matchDuration, matchEnergy, matchLabel, matchPriority, matchProject, matchSpent, projectMiss, type ProjectRef } from './attributes'
+import { compatibleRule, firstOccurrence } from '../recurrence'
+import { matchByTimeAt, matchDateAt, matchDeadlineAt, matchTimeAt, ordinalOutOfRangeAt, partWordAt, sectorPhraseAt, wordsAt, type DateContext, type DateMatch, type TimeMatch } from './dates'
+import { resolvePhrase, type SectorWord } from '../sectors'
+import { matchRecurrenceAt, type RecurrenceMatch } from './recurrence'
+import { matchReminderAt, type ReminderMatch, type ReminderPhrase } from './reminders'
+import { findLinks, keptLinks, type LinkHit } from './links'
+import { stripSpans, tokenize, type Span, type Token } from './tokenize'
+import { vocabulariesFor, type DayMonthOrder } from './vocab'
+
+export type AttributeKind = 'due' | 'deadline' | 'someday' | 'sector' | 'evening' | 'daypart' | 'project' | 'label' | 'priority' | 'estimate' | 'spent' | 'recurrence' | 'reminder' | 'energy' | 'link'
+
+/** One recognised attribute; drives a preview chip. `spans` are removed from the title. */
+export interface Chip {
+  kind: AttributeKind
+  /** Stable within one parse: kind plus the first span start. */
+  key: string
+  spans: Span[]
+  /** Resolved value: Due, deadline date, project id, label name, priority, minutes, true (evening), the part (daypart), the canonical rule, a reminder, the energy or the URL (link). */
+  value: Due | string | number | boolean | ReminderPhrase
+}
+
+export interface ParseContext {
+  /** Reference local date, YYYY-MM-DD (the viewer's logical today, `logicalToday()`). */
+  today: string
+  /** Reference local wall-clock time, HH:MM; used by "in N hours" and by a time already past today. */
+  now?: string
+  /** The day start in minutes after midnight (`currentDayStart()`, day-boundary); `now` before it is the calendar day after `today`. */
+  dayStart?: number
+  /**
+   * A time without a date already past today means a later day (default true). Routine runs turn
+   * it off: a run can be late (the tick, catch-up, a device run hours later) and reads times on the run's day.
+   */
+  rollPastTime?: boolean
+  /** Preferred languages (BCP 47 tags); filtered to bundled ones, English appended. */
+  languages: readonly string[]
+  projects: readonly ProjectRef[]
+  /** Spans the user rejected; skipped while the line still has the same text there. */
+  dismissed?: readonly Span[]
+  /** Numeric date order; defaults to the first active language's order. */
+  dayMonthOrder?: DayMonthOrder
+  /** First day of the week, 0 = Sunday … 6 = Saturday (date-time-preferences D5); Monday when absent. */
+  weekStart?: number
+  /** The account uses day parts (day-parts D5): the part phrases are read. */
+  dayParts?: boolean
+  /** The account offers energy (task-energy D3): the `~deep` tokens are read. */
+  energy?: boolean
+  /** The account uses time sectors (time-sectors D8): "this week", "sometime next month" are read. */
+  sectors?: boolean
+  /** Read http(s) URLs as link attachments (quick-add-links D1), for the callers that attach them. */
+  links?: boolean
+}
+
+export interface ParseResult {
+  title: string
+  due: Due | null
+  /** The due came from a time alone: no date phrase, no time with its own date (`in 2 hours`), no recurrence, no deadline of today. A title edit then keeps a later date the task has (#2378). */
+  dueTimeOnly: boolean
+  /** "YYYY-MM-DD" from a deadline phrase ("deadline friday"), or null. */
+  deadline: string | null
+  /** "someday" from a someday phrase on a line without a date (someday-and-evening), or null. */
+  start: 'someday' | null
+  /** The time sector from a sector phrase on a line without a date (time-sectors D8), only with `sectors`; null otherwise. */
+  sector: string | null
+  /** Set by "tonight" / "this evening" (the task is also due today), or by "evening" after a date with day parts on. */
+  evening: boolean
+  /** Morning or Afternoon from a part phrase (day-parts D5), only with `dayParts`; null otherwise. */
+  dayPart: 'morning' | 'afternoon' | null
+  projectId: string | null
+  labels: string[]
+  priority: Priority | null
+  /** Deep, Medium or Low from a `~` token (task-energy D4), only with `energy`; the last one wins. */
+  energy: 'deep' | 'medium' | 'low' | null
+  estimateMinutes: number | null
+  /** Minutes already spent from a `30m/2h` token (time-tracking D10): one closed time entry ending at creation. */
+  spentMinutes: number | null
+  /** The canonical recurrence rule ("every monday"), or null (quick-add-recurrence). */
+  recurrence: string | null
+  /** Reminders as typed; createTask resolves them against the final due (quick-add-recurrence D3). */
+  reminders: ReminderPhrase[]
+  /** The URLs to attach, in line order (quick-add-links); empty without `links`. */
+  links: string[]
+  /** One chip per attribute in line order (one per label and per reminder). */
+  chips: Chip[]
+  /** `#tokens` that name no project, or several, in line order; they stay in the title. */
+  unmatched: Unmatched[]
+}
+
+/** A `#token` that resolved to no project (smart-title-tokens D4). */
+export type Unmatched = { span: Span; reason: 'none' } | { span: Span; reason: 'ambiguous'; count: number }
+
+function spanOf(line: string, tokens: readonly Token[], from: number, to: number): Span {
+  const start = tokens[from].start
+  const end = tokens[to - 1].end
+  return { start, end, text: line.slice(start, end) }
+}
+
+/** A dismissed span still applies while the line has exactly the same text there. */
+export function liveDismissals(line: string, dismissed: readonly Span[] = []): Span[] {
+  return dismissed.filter((d) => d.end <= line.length && line.slice(d.start, d.end) === d.text)
+}
+
+function overlaps(a: Span, list: readonly Span[]): boolean {
+  return list.some((b) => a.start < b.end && b.start < a.end)
+}
+
+/** A time sector phrase read on a line: the sector it means on the line's day, its span and its length in tokens. */
+type SectorHit = { value: string; span: Span; n: number }
+
+/** A time sector phrase at token `i` that no dismissal covers (time-sectors D8). */
+function sectorAt(line: string, tokens: readonly Token[], i: number, ctx: ParseContext, dctx: DateContext, dismissed: readonly Span[]): SectorHit | null {
+  const sp: { n: number; word: SectorWord } | null = sectorPhraseAt(tokens, i, dctx)
+  const span = sp ? spanOf(line, tokens, i, i + sp.n) : null
+  if (!sp || !span || overlaps(span, dismissed)) return null
+  return { value: resolvePhrase(sp.word, ctx.today, ctx.weekStart ?? 1)!, span, n: sp.n }
+}
+
+const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))
+
+/**
+ * How many days after the logical today a time without a date falls: the first day on
+ * which it is still ahead of now (quick-add-past-time-tomorrow D1). `now` before the day
+ * start belongs to the calendar day after `today`, so a time between midnight and now
+ * then needs two days. Exactly now is not past.
+ */
+function daysAhead(time: string, ctx: ParseContext): number {
+  if (!ctx.now || ctx.rollPastTime === false) return 0
+  const now = minutesOf(ctx.now) + (minutesOf(ctx.now) < (ctx.dayStart ?? 0) ? 1440 : 0)
+  const t = minutesOf(time)
+  return t >= now ? 0 : t + 1440 >= now ? 1 : 2
+}
+
+/**
+ * The due date a line sets. A rule without a date phrase starts on its first date on or
+ * after today or its start phrase; a date phrase is the first occurrence even off the
+ * rule's weekday (quick-add-weekday-recurrence D2, D3). A time without a date or start
+ * phrase that is already past today counts from the first day it is still ahead, unless
+ * a deadline of today names the day (quick-add-past-time-tomorrow).
+ * The rule is then stored in the form a 1.0 client reads when one means the same thing
+ * (recurrence-1-0-compatible).
+ */
+function lineDue(
+  date: { value: string } | null, time: { value: string; date?: string } | null, recurrence: { value: string; start?: string } | null,
+  deadline: string | undefined, ctx: ParseContext,
+): Due | null {
+  if (!date && !time && !recurrence) return null
+  // A deadline of today names the day as well (`9am by today`): the due date stays on it.
+  const days = !date && time && !time.date && !recurrence?.start && deadline !== ctx.today ? daysAhead(time.value, ctx) : 0
+  const from = days ? addDaysISO(ctx.today, days) : ctx.today
+  const due: Due = { date: date?.value ?? (recurrence ? firstOccurrence(recurrence.value, recurrence.start ?? from) : time?.date ?? from) }
+  if (time) due.time = time.value
+  if (recurrence) recurrence.value = compatibleRule(recurrence.value, due.date)
+  return due
+}
+
+export function parse(line: string, ctx: ParseContext): ParseResult {
+  const vocabs = vocabulariesFor(ctx.languages)
+  const dctx: DateContext = {
+    today: ctx.today,
+    now: ctx.now,
+    vocabs,
+    dayMonthOrder: ctx.dayMonthOrder ?? vocabs[0].dayMonthOrder,
+    weekStart: ctx.weekStart,
+    dashRanges: true,
+  }
+  const bareHourIsTime = vocabs.some((v) => v.hourSuffixH)
+  const dismissed = liveDismissals(line, ctx.dismissed)
+  const { tokens, quoteSpans } = tokenize(line)
+  const links = ctx.links ? findLinks(line, tokens, dismissed) : new Map<number, LinkHit>()
+
+  // A bare month ("September") is replaced by a later complete date phrase (quick-add-month-and-every-other D1).
+  let date: { value: string; span: Span; bare?: true } | null = null
+  let time: { value: string; date?: string; span: Span } | null = null
+  let project: { id: string; span: Span } | null = null
+  let priority: { value: Priority; span: Span } | null = null
+  let estimate: { value: number; span: Span } | null = null
+  let spent: number | null = null
+  let deadline: { value: string; span: Span } | null = null
+  let evening: Span | null = null
+  let dayPart: { value: 'morning' | 'afternoon'; span: Span } | null = null
+  // A part phrase sets one part: the evening flag or a day part, never both.
+  const partFree = () => !evening && !dayPart
+  /** A part word directly after a date phrase ending at token `to` (day-parts D5); returns where reading goes on. */
+  const partAfter = (to: number): number => {
+    if (!ctx.dayParts || !partFree()) return to
+    const pw = partWordAt(tokens, to, dctx)
+    const span = pw ? spanOf(line, tokens, to, to + pw.n) : null
+    if (!pw || !span || overlaps(span, dismissed)) return to
+    if (pw.part === 'evening') evening = span
+    else dayPart = { value: pw.part, span }
+    return to + pw.n
+  }
+  let someday: Span | null = null, sector: SectorHit | null = null
+  let recurrence: { value: string; span: Span; start?: string } | null = null
+  const reminders: { value: ReminderPhrase; span: Span }[] = []
+  const labels: { value: string; span: Span }[] = []
+  // Every energy token leaves the title; the last one is the value (task-energy D4).
+  const energies: { value: 'deep' | 'medium' | 'low'; span: Span }[] = []
+  const unmatched: Unmatched[] = []
+
+  let i = 0
+  while (i < tokens.length) {
+    const tok = tokens[i]
+    if (tok.quoted || links.has(i)) {
+      i++
+      continue
+    }
+    const one = spanOf(line, tokens, i, i + 1)
+    const free = !overlaps(one, dismissed)
+
+    // Attribute tokens are single tokens and language independent.
+    if (free) {
+      if (!project && tok.text.startsWith('#')) {
+        const p = matchProject(tok.text, ctx.projects)
+        if (p) {
+          project = { id: p.id, span: one }
+          i++
+          continue
+        }
+        // A #token that names no project stays in the title; the preview says why (smart-title-tokens D4).
+        const miss = projectMiss(tok.text, ctx.projects)
+        if (miss) unmatched.push({ span: one, ...miss })
+      }
+      const label = matchLabel(tok.text)
+      if (label !== null) {
+        labels.push({ value: label, span: one })
+        i++
+        continue
+      }
+      const energy = ctx.energy ? matchEnergy(tok.text) : null
+      if (energy) {
+        energies.push({ value: energy, span: one })
+        i++
+        continue
+      }
+      if (!priority) {
+        const p = matchPriority(tok.text)
+        if (p) {
+          priority = { value: p, span: one }
+          i++
+          continue
+        }
+      }
+      if (!estimate) {
+        const s = matchSpent(tok.text)
+        if (s) {
+          estimate = { value: s.estimate, span: one }
+          spent = s.spent
+          i++
+          continue
+        }
+        const m = matchDuration(tok.text, { bareHourIsTime })
+        if (m !== null) {
+          estimate = { value: m, span: one }
+          i++
+          continue
+        }
+      }
+    }
+
+    // A deadline word directly before a date phrase: the first one wins (deadlines D7).
+    if (!deadline) {
+      const dl = matchDeadlineAt(tokens, i, dctx)
+      const span = dl ? spanOf(line, tokens, dl.from, dl.to) : null
+      if (dl && span && !overlaps(span, dismissed)) {
+        deadline = { value: dl.date, span }
+        // A deadline has no time: a time right after it stays in the title.
+        i = matchTimeAt(tokens, dl.to, dctx)?.to ?? dl.to
+        continue
+      }
+    }
+
+    // "tonight" / "this evening": due today (unless a date came first) and the
+    // evening flag (someday-and-evening D6). Checked before the day words.
+    if (!evening) {
+      const n = wordsAt(tokens, i, dctx, 'eveningWords')
+      const span = n ? spanOf(line, tokens, i, i + n) : null
+      if (span && !overlaps(span, dismissed)) {
+        evening = span
+        if (!date || date.bare) date = { value: ctx.today, span }
+        i += n
+        continue
+      }
+    }
+
+    // "this morning" / "this afternoon" (day-parts D5): like "tonight", only with day parts on.
+    if (ctx.dayParts && partFree()) {
+      let matched = false
+      for (const [field, part] of [['morningWords', 'morning'], ['afternoonWords', 'afternoon']] as const) {
+        const n = wordsAt(tokens, i, dctx, field)
+        const span = n ? spanOf(line, tokens, i, i + n) : null
+        if (span && !overlaps(span, dismissed)) {
+          dayPart = { value: part, span }
+          if (!date || date.bare) date = { value: ctx.today, span }
+          i += n
+          matched = true
+          break
+        }
+      }
+      if (matched) continue
+    }
+
+    // Date, time, recurrence and reminder phrases: the longest wins, a date on a
+    // tie. The first date, time and rule win; reminders accumulate. A match whose
+    // range overlaps a live dismissal is ignored.
+    let dm: DateMatch | null = date && !date.bare ? null : matchDateAt(tokens, i, dctx)
+    // After a bare month only a complete date phrase counts; another bare month stays text.
+    if (date && dm?.bare) dm = null
+    let tm: TimeMatch | null = time ? null : matchTimeAt(tokens, i, dctx) ?? matchByTimeAt(tokens, i, dctx)
+    let rm: RecurrenceMatch | null = matchRecurrenceAt(tokens, i, dctx)
+    // After the first rule only a literal match still counts (it keeps "cada 2 lunes" whole).
+    if (recurrence && rm && !rm.literal) rm = null
+    if (!rm) {
+      const n = ordinalOutOfRangeAt(tokens, i, dctx)
+      if (n) rm = { rule: '', from: i, to: i + n, literal: true }
+    }
+    let mm: ReminderMatch | null = matchReminderAt(tokens, i, dctx)
+    const dSpan: Span | null = dm ? spanOf(line, tokens, dm.from, dm.to) : null
+    const tSpan: Span | null = tm ? spanOf(line, tokens, tm.from, tm.to) : null
+    const rSpan: Span | null = rm ? spanOf(line, tokens, rm.from, rm.to) : null
+    const mSpan: Span | null = mm ? spanOf(line, tokens, mm.from, mm.to) : null
+    if (dSpan && overlaps(dSpan, dismissed)) dm = null
+    if (tSpan && overlaps(tSpan, dismissed)) tm = null
+    if (rSpan && overlaps(rSpan, dismissed)) rm = null
+    if (mSpan && overlaps(mSpan, dismissed)) mm = null
+    const phraseEnd = Math.max(rm?.to ?? 0, mm?.to ?? 0)
+    if (phraseEnd > Math.max(dm?.to ?? 0, tm?.to ?? 0)) {
+      if (rm && rSpan && rm.to === phraseEnd) {
+        // A literal match (quick-add-nth-weekday D3) is skipped as a unit and stays in the title.
+        if (!rm.literal) recurrence = { value: rm.rule, span: rSpan, start: rm.start }
+        i = rm.to
+      } else if (mm && mSpan) {
+        reminders.push({ value: mm.reminder, span: mSpan })
+        i = mm.to
+      }
+    } else if (dm && dSpan && (!tm || dm.to >= tm.to)) {
+      date = { value: dm.date, span: dSpan, bare: dm.bare }
+      i = partAfter(dm.to)
+    } else if (tm && tSpan) {
+      time = { value: tm.time, date: tm.date, span: tSpan }
+      i = tm.to
+    } else {
+      const sm: SectorHit | null = ctx.sectors && !sector ? sectorAt(line, tokens, i, ctx, dctx, dismissed) : null
+      if (sm) { sector = sm; i += sm.n; continue }
+      // A someday phrase counts only if the line ends up without a date (below).
+      const n: number = someday ? 0 : wordsAt(tokens, i, dctx, 'somedayWords')
+      const span: Span | null = n ? spanOf(line, tokens, i, i + n) : null
+      if (span && !overlaps(span, dismissed)) {
+        someday = span
+        i += n
+      } else {
+        i++
+      }
+    }
+  }
+  // A sector phrase, like a someday phrase, counts only if the line ends up without a date (time-sectors D8).
+  const sectored = !!sector && !date && !time && !recurrence, parked = !!someday && !sectored && !date && !time && !deadline && !recurrence
+
+  const due = lineDue(date, time, recurrence, deadline?.value, ctx)
+
+  const chips: Chip[] = []
+  const chip = (kind: AttributeKind, spans: Span[], value: Chip['value']) =>
+    chips.push({ kind, key: `${kind}:${spans[0].start}`, spans, value })
+  const dueSpans = [...new Set([date?.span, time?.span].filter((s): s is Span => !!s))].sort((a, b) => a.start - b.start)
+  if (due && dueSpans.length) chip('due', dueSpans, due)
+  if (recurrence) chip('recurrence', [recurrence.span], recurrence.value)
+  for (const r of reminders) chip('reminder', [r.span], r.value)
+  if (evening) chip('evening', [evening], true)
+  if (dayPart) chip('daypart', [dayPart.span], dayPart.value)
+  if (parked && someday) chip('someday', [someday], 'someday')
+  if (sectored && sector) chip('sector', [sector.span], sector.value)
+  if (deadline) chip('deadline', [deadline.span], deadline.value)
+  if (project) chip('project', [project.span], project.id)
+  for (const l of labels) chip('label', [l.span], l.value)
+  if (priority) chip('priority', [priority.span], priority.value)
+  if (energies.length) chip('energy', energies.map((e) => e.span), energies[energies.length - 1].value)
+  if (estimate) chip('estimate', [estimate.span], estimate.value)
+  // The spent chip shares the token's span: dismissing either keeps the whole token as text.
+  if (estimate && spent !== null) chip('spent', [estimate.span], spent)
+  const kept = keptLinks(line, chips.flatMap((c) => c.spans), quoteSpans, links)
+  for (const l of kept) chip('link', [l.span], l.url)
+  chips.sort((a, b) => a.spans[0].start - b.spans[0].start)
+
+  return {
+    title: stripSpans(line, chips.flatMap((c) => c.spans), quoteSpans),
+    due,
+    dueTimeOnly: !!due && !date && !!time && !time.date && !recurrence && deadline?.value !== ctx.today,
+    deadline: deadline?.value ?? null,
+    start: parked ? 'someday' : null,
+    sector: sectored && sector ? sector.value : null,
+    evening: !!evening,
+    dayPart: dayPart?.value ?? null,
+    projectId: project?.id ?? null,
+    labels: labels.map((l) => l.value),
+    priority: priority?.value ?? null,
+    energy: energies.length ? energies[energies.length - 1].value : null,
+    estimateMinutes: estimate?.value ?? null,
+    spentMinutes: spent,
+    recurrence: recurrence?.value ?? null,
+    reminders: reminders.map((r) => r.value),
+    links: kept.map((l) => l.url),
+    chips,
+    unmatched,
+  }
+}
+
+/**
+ * Keep dismissed spans attached to their text while the line is edited: the edit
+ * is the region between the common prefix and the common suffix of the two lines.
+ * Spans entirely before it stay, spans entirely after it shift by the length
+ * change, and spans the edit touches are dropped (their text changed).
+ */
+export function rebaseDismissed(prev: string, next: string, dismissed: readonly Span[]): Span[] {
+  if (prev === next) return [...dismissed]
+  let p = 0
+  const max = Math.min(prev.length, next.length)
+  while (p < max && prev[p] === next[p]) p++
+  let s = 0
+  while (s < max - p && prev[prev.length - 1 - s] === next[next.length - 1 - s]) s++
+  const editStart = p
+  const editEndPrev = prev.length - s
+  const delta = next.length - prev.length
+  const out: Span[] = []
+  for (const d of dismissed) {
+    if (d.end <= editStart) out.push(d)
+    else if (d.start >= editEndPrev) out.push({ start: d.start + delta, end: d.end + delta, text: d.text })
+  }
+  // The span must still be the same whole words: "may" → "mayo" is a new word.
+  const boundary = (ch: string | undefined) => ch === undefined || /[\s"]/.test(ch)
+  return out.filter((d) => next.slice(d.start, d.end) === d.text && boundary(next[d.start - 1]) && boundary(next[d.end]))
+}

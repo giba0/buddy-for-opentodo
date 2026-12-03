@@ -5,6 +5,8 @@
 /target/
 /src-tauri/target/
 /node_modules/
+/upstream/opentodo/web/node_modules/
+/upstream/opentodo/internal/web/dist/
 /dist/
 /coverage/
 /test-results/

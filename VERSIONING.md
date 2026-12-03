@@ -8,7 +8,7 @@ User-visible feature removals and shortcut incompatibilities must be called out 
 
 ## Initial development
 
-The first implemented development version is planned as `0.1.0-alpha.1`; no version has been released or tagged. Before `1.0.0`, increment MINOR for incompatible contract changes and meaningful feature milestones, and PATCH for compatible fixes. Always describe breaking changes and migrations explicitly during `0.x`; zero-major status does not justify data loss.
+The first development tag was `v0.1.0-alpha.1`; the first public preview is `v0.1.0-alpha.2`. The project remains before `1.0.0`. Increment MINOR for incompatible contract changes and meaningful feature milestones, and PATCH for compatible fixes. Always describe breaking changes and migrations explicitly during `0.x`; zero-major status does not justify data loss.
 
 After `1.0.0`:
 
@@ -31,9 +31,9 @@ Database schema versions, upstream API versions, and sync checkpoints are indepe
 1. Review compatibility and select the version from the actual changes.
 2. Update canonical and mirrored versions; validate their agreement.
 3. Update `CHANGELOG.md` with user-visible changes, migration notes, and known platform limitations.
-4. Pass the release checklist, migration tests, security checks, and supported-platform packaging/smoke tests.
-5. Produce signed artifacts, checksums, and provenance using protected release credentials.
+4. Pass CI and run platform smoke tests for supported platforms; report any platform that has only been build-validated.
+5. Ensure the pinned frontend source, desktop modifications, and applicable license notices are present in the tagged source tree. Produce signed artifacts, checksums, and provenance when the required signing and release credentials are configured. State clearly when builds are unsigned or unnotarized.
 6. Create an immutable `vX.Y.Z` tag, including prerelease suffix when applicable, only in an authorized release task.
-7. Publish the release and signed updater metadata; test installation and update from the previous supported version.
+7. The release workflow publishes prerelease assets from that tag. Verify the full build matrix and the expected assets; test installation and upgrades before claiming update support.
 
-Use Conventional Commit history as input, but review the resulting notes and version. Release automation is planned and not configured. Do not schedule dates before the milestone exit criteria are achievable.
+Use Conventional Commit history as input, but review the resulting notes and version. GitHub Actions builds prerelease packages when a matching `v*` tag is pushed. A successful package build is not runtime validation; confirm the platform validation status before publishing a stable release.

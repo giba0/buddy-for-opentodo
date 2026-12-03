@@ -1,0 +1,484 @@
+{
+  "about": "The op schema contract between the server and the web client (OpenSpec change test-integrity), generated from sync.Schema by internal/sync TestGeneratedOpSchema. internal/sync/schema_fixture_test.go checks it against sync.Schema and e2ee; web/src/lib/schemaFixture.test.ts against ENTITIES, the row defaults in ops.ts and CONTENT_FIELDS/CONTENT_PREFIXES in e2ee.ts.",
+  "entities": {
+    "attachment": [
+      "author_id",
+      "comment_id",
+      "created_at",
+      "deleted_at",
+      "encrypted",
+      "file_id",
+      "mime",
+      "name",
+      "note_id",
+      "sha256",
+      "size",
+      "task_id",
+      "uploaded_at",
+      "url"
+    ],
+    "comment": [
+      "author_id",
+      "body",
+      "created_at",
+      "deleted_at",
+      "edited_at",
+      "guest_name",
+      "mentions",
+      "page_id",
+      "parent_id",
+      "task_id"
+    ],
+    "field": [
+      "created_at",
+      "deleted_at",
+      "name",
+      "options",
+      "position",
+      "project_id",
+      "type",
+      "workspace_id"
+    ],
+    "frame": [
+      "color",
+      "created_at",
+      "deleted_at",
+      "end",
+      "from_date",
+      "position",
+      "source",
+      "start",
+      "title",
+      "until_date",
+      "weekdays"
+    ],
+    "habit_tally": [
+      "count",
+      "created_at",
+      "date",
+      "deleted_at",
+      "device",
+      "series_id"
+    ],
+    "label": [
+      "color",
+      "created_at",
+      "deleted_at",
+      "group_by",
+      "manual_order",
+      "name",
+      "position",
+      "row_layout",
+      "sort_by",
+      "sort_dir",
+      "workspace_id"
+    ],
+    "memory": [
+      "created_at",
+      "deleted_at",
+      "position",
+      "text"
+    ],
+    "note": [
+      "created_at",
+      "day",
+      "deleted_at",
+      "description",
+      "labels",
+      "notes_doc",
+      "position",
+      "project_id",
+      "template",
+      "title",
+      "workspace_id"
+    ],
+    "objective": [
+      "created_at",
+      "deleted_at",
+      "done_at",
+      "period",
+      "position",
+      "title"
+    ],
+    "place": [
+      "address",
+      "created_at",
+      "deleted_at",
+      "geo",
+      "name",
+      "position"
+    ],
+    "project": [
+      "aisles",
+      "archived",
+      "color",
+      "created_at",
+      "deleted_at",
+      "description",
+      "flow_mode",
+      "icon",
+      "name",
+      "no_next_action",
+      "notes_doc",
+      "parent_id",
+      "position",
+      "reusable",
+      "status",
+      "workspace_id"
+    ],
+    "project_prefs": [
+      "card_notes",
+      "feed_seen_at",
+      "group_by",
+      "review_every",
+      "reviewed_at",
+      "row_layout",
+      "sort_by",
+      "sort_dir"
+    ],
+    "reminder": [
+      "created_at",
+      "deleted_at",
+      "delivered_at",
+      "dismissed_at",
+      "fire_at",
+      "kind",
+      "offset_minutes",
+      "radius_m",
+      "task_id",
+      "urgent"
+    ],
+    "review": [
+      "carry_over",
+      "closed_at",
+      "closed_day",
+      "completed_at",
+      "daily_at",
+      "focus",
+      "focus_date",
+      "focus_slots",
+      "monthly_at",
+      "slots",
+      "slots_date",
+      "tomorrow_note"
+    ],
+    "rule": [
+      "actions",
+      "ai_apply",
+      "ai_budget",
+      "condition",
+      "created_at",
+      "deleted_at",
+      "enabled",
+      "name",
+      "position",
+      "project_id",
+      "steps",
+      "trigger",
+      "workspace_id"
+    ],
+    "section": [
+      "aisle",
+      "color",
+      "created_at",
+      "deleted_at",
+      "flow_mode",
+      "icon",
+      "name",
+      "position",
+      "project_id"
+    ],
+    "slot": [
+      "color",
+      "created_at",
+      "date",
+      "deleted_at",
+      "minutes",
+      "start",
+      "task_ids",
+      "title"
+    ],
+    "task": [
+      "assignee_id",
+      "blocked_by",
+      "completed_at",
+      "completed_by",
+      "created_at",
+      "day_part",
+      "deadline",
+      "deleted_at",
+      "description",
+      "due",
+      "energy",
+      "estimate_minutes",
+      "evening",
+      "flow_mode",
+      "habit",
+      "habit_amount",
+      "habit_anchor",
+      "habit_color",
+      "habit_graduated_at",
+      "habit_period",
+      "habit_step",
+      "habit_target",
+      "habit_tiny",
+      "habit_unit",
+      "ical_extra",
+      "labels",
+      "location",
+      "note_mentions",
+      "notes_doc",
+      "occurrence_date",
+      "origin",
+      "parent_id",
+      "position",
+      "priority",
+      "project_id",
+      "recurrence",
+      "rotation",
+      "sample",
+      "section_id",
+      "sector",
+      "series_id",
+      "skipped",
+      "span",
+      "split_from",
+      "start",
+      "tiny",
+      "title",
+      "workspace_id"
+    ],
+    "theme": [
+      "created_at",
+      "deleted_at",
+      "doc",
+      "position"
+    ],
+    "time_entry": [
+      "created_at",
+      "deleted_at",
+      "device_id",
+      "ended_at",
+      "focus_mode",
+      "focus_session",
+      "note",
+      "planned_end_at",
+      "started_at",
+      "task_id",
+      "user_id"
+    ],
+    "user_prefs": [
+      "add_position",
+      "app_link_schemes",
+      "away",
+      "bento_order",
+      "briefing",
+      "calendars_hidden",
+      "complete_subtasks",
+      "completion_sound",
+      "daily_notes",
+      "daily_notes_project",
+      "daily_notes_template",
+      "date_format",
+      "day_parts",
+      "day_start",
+      "deadline_dates",
+      "density",
+      "energy",
+      "favourites",
+      "first_run",
+      "focus_alert",
+      "focus_auto_start",
+      "focus_break_after_minutes",
+      "focus_long_break_every",
+      "focus_long_break_minutes",
+      "focus_mode",
+      "focus_noise",
+      "focus_presets",
+      "focus_run",
+      "focus_short_break_minutes",
+      "focus_sound",
+      "focus_style",
+      "focus_work_minutes",
+      "formatting_toggle",
+      "full_titles",
+      "habits",
+      "haptics",
+      "inbox_group_by",
+      "inbox_row_layout",
+      "inbox_sort_by",
+      "inbox_sort_dir",
+      "language",
+      "maps",
+      "method_mode",
+      "objectives",
+      "priority_name_1",
+      "priority_name_2",
+      "priority_name_3",
+      "priority_name_4",
+      "quick_filters",
+      "reminder_default_dated",
+      "reminder_default_timed",
+      "routines_hide_successes",
+      "routines_seen_at",
+      "row_click",
+      "row_detail",
+      "row_layout",
+      "sidebar_counts",
+      "sidebar_destinations",
+      "sidebar_order",
+      "start_checklist",
+      "task_open",
+      "theme_accent",
+      "theme_accent_custom",
+      "theme_dark",
+      "theme_light",
+      "theme_mode",
+      "time_format",
+      "time_sectors",
+      "today_assignees",
+      "today_done",
+      "today_events",
+      "today_group_by",
+      "today_limit",
+      "today_manual_order",
+      "today_row_layout",
+      "today_sort_by",
+      "today_sort_dir",
+      "today_subtasks",
+      "upcoming_events",
+      "upcoming_later",
+      "upcoming_row_layout",
+      "upcoming_sort_by",
+      "upcoming_sort_dir",
+      "upcoming_subtasks",
+      "upcoming_today",
+      "week_start",
+      "welcome"
+    ],
+    "view": [
+      "card_notes",
+      "color",
+      "created_at",
+      "deleted_at",
+      "group_by",
+      "hidden_props",
+      "icon",
+      "kind",
+      "layout",
+      "manual_order",
+      "name",
+      "on_drop",
+      "panels",
+      "pinned",
+      "position",
+      "query",
+      "row_layout",
+      "show_completed",
+      "sort_by",
+      "sort_dir",
+      "subtasks",
+      "workspace_id"
+    ]
+  },
+  "field_prefixes": {
+    "comment": [
+      "reactions."
+    ],
+    "note": [
+      "appends."
+    ],
+    "task": [
+      "fields.",
+      "appends."
+    ]
+  },
+  "content_fields": {
+    "attachment": [
+      "mime",
+      "name",
+      "url"
+    ],
+    "comment": [
+      "body",
+      "guest_name"
+    ],
+    "field": [
+      "name",
+      "options"
+    ],
+    "frame": [
+      "title"
+    ],
+    "label": [
+      "name"
+    ],
+    "memory": [
+      "text"
+    ],
+    "note": [
+      "description",
+      "notes_doc",
+      "title"
+    ],
+    "objective": [
+      "title"
+    ],
+    "place": [
+      "address",
+      "geo",
+      "name"
+    ],
+    "project": [
+      "description",
+      "name",
+      "notes_doc"
+    ],
+    "review": [
+      "tomorrow_note"
+    ],
+    "rule": [
+      "name"
+    ],
+    "section": [
+      "name"
+    ],
+    "slot": [
+      "title"
+    ],
+    "task": [
+      "description",
+      "habit_anchor",
+      "habit_tiny",
+      "habit_unit",
+      "ical_extra",
+      "location",
+      "notes_doc",
+      "origin",
+      "title"
+    ],
+    "time_entry": [
+      "note"
+    ],
+    "user_prefs": [
+      "app_link_schemes",
+      "priority_name_1",
+      "priority_name_2",
+      "priority_name_3",
+      "priority_name_4"
+    ],
+    "view": [
+      "name",
+      "query"
+    ]
+  },
+  "content_prefixes": {
+    "note": [
+      "appends."
+    ],
+    "task": [
+      "fields.",
+      "appends."
+    ]
+  }
+}

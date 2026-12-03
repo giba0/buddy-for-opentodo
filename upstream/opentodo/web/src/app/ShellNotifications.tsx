@@ -1,0 +1,140 @@
+// Settings → Notifications inside a native shell (OpenSpec change native-shells,
+// reminders "Notification settings"): the same per-device switch, but reminders are
+// handed to the shell and shown by the system without a push subscription; the test
+// shows a notification through the shell and reports what the shell answered.
+import { useEffect, useState } from 'react'
+import { Badge, Button, Notice, SettingRow, SettingsSection, Switch } from '../ui'
+import { t } from '../lib/i18n'
+import { has, openAlarmSettings, shell, testNotification, type ShellPermission } from '../lib/shell'
+import { publishReminders, setShellNotifications, setShellTitles, shellNotificationsEnabled, shellTitlesEnabled } from '../lib/shellPublish'
+import { disableShellPush, enableShellPush, shellPushState, type ShellPushReason, type ShellPushView } from '../lib/shellPush'
+import { cardCopy, noticeCopy, rowCopy } from '../lib/settingsCopy'
+import { useAction } from '../lib/useAction'
+
+export interface ShellNotificationsState {
+  enabled: boolean
+  includeContent: boolean
+  permission: ShellPermission | null
+}
+
+/** Why push delivery stayed off, in words; nothing for a choice the user cancelled (shell-push). */
+export function shellPushErrorText(reason: ShellPushReason): string | null {
+  if (reason === 'cancelled') return null
+  if (reason === 'offline') return t('The server could not be reached.')
+  if (reason === 'no-distributor') return noticeCopy('notifications', 'noUnifiedPush')
+  if (reason === 'action-required') return t('Your UnifiedPush app needs attention. Open it, then try again.')
+  return t('The UnifiedPush app could not register this device.')
+}
+
+export function ShellNotifications() {
+  const [state, setState] = useState<ShellNotificationsState | null>(null)
+  const [message, setMessage] = useState<{ kind: 'error' | 'info'; text: string } | null>(null)
+  // A shell call that fails ends the wait and says so in the card's message.
+  const { busy, run } = useAction({
+    onStart: () => setMessage(null),
+    describe: () => null,
+    onError: () => setMessage({ kind: 'error', text: t('The change could not be saved.') }),
+  })
+  // Delivery through UnifiedPush (shell-push): only where the shell lists `push`.
+  const [push, setPush] = useState<ShellPushView | null>(null)
+  const readPush = () => (has('push') ? shellPushState().then(setPush, () => undefined) : Promise.resolve())
+
+  useEffect(() => {
+    // What the phone allows now (shell-reminders-on D3): the notice shows while exact alarms are refused,
+    // and goes once the user allowed them and came back.
+    const read = () => void Promise.all([publishReminders().catch(() => null), shellNotificationsEnabled(), shellTitlesEnabled()])
+      .then(([permission, enabled, includeContent]) => setState({ enabled, includeContent, permission: enabled ? permission : null }))
+    read()
+    void readPush()
+    const onVisible = () => { if (document.visibilityState === 'visible') { read(); void readPush() } }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
+  const ios = shell()?.platform === 'ios'
+
+  const enable = (on: boolean) => state && run(async () => {
+    const permission = await setShellNotifications(on)
+    const enabled = on && permission !== 'denied'
+    setState({ ...state, enabled, permission })
+    if (on && enabled) setMessage({ kind: 'info', text: t('Notifications enabled on this device.') })
+    // Turning notifications off turns push delivery off too.
+    await readPush()
+  })
+  const deliverByPush = (on: boolean) => run(async () => {
+    if (on) {
+      const res = await enableShellPush()
+      const text = res.ok ? null : shellPushErrorText(res.reason)
+      if (text) setMessage({ kind: 'error', text })
+    } else {
+      await disableShellPush()
+    }
+    await readPush()
+  })
+  const includeContent = (on: boolean) => state && run(async () => {
+    await setShellTitles(on)
+    setState({ ...state, includeContent: on })
+  })
+  const test = () => run(async () => {
+    // A shell that fails to answer did not show one either.
+    const shown = await testNotification().catch(() => false)
+    setMessage(shown
+      ? { kind: 'info', text: t('The app showed a test notification on this device.') }
+      : { kind: 'error', text: ios
+        ? t('The app could not show a notification. Allow notifications for OpenTodo in the iPhone\'s Settings.')
+        : t('The app could not show a notification. Allow notifications for OpenTodo in Android\'s settings.') })
+  })
+  return <ShellNotificationsView state={state} busy={busy} message={message} ios={ios} push={push} onPush={(on) => void deliverByPush(on)} onAllowAlarms={has('alarm-settings') ? () => void openAlarmSettings() : undefined}
+    onEnable={(on) => void enable(on)} onIncludeContent={(on) => void includeContent(on)} onTest={() => void test()} />
+}
+
+/** Presentational part, rendered without effects for tests and stories. */
+export function ShellNotificationsView({ state: s, busy, message, ios = false, push = null, onPush, onAllowAlarms, onEnable, onIncludeContent, onTest }: {
+  state: ShellNotificationsState | null
+  busy: boolean
+  message: { kind: 'error' | 'info'; text: string } | null
+  /** The app runs on an iPhone or iPad: the explanations name its Settings. */
+  ios?: boolean
+  /** Delivery through UnifiedPush (shell-push); the row shows only when it is offered. */
+  push?: ShellPushView | null
+  onPush?: (on: boolean) => void
+  /** Opens the system page for exact alarms; absent in a shell that cannot. */
+  onAllowAlarms?: () => void
+  onEnable: (on: boolean) => void
+  onIncludeContent: (on: boolean) => void
+  onTest: () => void
+}) {
+  return (
+    <SettingsSection {...cardCopy('notifications')}>
+      {!s ? (
+        <p className="py-2 text-meta text-faint">{t('Checking…')}</p>
+      ) : (
+        <>
+          <SettingRow {...rowCopy('notifications', 'shell')}
+            status={<Badge hue={s.enabled ? 'green' : 'slate'}>{s.enabled ? t('On') : t('Off')}</Badge>}
+            control={<Switch checked={s.enabled} disabled={busy} onChange={onEnable} label={t('Enable notifications on this device')} hideLabel />} />
+          {s.permission === 'denied' && (
+            <Notice tone="warning">{ios
+              ? t('Notifications are not allowed for OpenTodo. Allow them in the iPhone\'s Settings (Notifications → OpenTodo); reminders still appear inside the app.')
+              : t('Android refused notifications for OpenTodo. Allow them in Android\'s settings (Apps → OpenTodo → Notifications); reminders still appear inside the app.')}</Notice>
+          )}
+          {s.permission === 'exact-denied' && (
+            <Notice tone="warning">
+              {t('Exact alarms are not allowed for OpenTodo, so reminders may arrive a few minutes late. Allow "Alarms & reminders" for the app in Android\'s settings.')}
+              {onAllowAlarms && <div className="pt-2"><Button size="sm" onClick={onAllowAlarms}>{t('Allow')}</Button></div>}
+            </Notice>
+          )}
+          <SettingRow {...rowCopy('notifications', 'shellTitles')}
+            control={<Switch checked={s.includeContent} disabled={busy} onChange={onIncludeContent} label={t('Include task titles')} hideLabel />} />
+          {push?.offered && (push.available
+            ? <SettingRow {...rowCopy('notifications', 'shellPush')}
+                control={<Switch checked={push.enabled} disabled={busy || !s.enabled} onChange={(on) => onPush?.(on)} label={rowCopy('notifications', 'shellPush').label} hideLabel />} />
+            : <SettingRow {...rowCopy('notifications', 'shellPush')} description={noticeCopy('notifications', 'noUnifiedPush')} />)}
+          <div className="py-3">
+            <Button size="sm" disabled={busy || !s.enabled} onClick={onTest}>{t('Send a test notification')}</Button>
+          </div>
+        </>
+      )}
+      {message && <Notice tone={message.kind === 'error' ? 'danger' : 'success'}>{message.text}</Notice>}
+    </SettingsSection>
+  )
+}
