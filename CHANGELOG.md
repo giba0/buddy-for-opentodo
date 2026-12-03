@@ -4,7 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
-No unreleased changes yet.
+### Fixed
+
+- Intercept Windows WebView2 notifications and forward them through the native notification plugin.
+- Bind macOS native notifications to the OpenTodo Desktop application identity, including development runs.
 
 ## [0.1.0-alpha.3] - 2026-12-03
 

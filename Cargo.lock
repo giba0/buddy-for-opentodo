@@ -2580,6 +2580,7 @@ dependencies = [
 name = "opentodo-desktop"
 version = "0.1.0-alpha.3"
 dependencies = [
+ "notify-rust",
  "opentodo-core",
  "opentodo-storage",
  "opentodo-sync",
@@ -2594,6 +2595,8 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tokio",
+ "webview2-com",
+ "windows",
 ]
 
 [[package]]

@@ -20,6 +20,8 @@ use tauri_nspanel::{
     WebviewWindowExt as PanelWindowExt,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+#[cfg(target_os = "windows")]
+use tauri_plugin_notification::NotificationExt;
 
 #[cfg(target_os = "macos")]
 tauri_nspanel::tauri_panel! {
@@ -736,8 +738,79 @@ fn build_remote_window(
         .map_err(|_| "Could not create an OpenTodo window")?;
     if capture {
         configure_capture_panel(&window)?;
+    } else {
+        #[cfg(target_os = "windows")]
+        install_windows_web_notification_handler(&window)?;
     }
     Ok(window)
+}
+
+#[cfg(target_os = "windows")]
+fn install_windows_web_notification_handler(window: &WebviewWindow) -> Result<(), String> {
+    use webview2_com::{
+        CoTaskMemPWSTR, Microsoft::Web::WebView2::Win32::ICoreWebView2_24,
+        NotificationReceivedEventHandler,
+    };
+    use windows::core::Interface;
+
+    let app = window.app_handle().clone();
+    let registration_result = std::sync::Arc::new(Mutex::new(None));
+    let result_for_callback = std::sync::Arc::clone(&registration_result);
+    window
+        .with_webview(move |webview| {
+            let result = unsafe {
+                let core = webview.controller().CoreWebView2();
+                core.and_then(|core| core.cast::<ICoreWebView2_24>())
+                    .and_then(|core| {
+                        let app = app.clone();
+                        let handler = NotificationReceivedEventHandler::create(Box::new(
+                            move |_webview, args| {
+                                if let Some(args) = args {
+                                    let notification = args.Notification()?;
+                                    let mut title = Default::default();
+                                    let mut body = Default::default();
+                                    notification.Title(&mut title)?;
+                                    notification.Body(&mut body)?;
+                                    let title = CoTaskMemPWSTR::from(title).to_string();
+                                    let body = CoTaskMemPWSTR::from(body).to_string();
+
+                                    let native = app
+                                        .notification()
+                                        .builder()
+                                        .title(if title.trim().is_empty() {
+                                            "OpenTodo reminder".to_string()
+                                        } else {
+                                            title
+                                        })
+                                        .body(body);
+                                    if let Err(error) = native.show() {
+                                        eprintln!(
+                                            "Could not forward a WebView2 notification natively: {error}"
+                                        );
+                                        return Ok(());
+                                    }
+
+                                    // Mark the WebView notification as handled only after the native
+                                    // notification payload has been accepted by Tauri.
+                                    args.SetHandled(true)?;
+                                }
+                                Ok(())
+                            },
+                        ));
+                        let mut token = 0;
+                        core.add_NotificationReceived(&handler, &mut token)
+                    })
+            }
+            .map_err(|error| format!("Could not install the WebView2 notification interceptor: {error}"));
+            *result_for_callback.lock().unwrap() = Some(result);
+        })
+        .map_err(|error| format!("Could not access the Windows webview: {error}"))?;
+
+    registration_result
+        .lock()
+        .unwrap()
+        .take()
+        .unwrap_or_else(|| Err("The WebView2 notification interceptor did not initialize".into()))
 }
 
 fn configure_capture_panel(window: &WebviewWindow) -> Result<(), String> {
