@@ -379,7 +379,7 @@ pub fn connect_server(
 
     open_main_window(&app, &origin)?;
     window
-        .close()
+        .destroy()
         .map_err(|_| "Could not close the setup window".to_string())
 }
 
@@ -422,7 +422,7 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         set_server_origin(&state, origin.clone()).map_err(std::io::Error::other)?;
         open_main_window(app.handle(), &origin).map_err(std::io::Error::other)?;
         if let Some(setup_window) = app.get_webview_window("main") {
-            let _ = setup_window.close();
+            let _ = setup_window.destroy();
         }
     }
 
@@ -678,7 +678,12 @@ fn open_main_window(app: &AppHandle, origin: &Url) -> Result<(), String> {
         return Ok(());
     }
 
-    build_remote_window(app, MAIN_WINDOW, origin.clone(), origin, false)
+    let window = build_remote_window(app, MAIN_WINDOW, origin.clone(), origin, false)?;
+    window
+        .show()
+        .and_then(|_| window.unminimize())
+        .and_then(|_| window.set_focus())
+        .map_err(|_| "Could not focus the OpenTodo window".to_string())
 }
 
 fn build_remote_window(
@@ -687,7 +692,7 @@ fn build_remote_window(
     url: Url,
     origin: &Url,
     capture: bool,
-) -> Result<(), String> {
+) -> Result<WebviewWindow, String> {
     let allowed_origin = origin.origin();
     let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
         .title(if capture { "Quick Capture" } else { "OpenTodo" })
@@ -732,8 +737,7 @@ fn build_remote_window(
     if capture {
         configure_capture_panel(&window)?;
     }
-    let _ = window;
-    Ok(())
+    Ok(window)
 }
 
 fn configure_capture_panel(window: &WebviewWindow) -> Result<(), String> {
@@ -966,18 +970,25 @@ fn replace_shortcut(
         return Err("This shortcut is already assigned to another OpenTodo action.".into());
     }
 
-    app.global_shortcut()
-        .register(parsed)
-        .map_err(|_| "That shortcut is already in use or unavailable. Choose another.")?;
+    let shortcuts = app.global_shortcut();
+    let previous_was_registered = shortcuts.is_registered(previous);
+    replace_shortcut_registration(
+        previous,
+        parsed,
+        previous_was_registered,
+        |shortcut| {
+            shortcuts
+                .unregister(shortcut)
+                .map_err(|error| format!("Could not unregister the previous shortcut: {error}"))
+        },
+        |shortcut| {
+            shortcuts.register(shortcut).map_err(|_| {
+                "That shortcut is already in use or unavailable. Choose another.".into()
+            })
+        },
+        || save_shortcut(app, file_name, &normalized),
+    )?;
 
-    if let Err(error) = save_shortcut(app, file_name, &normalized) {
-        let _ = app.global_shortcut().unregister(parsed);
-        return Err(error);
-    }
-
-    if let Err(error) = app.global_shortcut().unregister(previous) {
-        eprintln!("Could not unregister the previous desktop shortcut: {error}");
-    }
     *current
         .lock()
         .map_err(|_| "Could not update the saved shortcut")? = Some(normalized.clone());
@@ -997,9 +1008,55 @@ fn replace_shortcut(
     Ok(normalized)
 }
 
+fn replace_shortcut_registration(
+    previous: Shortcut,
+    replacement: Shortcut,
+    previous_was_registered: bool,
+    mut unregister: impl FnMut(Shortcut) -> Result<(), String>,
+    mut register: impl FnMut(Shortcut) -> Result<(), String>,
+    persist: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    if previous_was_registered {
+        unregister(previous)?;
+    }
+
+    if let Err(error) = register(replacement) {
+        if previous_was_registered {
+            if let Err(rollback_error) = register(previous) {
+                return Err(format!(
+                    "{error} The previous shortcut could not be restored: {rollback_error}"
+                ));
+            }
+        }
+        return Err(error);
+    }
+
+    if let Err(error) = persist() {
+        let unregister_error = unregister(replacement).err();
+        let restore_error = previous_was_registered
+            .then(|| register(previous).err())
+            .flatten();
+        if let Some(rollback_error) = unregister_error.or(restore_error) {
+            return Err(format!(
+                "{error} The previous shortcut could not be fully restored: {rollback_error}"
+            ));
+        }
+        return Err(error);
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod capture_window_tests {
-    use super::{capture_url, existing_capture_window_action, CaptureWindowAction, Url};
+    use std::{cell::RefCell, collections::HashSet};
+
+    use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
+
+    use super::{
+        capture_url, existing_capture_window_action, replace_shortcut_registration,
+        CaptureWindowAction, Url,
+    };
 
     #[test]
     fn reloads_capture_page_when_quick_add_marker_is_missing() {
@@ -1022,5 +1079,93 @@ mod capture_window_tests {
             existing_capture_window_action(&expected, &expected),
             CaptureWindowAction::ActivateInWebview
         );
+    }
+
+    #[test]
+    fn shortcut_can_be_replaced_repeatedly() {
+        let shortcuts = [
+            Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyA),
+            Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyB),
+            Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyC),
+        ];
+        let registered = RefCell::new(HashSet::from([shortcuts[0]]));
+
+        for pair in shortcuts.windows(2) {
+            let previous_was_registered = registered.borrow().contains(&pair[0]);
+            replace_shortcut_registration(
+                pair[0],
+                pair[1],
+                previous_was_registered,
+                |shortcut| {
+                    registered.borrow_mut().remove(&shortcut);
+                    Ok(())
+                },
+                |shortcut| {
+                    if !registered.borrow_mut().insert(shortcut) {
+                        return Err("already registered".into());
+                    }
+                    Ok(())
+                },
+                || Ok(()),
+            )
+            .unwrap();
+        }
+
+        assert_eq!(*registered.borrow(), HashSet::from([shortcuts[2]]));
+    }
+
+    #[test]
+    fn failed_replacement_restores_the_previous_shortcut() {
+        let previous = Shortcut::new(Some(Modifiers::CONTROL), Code::KeyA);
+        let replacement = Shortcut::new(Some(Modifiers::CONTROL), Code::KeyB);
+        let registered = RefCell::new(HashSet::from([previous]));
+
+        let result = replace_shortcut_registration(
+            previous,
+            replacement,
+            true,
+            |shortcut| {
+                registered.borrow_mut().remove(&shortcut);
+                Ok(())
+            },
+            |shortcut| {
+                if shortcut == replacement {
+                    return Err("shortcut unavailable".into());
+                }
+                registered.borrow_mut().insert(shortcut);
+                Ok(())
+            },
+            || Ok(()),
+        );
+
+        assert_eq!(result, Err("shortcut unavailable".into()));
+        assert_eq!(*registered.borrow(), HashSet::from([previous]));
+    }
+
+    #[test]
+    fn failed_persistence_rolls_back_the_registered_shortcut() {
+        let previous = Shortcut::new(Some(Modifiers::CONTROL), Code::KeyA);
+        let replacement = Shortcut::new(Some(Modifiers::CONTROL), Code::KeyB);
+        let registered = RefCell::new(HashSet::from([previous]));
+
+        let result = replace_shortcut_registration(
+            previous,
+            replacement,
+            true,
+            |shortcut| {
+                registered.borrow_mut().remove(&shortcut);
+                Ok(())
+            },
+            |shortcut| {
+                if !registered.borrow_mut().insert(shortcut) {
+                    return Err("already registered".into());
+                }
+                Ok(())
+            },
+            || Err("could not persist".into()),
+        );
+
+        assert_eq!(result, Err("could not persist".into()));
+        assert_eq!(*registered.borrow(), HashSet::from([previous]));
     }
 }
