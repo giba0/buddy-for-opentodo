@@ -37,6 +37,8 @@ const CAPTURE_WINDOW: &str = "capture";
 const SERVER_ORIGIN_FILE: &str = "server-origin.txt";
 const CAPTURE_SHORTCUT_FILE: &str = "quick-capture-shortcut.txt";
 const SHOW_MAIN_SHORTCUT_FILE: &str = "show-main-window-shortcut.txt";
+const CAPTURE_ACTIVATION_SCRIPT: &str =
+    "window.dispatchEvent(new Event('opentodo-desktop-activate-capture'));";
 
 const NOTIFICATION_BRIDGE_SCRIPT: &str = r#"
 (() => {
@@ -192,6 +194,7 @@ const QUICK_CAPTURE_SCRIPT: &str = r#"
   let captureShown = false;
   const quickAddDialog = () => document.querySelector('[data-testid="command-palette"] [data-bar-add]');
   const hideCaptureWindow = () => {
+    captureShown = false;
     const api = window.__TAURI__?.window;
     if (api?.getCurrentWindow) void api.getCurrentWindow().hide().catch(() => undefined);
   };
@@ -236,6 +239,16 @@ const QUICK_CAPTURE_SCRIPT: &str = r#"
       }
     });
   };
+  const activateCapture = () => {
+    const field = quickAddDialog()?.querySelector('textarea');
+    if (field instanceof HTMLTextAreaElement) {
+      quickAddWasOpen = true;
+      field.focus();
+      revealCaptureWindow();
+      return;
+    }
+    openQuickAdd();
+  };
   const observeQuickAdd = () => {
     const field = quickAddDialog()?.querySelector('textarea');
     if (field instanceof HTMLTextAreaElement) {
@@ -254,15 +267,9 @@ const QUICK_CAPTURE_SCRIPT: &str = r#"
     openQuickAdd();
   };
   new MutationObserver(observeQuickAdd).observe(document, { childList: true, subtree: true });
-  window.addEventListener('focus', () => requestAnimationFrame(() => {
-    const field = quickAddDialog()?.querySelector('textarea');
-    if (field instanceof HTMLTextAreaElement) {
-      field.focus();
-      revealCaptureWindow();
-    } else {
-      openQuickAdd();
-    }
-  }));
+  window.addEventListener('opentodo-desktop-activate-capture', activateCapture);
+  window.addEventListener('focus', () => requestAnimationFrame(activateCapture));
+  window.addEventListener('blur', () => { captureShown = false; });
   document.addEventListener('DOMContentLoaded', observeQuickAdd, { once: true });
   observeQuickAdd();
 })();
@@ -610,6 +617,20 @@ fn open_desktop_settings(app: &AppHandle) {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum CaptureWindowAction {
+    Navigate(Url),
+    ActivateInWebview,
+}
+
+fn existing_capture_window_action(current: &Url, expected: &Url) -> CaptureWindowAction {
+    if current == expected {
+        CaptureWindowAction::ActivateInWebview
+    } else {
+        CaptureWindowAction::Navigate(expected.clone())
+    }
+}
+
 fn show_capture_window(app: &AppHandle) {
     let state = app.state::<DesktopState>();
     let Ok(origin) = current_server_origin(&state) else {
@@ -618,16 +639,25 @@ fn show_capture_window(app: &AppHandle) {
     };
 
     if let Some(window) = app.get_webview_window(CAPTURE_WINDOW) {
-        let url = capture_url(&origin);
-        if window
+        let expected_url = capture_url(&origin);
+        let action = window
             .url()
-            .map(|current| current.path().trim_end_matches('/') != "/settings/account")
-            .unwrap_or(true)
-        {
-            let _ = window.navigate(url);
-        }
-        if let Err(error) = show_capture_panel_window(app, &window) {
-            eprintln!("Could not show quick capture: {error}");
+            .map(|current| existing_capture_window_action(&current, &expected_url))
+            .unwrap_or_else(|_| CaptureWindowAction::Navigate(expected_url.clone()));
+        match action {
+            CaptureWindowAction::Navigate(url) => {
+                if let Err(error) = window.navigate(url) {
+                    eprintln!("Could not reload quick capture: {error}");
+                }
+            }
+            CaptureWindowAction::ActivateInWebview => {
+                if let Err(error) = window.eval(CAPTURE_ACTIVATION_SCRIPT) {
+                    eprintln!("Could not activate quick capture: {error}");
+                    if let Err(navigate_error) = window.navigate(expected_url) {
+                        eprintln!("Could not reload quick capture: {navigate_error}");
+                    }
+                }
+            }
         }
         return;
     }
@@ -965,4 +995,32 @@ fn replace_shortcut(
         }
     }
     Ok(normalized)
+}
+
+#[cfg(test)]
+mod capture_window_tests {
+    use super::{capture_url, existing_capture_window_action, CaptureWindowAction, Url};
+
+    #[test]
+    fn reloads_capture_page_when_quick_add_marker_is_missing() {
+        let origin = Url::parse("https://todo.example.test/").unwrap();
+        let expected = capture_url(&origin);
+        let current = origin.join("settings/account").unwrap();
+
+        assert_eq!(
+            existing_capture_window_action(&current, &expected),
+            CaptureWindowAction::Navigate(expected)
+        );
+    }
+
+    #[test]
+    fn activates_quick_add_only_when_capture_page_is_loaded() {
+        let origin = Url::parse("https://todo.example.test/").unwrap();
+        let expected = capture_url(&origin);
+
+        assert_eq!(
+            existing_capture_window_action(&expected, &expected),
+            CaptureWindowAction::ActivateInWebview
+        );
+    }
 }
