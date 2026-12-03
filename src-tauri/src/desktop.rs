@@ -806,11 +806,12 @@ fn install_windows_web_notification_handler(window: &WebviewWindow) -> Result<()
         })
         .map_err(|error| format!("Could not access the Windows webview: {error}"))?;
 
-    registration_result
+    let result = registration_result
         .lock()
         .unwrap()
         .take()
-        .unwrap_or_else(|| Err("The WebView2 notification interceptor did not initialize".into()))
+        .unwrap_or_else(|| Err("The WebView2 notification interceptor did not initialize".into()));
+    result
 }
 
 fn configure_capture_panel(window: &WebviewWindow) -> Result<(), String> {
