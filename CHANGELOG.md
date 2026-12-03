@@ -4,10 +4,16 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+No unreleased changes yet.
+
+## [0.1.0-alpha.4] - 2026-12-03
+
+This preview replaces Windows WebView notifications with native desktop notifications and uses the OpenTodo Desktop application identity for macOS notifications.
+
 ### Fixed
 
 - Intercept Windows WebView2 notifications and forward them through the native notification plugin.
-- Bind macOS native notifications to the OpenTodo Desktop application identity, including development runs.
+- Bind macOS native notifications to the configured OpenTodo Desktop application identity, including development runs.
 
 ## [0.1.0-alpha.3] - 2026-12-03
 
