@@ -32,8 +32,7 @@ The owner approved this REST-only companion direction on 2026-12-04. The current
 - Keep the API token in the operating-system credential store. Never return it to the WebView, persist it in plaintext, log it, or put it in a URL. Require HTTPS and a full-access API token for the current REST write flow. Reject end-to-end encrypted accounts until there is a safe supported path.
 - The companion has no task database, replica, outbox, or offline capture queue. Do not imply that it works offline for task creation. The OpenTodo PWA retains its own local-first and sync behavior.
 - Open the configured OpenTodo URL or task URL through the system's default browser handler. PWA installation cannot be assumed or reliably detected across platforms.
-- The previous alpha.9 release bundled OpenTodo v1.13.3 source under AGPL-3.0-only. That snapshot remains archived in this repository with its license and notices, but is no longer built or packaged. Do not delete or alter it without a separate scope decision.
-- The existing Rust synchronization prototype and its storage/core crates remain preserved as historical fallback code. Do not extend or activate that path while the REST-only companion is selected. Do not rewrite Git history.
+- Owner-approved on 2026-12-04: the OpenTodo v1.13.3 source archive, the Rust synchronization prototype (`crates/storage`, `crates/sync`), and `THIRD_PARTY_NOTICES.md` were removed from the main tree. The alpha.9 source stays available in the `v0.1.0-alpha.9` tag; keep the published tags and releases, and do not rewrite Git history.
 - Owner-approved on 2026-12-04: while it runs, the companion shows due time reminders in its own card, which must not take keyboard focus, and writes only the chosen answer (done, snooze, dismiss, timer). It keeps no reminder store. Operating-system notifications, location reminders, and delivery while the process is not running are not provided. Do not claim that external-browser notifications can be intercepted by the companion.
 - Global Quick Add is a dedicated floating Tauri window. A tray action or registered shortcut opens the requested page directly, without an intermediate screen. macOS AppKit operations run on the main thread. Windows, Linux X11, and Wayland behavior require platform-specific validation.
 - Release automation builds and publishes prereleases only when an authorized SemVer tag is pushed. macOS remains the primary runtime-validation platform; Windows/Linux builds do not prove their runtime behavior.
@@ -42,7 +41,7 @@ The owner approved this REST-only companion direction on 2026-12-04. The current
 
 ## Engineering boundaries
 
-- Keep the historical Rust domain and synchronization prototype independent of Tauri and UI libraries. They are not active runtime dependencies.
+- Keep `crates/core` independent of Tauri and UI libraries. It holds the server origin and account types used by the companion.
 - Keep Tauri IPC typed, narrow, and scoped by window label. Do not expose arbitrary SQL, shell execution, arbitrary filesystem access, arbitrary URLs, task lists, or host-held credentials through WebView bridges.
 - Make API calls from Rust over HTTPS, disable authenticated redirects, validate identifiers and links, bound response sizes and timeouts, redact secrets, and handle errors without logging task content.
 - Preserve OpenTodo's API contract. Ignore unknown response fields, use the official parser result, and do not invent task fields, timestamps, recurrence rules, or sync semantics.
@@ -59,7 +58,7 @@ The owner approved this REST-only companion direction on 2026-12-04. The current
 - Test real Tauri UI flows for UI work. Browser previews alone do not verify native integrations. If real platform validation is unavailable, state that plainly.
 - Measure release builds and the full process tree for performance claims; record hardware, OS, scenarios, and sample size.
 - Distinguish passed, failed, unrun, and blocked checks. Never mark a task complete without its acceptance evidence.
-- Do not build, package, or run the archived upstream frontend as part of the companion's normal workflow. Do not stage generated dependencies or build output.
+- Do not stage generated dependencies or build output.
 - Use Conventional Commits 1.0.0 and SemVer 2.0.0 as defined in the tracked policies. Do not create releases, publish store submissions, or push without authorization.
 - Do not scaffold product code during a planning-only task.
 

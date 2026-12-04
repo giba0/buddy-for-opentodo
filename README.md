@@ -69,9 +69,9 @@ See [Contributing](CONTRIBUTING.md) and [Desktop Architecture](ARCHITECTURE.md) 
 
 ## Source and notices
 
-This repository still contains the OpenTodo v1.13.3 source snapshot used by the earlier alpha.9 architecture. It is retained as a historical source archive and is not compiled, loaded, or packaged by the companion. Its AGPL-3.0-only license and upstream notices remain with it; see [Third-party notices](THIRD_PARTY_NOTICES.md).
+The earlier alpha.9 installers bundled the OpenTodo v1.13.3 web client. That source, under AGPL-3.0-only with its notices, remains available in the [`v0.1.0-alpha.9` tag](https://github.com/giba0/open-todo-desktop/tree/v0.1.0-alpha.9). The companion does not contain it.
 
-The OpenTodo-derived application icon has a separate notice in [`src-tauri/icons/LICENSE-OpenTodo.txt`](src-tauri/icons/LICENSE-OpenTodo.txt). A project-wide license for original desktop-shell code has not yet been selected. Do not infer one from the archived frontend license.
+The OpenTodo-derived application icon has a separate notice in [`src-tauri/icons/LICENSE-OpenTodo.txt`](src-tauri/icons/LICENSE-OpenTodo.txt). A project-wide license for original desktop-shell code has not yet been selected. Do not infer one from the license of the earlier bundled client.
 
 ## Contributing
 
@@ -79,6 +79,5 @@ Ideas, bug reports, and contributions are welcome. Include the operating system,
 
 - [Contribution guide](CONTRIBUTING.md)
 - [Desktop architecture and platform notes](ARCHITECTURE.md)
-- [Third-party notices](THIRD_PARTY_NOTICES.md)
 - [Changelog](CHANGELOG.md)
 - [Releases](https://github.com/giba0/open-todo-desktop/releases)

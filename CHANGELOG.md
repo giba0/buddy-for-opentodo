@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Removed
+
+- The archived OpenTodo v1.13.3 source, the unused synchronization and storage crates, and the third-party notices file. The earlier source remains in the `v0.1.0-alpha.9` tag.
+
 ## [0.3.0-alpha.1] - 2026-12-04
 
 The companion grows from Quick Add into a keyboard-first desk beside OpenTodo.

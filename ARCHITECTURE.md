@@ -56,9 +56,9 @@ Closing a companion window hides it while the tray remains active. On macOS and 
 - Native reminder delivery is not included in the companion implementation. The prior native reminder bridge depended on the bundled OpenTodo frontend; it cannot intercept notifications from an external browser. A future native reminder feature must use a supported API or push integration and be designed separately.
 - The companion does not currently list or edit tasks, show dashboards, capture notes, or expose the full OpenTodo keyboard/Vim map. Those remain candidates for small companion tools that open the corresponding PWA destination.
 - Automatic detection of whether a server is installed as a PWA is not reliable across browsers and operating systems. The app opens a normal HTTPS URL and lets the system choose its handler.
-- The Rust synchronization prototype in `crates/sync` and its domain/storage crates remains historical fallback code. It is not included in the active desktop runtime and must not be extended as part of this REST-only companion.
+- `crates/core` holds the server origin and account types. The earlier synchronization prototype was removed and remains in Git history.
 
-The repository retains an AGPL-3.0-only OpenTodo v1.13.3 source snapshot from the previous architecture. It is not compiled or packaged. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [the OpenTodo source license](upstream/opentodo/LICENSE).
+The OpenTodo v1.13.3 source used by the alpha.9 architecture is no longer in the main tree. It remains available, with its AGPL-3.0-only license, in the [`v0.1.0-alpha.9` tag](https://github.com/giba0/open-todo-desktop/tree/v0.1.0-alpha.9).
 
 ## Builds and platform validation
 
@@ -74,4 +74,4 @@ macOS is the primary runtime-validation target. Windows and Linux build success 
 
 ## Licensing and branding
 
-OpenTodo Desktop is an unofficial community project and is not affiliated with or endorsed by OpenTodo or its maintainers. The archived OpenTodo frontend remains under AGPL-3.0-only, but it is not a runtime dependency. The OpenTodo-derived application icon has its own notice in [`src-tauri/icons/LICENSE-OpenTodo.txt`](src-tauri/icons/LICENSE-OpenTodo.txt). The project-wide license for original desktop-shell code remains undecided.
+OpenTodo Desktop is an unofficial community project and is not affiliated with or endorsed by OpenTodo or its maintainers. The OpenTodo-derived application icon has its own notice in [`src-tauri/icons/LICENSE-OpenTodo.txt`](src-tauri/icons/LICENSE-OpenTodo.txt). The project-wide license for original desktop-shell code remains undecided.

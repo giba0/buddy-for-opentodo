@@ -17,7 +17,7 @@ npm ci
 npm run tauri -- dev
 ```
 
-The OpenTodo v1.13.3 source under `upstream/opentodo/` is a historical archive from the earlier architecture. It is not built by the companion. Preserve its license and notices if changing that archive. Never commit `node_modules`, generated build output, credentials, API tokens, or personal task data.
+Never commit `node_modules`, generated build output, credentials, API tokens, or personal task data. The earlier full-client source remains in the `v0.1.0-alpha.9` tag.
 
 ## Commits
 
@@ -31,7 +31,7 @@ Follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.
 [optional footers]
 ```
 
-Use `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `style`, or `revert`. Suggested scopes: `core`, `sync`, `storage`, `auth`, `ui`, `keyboard`, `desktop`, `mobile`, and `release`.
+Use `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `style`, or `revert`. Suggested scopes: `core`, `auth`, `ui`, `keyboard`, `desktop`, `mobile`, and `release`.
 
 Examples:
 
