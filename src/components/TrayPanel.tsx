@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { displayShortcut } from "./DesktopPreferences";
 import { MOD_KEY } from "./platform";
+import { type Running, useTimerClock } from "./RunningTimer";
 import { formatDay } from "./TaskProperties";
 
 type Row = {
@@ -28,7 +29,6 @@ type PanelData = {
   timer: Running | null;
 };
 
-type Running = { taskId: string; title: string; startedAt: number; plannedEndAt: number | null };
 
 type Action =
   | { type: "open" | "complete" | "reopen" | "startTimer" | "stopTimer"; id: string }
@@ -43,23 +43,12 @@ const TOAST_MS = 6000;
 
 const CHECK = "M5.5 10.5l3 3 6-6.5";
 
-function clock(ms: number): string {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  const two = (value: number) => String(value).padStart(2, "0");
-  return `${Math.floor(seconds / 3600)}:${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
-}
-
 function TimerCard({ timer, onOpen, onStop }: { timer: Running; onOpen: () => void; onStop: () => void }) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const tick = window.setInterval(() => setNow(Date.now()), 1000);
-    return () => window.clearInterval(tick);
-  }, []);
-  const left = timer.plannedEndAt !== null && timer.plannedEndAt > now ? timer.plannedEndAt - now : null;
+  const time = useTimerClock(timer);
   return (
     <div className="tray-timer">
       <button type="button" className="tray-timer-task" onClick={onOpen}>
-        <span className="tray-timer-time">{clock(left ?? now - timer.startedAt)}{left !== null && <small> left</small>}</span>
+        <span className="tray-timer-time">{time.text}{time.left && <small> left</small>}</span>
         <span className="tray-timer-title">{timer.title}</span>
       </button>
       <button type="button" className="tray-timer-stop" aria-label="Stop timer" title="Stop timer" onClick={onStop}>

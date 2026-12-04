@@ -212,6 +212,45 @@ pub async fn switch(app: &AppHandle, task_id: &str, on: bool) -> Result<(), Stri
     Ok(())
 }
 
+fn require_capture(window: &WebviewWindow) -> Result<(), String> {
+    if window.label() == "capture" {
+        Ok(())
+    } else {
+        Err("The running timer is available to Quick Add only.".into())
+    }
+}
+
+async fn read_and_show(app: &AppHandle) -> Result<Option<Running>, String> {
+    let account = app.state::<AppState>().require_active_account()?;
+    let running = read(&account).await?;
+    store(app, &account, running.clone());
+    refresh_tray_label(app);
+    Ok(running)
+}
+
+#[tauri::command]
+pub async fn capture_timer(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<Option<Running>, String> {
+    require_capture(&window)?;
+    read_and_show(&app).await
+}
+
+/// Stops whatever timer runs and returns it, or nothing when none did.
+#[tauri::command]
+pub async fn stop_capture_timer(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<Option<Running>, String> {
+    require_capture(&window)?;
+    let running = read_and_show(&app).await?;
+    if let Some(timer) = &running {
+        switch(&app, &timer.task_id, false).await?;
+    }
+    Ok(running)
+}
+
 #[tauri::command]
 pub async fn task_timer(
     app: AppHandle,

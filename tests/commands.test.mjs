@@ -2,8 +2,14 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { matchingCommands, removeToken, typedCommand } from "../src/components/commands.ts";
 
+test("stopping the timer waits to be chosen", () => {
+  assert.equal(typedCommand(">s "), null);
+  assert.deepEqual(matchingCommands(">s ").map((command) => command.id), ["stop"]);
+  assert.equal(typedCommand(">t Review contract").rest, "Review contract");
+});
+
 test("lists commands only for lines that start with the prefix", () => {
-  assert.deepEqual(matchingCommands(">").map((command) => command.id), ["note", "find"]);
+  assert.deepEqual(matchingCommands(">").map((command) => command.id), ["note", "find", "timer", "stop"]);
   assert.deepEqual(matchingCommands(">f").map((command) => command.id), ["find"]);
   assert.deepEqual(matchingCommands(">No").map((command) => command.id), ["note"]);
   assert.deepEqual(matchingCommands(">x"), []);

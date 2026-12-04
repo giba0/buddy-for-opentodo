@@ -16,6 +16,8 @@ import { NoteComposer } from "./NoteComposer";
 import { MOD_KEY } from "./platform";
 import { createPreviewBudget } from "./previewBudget";
 import { rebaseQuickAddChips, retainPreviewChips, type QuickAddChip } from "./quickAddChips";
+import { type Running, RunningLine } from "./RunningTimer";
+import { duration } from "./timerText";
 import { QuickToolbar, type DueChange, type ToolbarMenu } from "./QuickToolbar";
 import { SearchPanel } from "./SearchPanel";
 import { TaskView } from "./TaskView";
@@ -215,13 +217,16 @@ export function QuickAddPalette() {
   const [noteTitle, setNoteTitle] = useState<string | null>(null);
   // Null outside search; otherwise the text the search started with.
   const [searchStart, setSearchStart] = useState<string | null>(null);
-  // A task chosen in the tray menu, shown without going through search.
+  // A task chosen in the tray panel, shown without going through search.
   const [trayTask, setTrayTask] = useState<string | null>(null);
   const unsavedTaskRef = useRef(false);
   const noteOpenRef = useRef(false);
   noteOpenRef.current = noteTitle !== null;
   const reportUnsaved = useCallback((unsaved: boolean) => { unsavedTaskRef.current = unsaved; }, []);
   const [activeCommand, setActiveCommand] = useState(0);
+  // Set by `>t`: the task being written gets a timer once it is added.
+  const [timed, setTimed] = useState(false);
+  const [running, setRunning] = useState<Running | null>(null);
   const [suggestions, setSuggestions] = useState<CaptureSuggestions | null>(null);
   const [suggestionsClosedAt, setSuggestionsClosedAt] = useState<number | null>(null);
   const [activeSuggestion, setActiveSuggestion] = useState(0);
@@ -304,6 +309,33 @@ export function QuickAddPalette() {
       setSuggestions(null);
     }
   }, [refreshSuggestions]);
+
+  const refreshTimer = useCallback(() => {
+    void invoke<Running | null>("capture_timer").then(setRunning).catch(() => setRunning(null));
+  }, []);
+
+  const stopTimer = useCallback(async () => {
+    try {
+      const stopped = await invoke<Running | null>("stop_capture_timer");
+      setRunning(null);
+      setStatus(stopped
+        ? `Stopped the timer on “${stopped.title}” after ${duration(Date.now() - stopped.startedAt)}.`
+        : "No timer is running.");
+    } catch (error) {
+      setStatus(typeof error === "string" ? error : "Could not stop the timer.");
+      refreshTimer();
+    }
+  }, [refreshTimer]);
+
+  useEffect(() => {
+    if (accountConnected !== true) {
+      setRunning(null);
+      return;
+    }
+    refreshTimer();
+    window.addEventListener("opentodo-desktop-activate-capture", refreshTimer);
+    return () => window.removeEventListener("opentodo-desktop-activate-capture", refreshTimer);
+  }, [accountConnected, refreshTimer, noteTitle, searchStart, trayTask]);
 
   const dismiss = useCallback(async () => {
     try {
@@ -406,8 +438,10 @@ export function QuickAddPalette() {
     setSavedTask(null);
     setDescription(null);
     setMenu(null);
+    setTimed(false);
     clear();
     changePin(false);
+    refreshTimer();
     setStatus(`Added “${task.title}”.${task.warnings.length > 0 ? ` ${task.warnings.join(" ")}` : ""}`);
 
     if (openAfterCreate) {
@@ -418,7 +452,7 @@ export function QuickAddPalette() {
         setStatus(typeof error === "string" ? error : "The task was added, but its OpenTodo page could not be opened.");
       }
     }
-  }, [changePin, clear, dismiss]);
+  }, [changePin, clear, dismiss, refreshTimer]);
 
   const createTask = useCallback(async (openAfterCreate: boolean) => {
     const taskLine = line.trim();
@@ -478,13 +512,22 @@ export function QuickAddPalette() {
           return;
         }
       }
+      if (timed) {
+        try {
+          await invoke("set_task_timer", { taskId: task.id, running: true });
+          task = { ...task, warnings: [...task.warnings, "Timer started."] };
+        } catch (error) {
+          const reason = typeof error === "string" ? error : "Open the task to start it.";
+          task = { ...task, warnings: [...task.warnings, `The timer did not start. ${reason}`] };
+        }
+      }
       await finishTask(task, openAfterCreate);
     } catch (error) {
       setStatus(typeof error === "string" ? error : "Could not add this task. Check the connection and try again.");
     } finally {
       setSubmitting(false);
     }
-  }, [accountConnected, attachments, description, finishTask, line, savedTask, selectedLabels, submitting, upload]);
+  }, [accountConnected, attachments, description, finishTask, line, savedTask, selectedLabels, submitting, timed, upload]);
 
   function applyLine(nextLine: string) {
     if (nextLine.length > 2000) return;
@@ -544,8 +587,11 @@ export function QuickAddPalette() {
   function runCommand(command: PaletteCommand, rest: string) {
     resetTask();
     setStatus("");
+    setTimed(command.id === "timer");
     if (command.id === "note") setNoteTitle(rest);
-    else setSearchStart(rest);
+    else if (command.id === "find") setSearchStart(rest);
+    else if (command.id === "stop") void stopTimer();
+    else if (rest) applyLine(rest);
   }
 
   const leaveMode = useCallback((nextStatus = "") => {
@@ -673,6 +719,11 @@ export function QuickAddPalette() {
         chooseSuggestion(visibleSuggestions[Math.min(activeSuggestion, visibleSuggestions.length - 1)]!);
         return;
       }
+    }
+    if (event.key === "Backspace" && timed && !line) {
+      event.preventDefault();
+      setTimed(false);
+      return;
     }
     if (event.key === "Enter" && !event.nativeEvent.isComposing) {
       event.preventDefault();
@@ -831,7 +882,7 @@ export function QuickAddPalette() {
                   }
                 }}
                 onKeyDown={handleKeyDown}
-                placeholder="Add a task…"
+                placeholder={timed ? "Add a task and start its timer…" : "Add a task…"}
                 aria-label="Task title and details"
                 role="combobox"
                 aria-autocomplete="list"
@@ -949,6 +1000,16 @@ export function QuickAddPalette() {
               />
             </Suspense>
           </div>
+        )}
+
+        {timed ? (
+          <div className="capture-timer" data-pending>
+            <i aria-hidden="true" />
+            <span>A timer starts when you add this task{running ? ", replacing the running one" : ""}.</span>
+            <button type="button" onClick={() => { setTimed(false); focusLine(); }}>Cancel</button>
+          </div>
+        ) : running && !line && description === null && (
+          <RunningLine timer={running} onStop={() => { void stopTimer(); focusLine(); }} />
         )}
 
         <div className={`capture-preview${attachments.length > 0 ? " note-details" : ""}`} aria-live="polite">

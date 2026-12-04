@@ -423,6 +423,8 @@ pub fn run() {
             search::clear_search_index,
             tray_tasks::take_requested_task,
             timer::task_timer,
+            timer::capture_timer,
+            timer::stop_capture_timer,
             timer::set_task_timer,
             timer::get_timer_in_tray,
             timer::set_timer_in_tray,
