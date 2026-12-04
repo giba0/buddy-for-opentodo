@@ -2,6 +2,20 @@
 
 This changelog records user-visible changes. Releases follow [Semantic Versioning](VERSIONING.md).
 
+## [Unreleased]
+
+### Changed
+
+- Show Quick Add previews shortly after typing pauses instead of at most once every 1.05 seconds, while staying under the server's parse rate limit.
+- Redesign Quick Add with tighter spacing, vector icons, and the OpenTodo web default accent and detail colors.
+- Show only the platform's own modifier key in the Quick Add shortcut hint and remove the parser note from the footer.
+
+### Fixed
+
+- Keep recognized details on screen while Quick Add waits for a new preview instead of blinking on every keystroke.
+- Stop the Quick Add footer corners from protruding past the rounded window edge.
+- Show project colors as clean dots in the suggestion list.
+
 ## [0.2.0-alpha.1] - 2026-12-04
 
 This is the first preview of the native OpenTodo companion architecture. The previous alpha.9 full-client application remains a separate release and its unsynchronized WebView data is not imported.

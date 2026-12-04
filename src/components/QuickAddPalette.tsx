@@ -6,13 +6,8 @@ import {
   type CaptureSuggestion,
   type CaptureSuggestions,
 } from "./captureSuggestions";
-
-type QuickAddChip = {
-  kind: string;
-  text: string;
-  start?: number;
-  end?: number;
-};
+import { createPreviewBudget } from "./previewBudget";
+import { rebaseQuickAddChips, retainPreviewChips, type QuickAddChip } from "./quickAddChips";
 
 type QuickAddPreview = {
   title: string;
@@ -41,40 +36,6 @@ type QuickAddTintSegment = {
   text: string;
   kind?: string;
 };
-
-function rebaseQuickAddChips(
-  sourceLine: string,
-  nextLine: string,
-  chips: readonly QuickAddChip[],
-): QuickAddChip[] {
-  if (sourceLine === nextLine) return [...chips];
-
-  let prefix = 0;
-  while (prefix < sourceLine.length && prefix < nextLine.length && sourceLine[prefix] === nextLine[prefix]) {
-    prefix += 1;
-  }
-
-  let suffix = 0;
-  while (
-    suffix < sourceLine.length - prefix
-    && suffix < nextLine.length - prefix
-    && sourceLine[sourceLine.length - suffix - 1] === nextLine[nextLine.length - suffix - 1]
-  ) {
-    suffix += 1;
-  }
-
-  const sourceChangeEnd = sourceLine.length - suffix;
-  const offsetDelta = nextLine.length - sourceLine.length;
-  return chips.flatMap((chip) => {
-    if (!Number.isInteger(chip.start) || !Number.isInteger(chip.end)) return [];
-    const start = chip.start!;
-    const end = chip.end!;
-    if (start < 0 || end <= start || end > sourceLine.length) return [];
-    if (end <= prefix) return [chip];
-    if (start >= sourceChangeEnd) return [{ ...chip, start: start + offsetDelta, end: end + offsetDelta }];
-    return [];
-  });
-}
 
 function getUnrepresentedRemovedTextRanges(
   sourceLine: string,
@@ -182,6 +143,36 @@ function getQuickAddTintSegments(
   return segments;
 }
 
+// Mirrors the web app's chip hues so a recognised detail looks the same in both places.
+const CHIP_HUES: Record<string, string> = {
+  due: "violet",
+  date: "violet",
+  time: "violet",
+  sector: "violet",
+  deadline: "red",
+  someday: "slate",
+  project: "slate",
+  link: "slate",
+  evening: "indigo",
+  daypart: "indigo",
+  label: "cyan",
+  priority: "orange",
+  estimate: "green",
+  spent: "lime",
+  recurrence: "teal",
+  reminder: "yellow",
+  energy: "pink",
+};
+
+const PRIORITY_HUES: Record<string, string> = { p1: "red", p2: "orange", p3: "blue", p4: "slate" };
+
+function chipHue(kind: string, text: string): string {
+  if (kind === "priority") return PRIORITY_HUES[text.trim().toLowerCase()] ?? "orange";
+  return CHIP_HUES[kind] ?? "slate";
+}
+
+const IS_MAC = /mac/i.test(navigator.platform);
+
 declare global {
   interface Window {
     __OPEN_TODO_DESKTOP_CAPTURE__?: boolean;
@@ -194,7 +185,8 @@ export function QuickAddPalette() {
   const refocusAfterSubmit = useRef(false);
   const latestPreviewRequest = useRef(0);
   const pendingRequest = useRef<{ line: string; key: string } | null>(null);
-  const lastPreviewStartedAt = useRef(0);
+  const previewBudget = useRef(createPreviewBudget());
+  const rateLimitedLine = useRef<string | null>(null);
   const suggestionRequest = useRef<Promise<void> | null>(null);
   const suggestionsLoadedAt = useRef(0);
   const [line, setLine] = useState("");
@@ -205,6 +197,7 @@ export function QuickAddPalette() {
   const [submitting, setSubmitting] = useState(false);
   const [accountConnected, setAccountConnected] = useState<boolean | null>(null);
   const [caret, setCaret] = useState<number | null>(null);
+  const [previewRetry, setPreviewRetry] = useState(0);
   const [suggestions, setSuggestions] = useState<CaptureSuggestions | null>(null);
   const [suggestionsClosedAt, setSuggestionsClosedAt] = useState<number | null>(null);
   const [activeSuggestion, setActiveSuggestion] = useState(0);
@@ -304,11 +297,8 @@ export function QuickAddPalette() {
     }
     if (accountConnected !== true || !request || request.line !== trimmed) return;
 
-    const minimumInterval = 1_050;
-    const delay = Math.max(160, minimumInterval - (Date.now() - lastPreviewStartedAt.current));
-
     const timer = window.setTimeout(() => {
-      lastPreviewStartedAt.current = Date.now();
+      previewBudget.current.record(Date.now());
       void invoke<QuickAddPreview>("preview_quick_add", {
         line: trimmed,
         idempotencyKey: request.key,
@@ -320,14 +310,21 @@ export function QuickAddPalette() {
           }
         })
         .catch((error: unknown) => {
-          if (requestId === latestPreviewRequest.current) {
-            setPreviewError(typeof error === "string" ? error : "Could not preview this task.");
+          const rateLimited = typeof error === "string" && error.includes("(HTTP 429)");
+          if (rateLimited) previewBudget.current.coolDown(Date.now());
+          if (requestId !== latestPreviewRequest.current) return;
+          // Retry a rate-limited line once, quietly, before reporting it.
+          if (rateLimited && rateLimitedLine.current !== trimmed) {
+            rateLimitedLine.current = trimmed;
+            setPreviewRetry((count) => count + 1);
+            return;
           }
+          setPreviewError(typeof error === "string" ? error : "Could not preview this task.");
         });
-    }, delay);
+    }, previewBudget.current.delay(Date.now()));
 
     return () => window.clearTimeout(timer);
-  }, [accountConnected, line]);
+  }, [accountConnected, line, previewRetry]);
 
   const createTask = useCallback(async (openAfterCreate: boolean) => {
     const taskLine = line.trim();
@@ -470,11 +467,12 @@ export function QuickAddPalette() {
     }
   }
 
-  const previewIsStale = Boolean(preview && previewLine !== line.trim());
-  const visibleChips = previewIsStale ? [] : preview?.chips ?? [];
+  // While a newer preview is pending, keep what the latest edit did not touch so
+  // the chips do not blink on every keystroke.
+  const visibleChips = preview ? retainPreviewChips(previewLine, line.trim(), preview.chips) : [];
   const tintSegments = useMemo(
-    () => previewIsStale ? [{ text: line }] : getQuickAddTintSegments(line, previewLine, preview),
-    [line, preview, previewIsStale, previewLine],
+    () => getQuickAddTintSegments(line, previewLine, preview),
+    [line, preview, previewLine],
   );
 
   useEffect(() => {
@@ -508,12 +506,12 @@ export function QuickAddPalette() {
           }}
         >
           <div className="capture-input-row">
-            <span className="capture-plus" aria-hidden="true">+</span>
+            <svg className="capture-plus" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12" /></svg>
             <div className="capture-input-wrap">
               <div className="capture-tint" aria-hidden="true">
                 <span ref={tintTextRef} className="capture-tint-text">
                   {tintSegments.map((segment, index) => segment.kind
-                    ? <mark key={`${segment.kind}-${index}`} data-kind={segment.kind}>{segment.text}</mark>
+                    ? <mark key={`${segment.kind}-${index}`} data-hue={chipHue(segment.kind, segment.text)}>{segment.text}</mark>
                     : <span key={index}>{segment.text}</span>)}
                 </span>
               </div>
@@ -591,9 +589,7 @@ export function QuickAddPalette() {
                             className={`capture-suggestion-mark ${tokenAtCaret.kind}`}
                             aria-hidden="true"
                             style={suggestion.color ? { backgroundColor: suggestion.color } : undefined}
-                          >
-                            {tokenAtCaret.kind === "project" ? "▰" : ""}
-                          </span>
+                          />
                           <span className="capture-suggestion-name">{suggestion.label}</span>
                           {suggestion.secondary && (
                             <span className="capture-suggestion-path">{suggestion.secondary}</span>
@@ -612,7 +608,7 @@ export function QuickAddPalette() {
               aria-label="Close Quick Add"
               title="Close (Escape)"
             >
-              <span aria-hidden="true">×</span>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9m0-9-9 9" /></svg>
             </button>
             <button
               className="capture-submit"
@@ -620,7 +616,7 @@ export function QuickAddPalette() {
               disabled={!line.trim() || submitting || accountConnected !== true}
               title="Add task (Enter)"
             >
-              <span aria-hidden="true">↵</span>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 5v3.5a3 3 0 0 1-3 3h-8m0 0L8 8m-3.5 3.5L8 15" /></svg>
               <span className="visually-hidden">Add task</span>
             </button>
           </div>
@@ -632,7 +628,7 @@ export function QuickAddPalette() {
             : visibleChips.length > 0 && (
             <div className="capture-chips" aria-label="OpenTodo recognized details">
               {visibleChips.slice(0, 8).map((chip, index) => (
-                <span className={`capture-chip chip-${chip.kind.replace(/[^a-z0-9-]/gi, "")}`} key={`${chip.kind}-${index}`}>
+                <span className="capture-chip" data-hue={chipHue(chip.kind, chip.text)} key={`${chip.kind}-${index}`}>
                   {chip.text}
                 </span>
               ))}
@@ -641,9 +637,8 @@ export function QuickAddPalette() {
         </div>
 
         <footer className="capture-footer">
-          <span className="capture-parser-note"><span aria-hidden="true">✦</span> OpenTodo understands task details as you type</span>
           <span className="capture-key-help"><kbd>Enter</kbd> Add</span>
-          <span className="capture-key-help"><kbd>⌘/Ctrl/Shift + Enter</kbd> Add and open</span>
+          <span className="capture-key-help"><kbd>{IS_MAC ? "⌘" : "Ctrl"}</kbd><kbd>Enter</kbd> Add and open</span>
           <span className="capture-key-help"><kbd>Esc</kbd> Close</span>
         </footer>
       </section>
