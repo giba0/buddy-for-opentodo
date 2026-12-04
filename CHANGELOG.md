@@ -4,6 +4,11 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- Quick Add commands, opened by typing `>`.
+- Note capture with `>n`: a one-line title, an optional Markdown editor opened with `Shift+Enter`, and projects and labels chosen from suggestions. An unsaved note stays while the companion is running.
+
 ### Changed
 
 - Show Quick Add previews shortly after typing pauses instead of at most once every 1.05 seconds, while staying under the server's parse rate limit.

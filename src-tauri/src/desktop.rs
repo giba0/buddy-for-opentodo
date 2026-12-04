@@ -16,7 +16,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
-    AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, LogicalSize, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 #[cfg(target_os = "macos")]
 use tauri_nspanel::{
@@ -39,6 +39,9 @@ tauri_nspanel::tauri_panel! {
 const SETUP_WINDOW: &str = "main";
 const SETTINGS_WINDOW: &str = "desktop-settings";
 const CAPTURE_WINDOW: &str = "capture";
+const CAPTURE_WIDTH: f64 = 760.0;
+const CAPTURE_HEIGHT: f64 = 240.0;
+const CAPTURE_EXPANDED_HEIGHT: f64 = 520.0;
 const SERVER_ORIGIN_FILE: &str = "server-origin.txt";
 const CAPTURE_SHORTCUT_FILE: &str = "quick-capture-shortcut.txt";
 const SHOW_MAIN_SHORTCUT_FILE: &str = "show-main-window-shortcut.txt";
@@ -175,6 +178,45 @@ pub fn open_task_in_pwa(
     let mut url = current_server_origin(&state)?;
     url.query_pairs_mut().append_pair("task", &task_id);
     open_external_url(&url)
+}
+
+#[tauri::command]
+pub fn open_note_in_pwa(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    note_id: String,
+) -> Result<(), String> {
+    if window.label() != CAPTURE_WINDOW {
+        return Err("A note can be opened from Quick Add only.".into());
+    }
+    if note_id.is_empty()
+        || note_id.len() > 256
+        || !note_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    {
+        return Err("The note identifier is invalid.".into());
+    }
+    let mut url = current_server_origin(&state)?;
+    url.set_path(&format!("/notes/{note_id}"));
+    open_external_url(&url)
+}
+
+/// Makes room for the note editor, or returns to the compact palette.
+#[tauri::command]
+pub fn set_capture_expanded(window: WebviewWindow, expanded: bool) -> Result<(), String> {
+    if window.label() != CAPTURE_WINDOW {
+        return Err("Only Quick Add can resize its window.".into());
+    }
+    let height = if expanded {
+        CAPTURE_EXPANDED_HEIGHT
+    } else {
+        CAPTURE_HEIGHT
+    };
+    window
+        .set_size(LogicalSize::new(CAPTURE_WIDTH, height))
+        .and_then(|_| window.center())
+        .map_err(|_| "Could not resize Quick Add".to_owned())
 }
 
 #[tauri::command]
@@ -428,7 +470,7 @@ pub fn show_capture_window(app: &AppHandle) {
     let result =
         WebviewWindowBuilder::new(app, CAPTURE_WINDOW, WebviewUrl::App("index.html".into()))
             .title("OpenTodo Quick Add")
-            .inner_size(760.0, 240.0)
+            .inner_size(CAPTURE_WIDTH, CAPTURE_HEIGHT)
             .min_inner_size(680.0, 220.0)
             .max_inner_size(920.0, 520.0)
             .resizable(false)

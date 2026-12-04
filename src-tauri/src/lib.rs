@@ -267,6 +267,21 @@ async fn create_quick_add(
     Ok(created)
 }
 
+#[tauri::command]
+async fn create_note(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    note: opentodo_api::NewNote,
+    idempotency_key: String,
+) -> Result<opentodo_api::CreatedNote, String> {
+    if window.label() != "capture" {
+        return Err("Notes can be created through Quick Add only.".into());
+    }
+    let account = state.require_active_account()?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    opentodo_api::create_note(&account.server_origin, &token, &note, &idempotency_key).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -330,6 +345,9 @@ pub fn run() {
             capture_account_connected,
             capture_suggestions,
             create_quick_add,
+            create_note,
+            desktop::open_note_in_pwa,
+            desktop::set_capture_expanded,
             desktop::open_configured_pwa,
             desktop::open_account_setup,
             desktop::open_task_in_pwa,

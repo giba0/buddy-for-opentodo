@@ -119,6 +119,23 @@ button:disabled { cursor: wait; opacity: .58; }
 .capture-footer { display: flex; align-items: center; justify-content: flex-end; gap: 16px; min-height: 40px; padding: 0 14px; border-top: 1px solid var(--border); border-radius: 0 0 13px 13px; background: var(--raised); }
 .capture-key-help { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 21px; height: 21px; padding: 0 6px; border: 1px solid var(--border); border-radius: 5px; background: #fff; color: var(--muted); font-family: inherit; font-size: 11px; line-height: 1; white-space: nowrap; }
+.capture-command-hint { margin-right: auto; }
+.capture-suggestion-option kbd { min-width: 28px; }
+.capture-mode-badge { flex: 0 0 auto; padding: 3px 9px; border-radius: 999px; background: color-mix(in oklab, var(--accent) 12%, white); color: var(--accent); font-size: 12px; font-weight: 650; }
+.note-composer { display: flex; min-height: 0; flex-direction: column; }
+.capture-card:has(.note-composer[data-expanded="true"]) { display: flex; height: 100%; flex-direction: column; }
+.note-composer[data-expanded="true"] { flex: 1; }
+/* Without a bounded row a long note would push the footer out of the window. */
+.capture-root:has(.note-composer[data-expanded="true"]) { grid-template-rows: minmax(0, 1fr); }
+.note-editor { flex: 1; min-height: 0; border-top: 1px solid var(--border); }
+.note-editor .cm-editor { height: 100%; background: transparent; color: var(--text); font-size: 14px; }
+.note-editor .cm-editor.cm-focused { outline: 0; }
+.note-editor .cm-scroller { overflow: auto; font-family: inherit; line-height: 1.6; }
+.note-editor .cm-content { padding: 12px 18px; caret-color: var(--accent); }
+.note-editor .cm-line { padding: 0; }
+.note-editor .cm-placeholder { color: var(--faint); }
+.note-composer[data-expanded="true"] .capture-preview { flex: 0 0 auto; border-top: 1px solid var(--border); padding-top: 6px; padding-left: 18px; }
+
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 
 .preferences-shell { padding: 30px; background: #f3f5f8; }

@@ -188,6 +188,81 @@ pub async fn parse_quick_add(
     Ok(parsed)
 }
 
+const MAX_NOTE_TITLE_CHARS: usize = 500;
+const MAX_NOTE_BODY_CHARS: usize = 20_000;
+const MAX_NOTE_LABELS: usize = 8;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewNote {
+    pub title: String,
+    pub body: String,
+    pub project_id: Option<String>,
+    pub label_ids: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct CreatedNote {
+    pub id: String,
+}
+
+pub async fn create_note(
+    server_origin: &str,
+    token: &str,
+    note: &NewNote,
+    idempotency_key: &str,
+) -> Result<CreatedNote, String> {
+    validate_idempotency_key(idempotency_key)?;
+    let body = note_create_body(note)?;
+    let client = build_client()?;
+    let (created, _) = send_json(
+        client
+            .post(endpoint(server_origin, "/notes")?)
+            .bearer_auth(token)
+            .header("Idempotency-Key", idempotency_key)
+            .json(&body),
+        token,
+    )
+    .await?;
+    created
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| valid_path_id(id))
+        .map(|id| CreatedNote { id: id.to_owned() })
+        .ok_or_else(|| "OpenTodo created the note but returned an invalid note ID.".to_owned())
+}
+
+// The Markdown goes in `description`; `notes_doc` belongs to the OpenTodo apps.
+fn note_create_body(note: &NewNote) -> Result<Value, String> {
+    let title = note.title.trim();
+    if title.is_empty() && note.body.trim().is_empty() {
+        return Err("Write a title or a body first.".into());
+    }
+    if title.chars().count() > MAX_NOTE_TITLE_CHARS {
+        return Err("A note title accepts up to 500 characters.".into());
+    }
+    if note.body.chars().count() > MAX_NOTE_BODY_CHARS {
+        return Err("A note body accepts up to 20,000 characters.".into());
+    }
+    if note.label_ids.len() > MAX_NOTE_LABELS
+        || !note.label_ids.iter().all(|id| valid_path_id(id))
+        || note
+            .project_id
+            .as_deref()
+            .is_some_and(|id| !valid_path_id(id))
+    {
+        return Err("The note's project or labels are invalid.".into());
+    }
+    let mut body = json!({ "title": title, "description": note.body });
+    if let Some(project_id) = &note.project_id {
+        body["project_id"] = json!(project_id);
+    }
+    if !note.label_ids.is_empty() {
+        body["labels"] = json!(note.label_ids);
+    }
+    Ok(body)
+}
+
 pub async fn create_quick_add(
     server_origin: &str,
     token: &str,
@@ -762,8 +837,37 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        endpoint, task_create_body, valid_http_url, valid_path_id, validate_idempotency_key,
+        endpoint, note_create_body, task_create_body, valid_http_url, valid_path_id,
+        validate_idempotency_key, NewNote,
     };
+
+    fn note(title: &str, body: &str) -> NewNote {
+        NewNote {
+            title: title.into(),
+            body: body.into(),
+            project_id: None,
+            label_ids: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn note_body_keeps_markdown_and_omits_empty_associations() {
+        let body = note_create_body(&note(" Wi-Fi ", "- network: home\n")).unwrap();
+        assert_eq!(
+            body,
+            json!({ "title": "Wi-Fi", "description": "- network: home\n" })
+        );
+    }
+
+    #[test]
+    fn note_body_rejects_empty_oversized_and_unsafe_input() {
+        assert!(note_create_body(&note(" ", "\n")).is_err());
+        assert!(note_create_body(&note(&"a".repeat(501), "")).is_err());
+        assert!(note_create_body(&note("a", &"a".repeat(20_001))).is_err());
+        let mut unsafe_project = note("a", "");
+        unsafe_project.project_id = Some("../x".into());
+        assert!(note_create_body(&unsafe_project).is_err());
+    }
 
     #[test]
     fn task_body_uses_parser_fields_and_ignores_unknown_fields() {

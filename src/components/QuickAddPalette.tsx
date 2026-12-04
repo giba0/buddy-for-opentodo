@@ -6,8 +6,12 @@ import {
   type CaptureSuggestion,
   type CaptureSuggestions,
 } from "./captureSuggestions";
+import { isCommandLine, matchingCommands, typedCommand, type PaletteCommand } from "./commands";
+import { NoteComposer } from "./NoteComposer";
+import { MOD_KEY } from "./platform";
 import { createPreviewBudget } from "./previewBudget";
 import { rebaseQuickAddChips, retainPreviewChips, type QuickAddChip } from "./quickAddChips";
+import { SuggestionList } from "./SuggestionList";
 
 type QuickAddPreview = {
   title: string;
@@ -171,8 +175,6 @@ function chipHue(kind: string, text: string): string {
   return CHIP_HUES[kind] ?? "slate";
 }
 
-const IS_MAC = /mac/i.test(navigator.platform);
-
 declare global {
   interface Window {
     __OPEN_TODO_DESKTOP_CAPTURE__?: boolean;
@@ -198,6 +200,9 @@ export function QuickAddPalette() {
   const [accountConnected, setAccountConnected] = useState<boolean | null>(null);
   const [caret, setCaret] = useState<number | null>(null);
   const [previewRetry, setPreviewRetry] = useState(0);
+  // Null while capturing a task; a note keeps its own draft until it is saved or left.
+  const [noteTitle, setNoteTitle] = useState<string | null>(null);
+  const [activeCommand, setActiveCommand] = useState(0);
   const [suggestions, setSuggestions] = useState<CaptureSuggestions | null>(null);
   const [suggestionsClosedAt, setSuggestionsClosedAt] = useState<number | null>(null);
   const [activeSuggestion, setActiveSuggestion] = useState(0);
@@ -329,6 +334,10 @@ export function QuickAddPalette() {
   const createTask = useCallback(async (openAfterCreate: boolean) => {
     const taskLine = line.trim();
     if (!taskLine || submitting) return;
+    if (isCommandLine(taskLine)) {
+      setStatus("Unknown command. Type > to list the available commands.");
+      return;
+    }
     if (accountConnected !== true) {
       setStatus("Connect your OpenTodo account before adding tasks.");
       return;
@@ -383,11 +392,45 @@ export function QuickAddPalette() {
   );
   const suggestionListId = "capture-token-suggestions";
 
+  const commands = useMemo(() => matchingCommands(line), [line]);
+  const commandsOpen = commands.length > 0 && suggestionsClosedAt !== 0;
+  const commandIndex = Math.min(activeCommand, commands.length - 1);
+  const commandListId = "capture-commands";
+
+  const resetTask = useCallback(() => {
+    pendingRequest.current = null;
+    setLine("");
+    setCaret(0);
+    setSuggestionsClosedAt(null);
+    setSelectedLabels([]);
+    setPreview(null);
+    setPreviewLine("");
+    setPreviewError("");
+    setActiveCommand(0);
+  }, []);
+
+  function runCommand(command: PaletteCommand, rest: string) {
+    resetTask();
+    setStatus("");
+    if (command.id === "note") setNoteTitle(rest);
+  }
+
+  const leaveNote = useCallback((nextStatus = "") => {
+    setNoteTitle(null);
+    setStatus(nextStatus);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, []);
+
   useEffect(() => {
+    if (noteTitle !== null) return;
     const handleWindowKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (commandsOpen) {
+        setSuggestionsClosedAt(0);
+        return;
+      }
       if (suggestionsOpen && visibleSuggestions.length > 0 && tokenAtCaret) {
         setSuggestionsClosedAt(tokenAtCaret.start);
         return;
@@ -397,21 +440,13 @@ export function QuickAddPalette() {
 
     window.addEventListener("keydown", handleWindowKeyDown, true);
     return () => window.removeEventListener("keydown", handleWindowKeyDown, true);
-  }, [dismiss, suggestionsOpen, tokenAtCaret, visibleSuggestions.length]);
+  }, [commandsOpen, dismiss, noteTitle, suggestionsOpen, tokenAtCaret, visibleSuggestions.length]);
 
   useEffect(() => {
-    if (!suggestionsOpen || visibleSuggestions.length === 0) return;
-    const activeOption = document.getElementById(
-      `${suggestionListId}-${Math.min(activeSuggestion, visibleSuggestions.length - 1)}`,
-    );
-    activeOption?.scrollIntoView({ block: "nearest" });
-  }, [activeSuggestion, suggestionListId, suggestionsOpen, visibleSuggestions.length]);
-
-  useEffect(() => {
-    if (suggestionsClosedAt !== null && tokenAtCaret?.start !== suggestionsClosedAt) {
+    if (!isCommandLine(line) && suggestionsClosedAt !== null && tokenAtCaret?.start !== suggestionsClosedAt) {
       setSuggestionsClosedAt(null);
     }
-  }, [suggestionsClosedAt, tokenAtCaret?.start]);
+  }, [line, suggestionsClosedAt, tokenAtCaret?.start]);
 
   function trackCaret(input = inputRef.current) {
     setCaret(input ? input.selectionStart : null);
@@ -445,6 +480,18 @@ export function QuickAddPalette() {
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing) return;
+    if (commandsOpen) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        setActiveCommand((commandIndex + (event.key === "ArrowDown" ? 1 : commands.length - 1)) % commands.length);
+        return;
+      }
+      if (event.key === "Enter" || event.key === "Tab") {
+        event.preventDefault();
+        runCommand(commands[commandIndex]!, "");
+        return;
+      }
+    }
     if (suggestionsOpen && visibleSuggestions.length > 0) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
@@ -499,6 +546,16 @@ export function QuickAddPalette() {
             </button>
           </div>
         )}
+        {noteTitle !== null ? (
+          <NoteComposer
+            initialTitle={noteTitle}
+            accountConnected={accountConnected === true}
+            suggestions={suggestions}
+            onExit={leaveNote}
+            onDismiss={dismiss}
+          />
+        ) : (
+        <>
         <form
           onSubmit={(event) => {
             event.preventDefault();
@@ -522,8 +579,13 @@ export function QuickAddPalette() {
                 aria-busy={submitting}
                 onChange={(event) => {
                   const nextLine = event.currentTarget.value;
+                  const command = typedCommand(nextLine);
+                  if (command) {
+                    runCommand(command.command, command.rest);
+                    return;
+                  }
                   const trimmed = nextLine.trim();
-                  pendingRequest.current = trimmed
+                  pendingRequest.current = trimmed && !isCommandLine(nextLine)
                     ? { line: trimmed, key: crypto.randomUUID() }
                     : null;
                   const tokens = new Set(
@@ -554,51 +616,41 @@ export function QuickAddPalette() {
                 role="combobox"
                 aria-autocomplete="list"
                 aria-haspopup="listbox"
-                aria-expanded={suggestionsOpen && visibleSuggestions.length > 0}
-                aria-controls={suggestionsOpen && visibleSuggestions.length > 0 ? suggestionListId : undefined}
-                aria-activedescendant={suggestionsOpen && visibleSuggestions.length > 0
-                  ? `${suggestionListId}-${Math.min(activeSuggestion, visibleSuggestions.length - 1)}`
-                  : undefined}
+                aria-expanded={commandsOpen || (suggestionsOpen && visibleSuggestions.length > 0)}
+                aria-controls={commandsOpen ? commandListId
+                  : suggestionsOpen && visibleSuggestions.length > 0 ? suggestionListId : undefined}
+                aria-activedescendant={commandsOpen ? `${commandListId}-${commandIndex}`
+                  : suggestionsOpen && visibleSuggestions.length > 0
+                    ? `${suggestionListId}-${Math.min(activeSuggestion, visibleSuggestions.length - 1)}`
+                    : undefined}
                 autoComplete="off"
                 spellCheck
                 maxLength={2000}
               />
               {suggestionsOpen && tokenAtCaret && visibleSuggestions.length > 0 && (
-                <div className="capture-suggestions-popover" data-kind={tokenAtCaret.kind}>
-                  <ul
-                    className="capture-suggestions-list"
-                    id={suggestionListId}
-                    role="listbox"
-                    aria-label={tokenAtCaret.kind === "project" ? "Projects" : "Labels"}
-                  >
-                    {visibleSuggestions.map((suggestion, index) => (
-                      <li key={`${tokenAtCaret.kind}-${suggestion.id}`} role="presentation">
-                        <button
-                          id={`${suggestionListId}-${index}`}
-                          className="capture-suggestion-option"
-                          type="button"
-                          role="option"
-                          aria-selected={index === Math.min(activeSuggestion, visibleSuggestions.length - 1)}
-                          onMouseDown={(event) => {
-                            event.preventDefault();
-                            chooseSuggestion(suggestion);
-                          }}
-                          onMouseEnter={() => setActiveSuggestion(index)}
-                        >
-                          <span
-                            className={`capture-suggestion-mark ${tokenAtCaret.kind}`}
-                            aria-hidden="true"
-                            style={suggestion.color ? { backgroundColor: suggestion.color } : undefined}
-                          />
-                          <span className="capture-suggestion-name">{suggestion.label}</span>
-                          {suggestion.secondary && (
-                            <span className="capture-suggestion-path">{suggestion.secondary}</span>
-                          )}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                <SuggestionList
+                  id={suggestionListId}
+                  label={tokenAtCaret.kind === "project" ? "Projects" : "Labels"}
+                  items={visibleSuggestions.map((suggestion) => ({
+                    id: suggestion.id,
+                    name: suggestion.label,
+                    detail: suggestion.secondary,
+                    color: suggestion.color,
+                  }))}
+                  activeIndex={Math.min(activeSuggestion, visibleSuggestions.length - 1)}
+                  onActivate={setActiveSuggestion}
+                  onChoose={(index) => chooseSuggestion(visibleSuggestions[index]!)}
+                />
+              )}
+              {commandsOpen && (
+                <SuggestionList
+                  id={commandListId}
+                  label="Commands"
+                  items={commands.map((command) => ({ id: command.id, name: command.name, detail: command.hint, shortcut: `>${command.alias}` }))}
+                  activeIndex={commandIndex}
+                  onActivate={setActiveCommand}
+                  onChoose={(index) => runCommand(commands[index]!, "")}
+                />
               )}
             </div>
             <button
@@ -613,7 +665,7 @@ export function QuickAddPalette() {
             <button
               className="capture-submit"
               type="submit"
-              disabled={!line.trim() || submitting || accountConnected !== true}
+              disabled={!line.trim() || isCommandLine(line) || submitting || accountConnected !== true}
               title="Add task (Enter)"
             >
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 5v3.5a3 3 0 0 1-3 3h-8m0 0L8 8m-3.5 3.5L8 15" /></svg>
@@ -637,10 +689,13 @@ export function QuickAddPalette() {
         </div>
 
         <footer className="capture-footer">
+          <span className="capture-key-help capture-command-hint"><kbd>&gt;</kbd> Commands</span>
           <span className="capture-key-help"><kbd>Enter</kbd> Add</span>
-          <span className="capture-key-help"><kbd>{IS_MAC ? "⌘" : "Ctrl"}</kbd><kbd>Enter</kbd> Add and open</span>
+          <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> Add and open</span>
           <span className="capture-key-help"><kbd>Esc</kbd> Close</span>
         </footer>
+        </>
+        )}
       </section>
     </main>
   );

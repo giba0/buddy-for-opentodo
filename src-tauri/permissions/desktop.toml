@@ -16,4 +16,4 @@ commands.allow = ["get_capture_shortcut", "set_capture_shortcut", "get_show_main
 [[permission]]
 identifier = "allow-capture-commands"
 description = "Allow the Quick Add window to preview and create tasks using OpenTodo."
-commands.allow = ["capture_window_ready", "capture_account_connected", "capture_suggestions", "preview_quick_add", "create_quick_add", "open_account_setup", "open_configured_pwa", "open_task_in_pwa", "dismiss_capture_window"]
+commands.allow = ["capture_window_ready", "capture_account_connected", "capture_suggestions", "preview_quick_add", "create_quick_add", "create_note", "set_capture_expanded", "open_account_setup", "open_configured_pwa", "open_task_in_pwa", "open_note_in_pwa", "dismiss_capture_window"]
