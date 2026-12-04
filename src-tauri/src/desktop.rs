@@ -594,9 +594,6 @@ fn reveal_capture_panel_if_requested(app: &AppHandle, window: &WebviewWindow) {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
-fn reveal_capture_panel_if_requested(_app: &AppHandle, _window: &WebviewWindow) {}
-
 fn open_external_url(url: &Url) -> Result<(), String> {
     if !matches!(url.scheme(), "https" | "http")
         || url.host_str().is_none()
