@@ -146,10 +146,11 @@ fn is_time(value: &str) -> bool {
     value.len() == 5 && chrono::NaiveTime::parse_from_str(value, "%H:%M").is_ok()
 }
 
-/// Words such as "tomorrow" need OpenTodo to read them; anything that starts
-/// like a calendar date does not.
+/// Words such as "tomorrow" or "3 Feb" need OpenTodo to read them; anything
+/// shaped like a written calendar date does not.
 fn is_date_words(value: &str) -> bool {
-    !value.starts_with(|first: char| first.is_ascii_digit())
+    let year = value.bytes().take_while(u8::is_ascii_digit).count();
+    !(year == 4 && value.as_bytes().get(4) == Some(&b'-'))
 }
 
 fn resolve_date(value: &str, parsed_due: Option<&Value>) -> Result<String, String> {
@@ -224,6 +225,14 @@ fn edit_fields(edit: &TaskEdit, task: &Value, parsed_due: Option<&Value>) -> Res
             // A new date keeps the time and zone the task already had.
             let mut due = current.cloned().unwrap_or_else(|| json!({}));
             due["date"] = json!(resolve_date(value, parsed_due)?);
+            // Words such as "fri at 15:00" carry a time as well.
+            let time = parsed_due
+                .filter(|_| is_date_words(value))
+                .and_then(|parsed| parsed.get("time"))
+                .and_then(Value::as_str);
+            if let Some(time) = time.filter(|time| is_time(time)) {
+                due["time"] = json!(time);
+            }
             reschedule(due)
         }
         TaskEdit::DueTime { value } => {
@@ -430,7 +439,17 @@ pub async fn set_task_completed(
 mod tests {
     use serde_json::json;
 
-    use super::{edit_fields, has_subtasks, task_detail, TaskEdit};
+    use super::{edit_fields, has_subtasks, is_date_words, task_detail, TaskEdit};
+
+    #[test]
+    fn only_written_calendar_dates_skip_the_parser() {
+        for words in ["tomorrow", "next fri at 15:00", "3 Feb", "3/11", "2 weeks"] {
+            assert!(is_date_words(words), "{words}");
+        }
+        for date in ["2026-12-31", "2026-13-40"] {
+            assert!(!is_date_words(date), "{date}");
+        }
+    }
 
     #[test]
     fn writes_only_the_edited_field() {

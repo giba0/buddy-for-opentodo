@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { CaptureSuggestions } from "./captureSuggestions";
 import { isoDate } from "./lineTokens";
 import { MOD_KEY } from "./platform";
-import { Choices, DateMenu, PRIORITIES, type DueChange } from "./QuickToolbar";
+import { DateMenu, FilterChoices, PRIORITIES, type DueChange } from "./QuickToolbar";
+import { arrowFocus } from "./ShortcutHelp";
 import type { TaskDetail, TaskEdit } from "./taskModel";
 
 export type TaskMenu = "date" | "priority" | "label" | "project" | "add" | "deadline" | "link";
@@ -74,12 +75,13 @@ export function PropertyList({ task, change, suggestions, timer, onTimer, onOpen
   const project = suggestions?.projects.find((candidate) => candidate.id === task.projectId);
   const labels = suggestions?.labels.filter((label) => task.labelIds.includes(label.id)) ?? [];
   const overdue = !task.completed && task.due !== null && task.due.slice(0, 10) < isoDate(new Date());
-  const row = (menu: TaskMenu, name: string, value: React.ReactNode) => (
+  const row = (menu: TaskMenu, name: string, value: React.ReactNode, keys: string) => (
     <button type="button" className="task-property" data-change={change?.row === menu ? (change.saved ? "saved" : "saving") : undefined} onClick={() => onOpen(menu)}>
       <span>{name}</span>
       <span>
         {value}
         {change?.row === menu && <small>{change.saved ? "✓ Saved" : "Saving…"}</small>}
+        <kbd>{keys}</kbd>
       </span>
     </button>
   );
@@ -87,15 +89,15 @@ export function PropertyList({ task, change, suggestions, timer, onTimer, onOpen
 
   return (
     <div className="task-properties">
-      {row("date", "Do", task.due ? <b data-overdue={overdue || undefined}>{formatDue(task.due)}</b> : empty("No date"))}
+      {row("date", "Do", task.due ? <b data-overdue={overdue || undefined}>{formatDue(task.due)}</b> : empty("No date"), "s")}
       {row("priority", "Priority", task.priority < 4
         ? <><Dot hue={PRIORITIES[task.priority - 1]!.hue} />{PRIORITIES[task.priority - 1]!.name}</>
-        : empty("None"))}
+        : empty("None"), "1–4")}
       {row("label", "Labels", labels.length > 0
         ? labels.map((label) => <span className="capture-chip" data-hue="cyan" key={label.id}>{label.name}</span>)
-        : empty("None"))}
-      {row("project", "Project", project ? <><Dot color={project.color} />{project.name}</> : empty(task.projectId ? "Unknown project" : "Inbox"))}
-      {task.deadline && row("deadline", "Deadline", formatDay(task.deadline))}
+        : empty("None"), "⇧L")}
+      {row("project", "Project", project ? <><Dot color={project.color} />{project.name}</> : empty(task.projectId ? "Unknown project" : "Inbox"), "m")}
+      {task.deadline && row("deadline", "Deadline", formatDay(task.deadline), "d")}
       {task.recurrence && (
         <div className="task-property">
           <span>Repeat</span>
@@ -104,7 +106,7 @@ export function PropertyList({ task, change, suggestions, timer, onTimer, onOpen
       )}
       <button type="button" className="task-property" disabled={timer === null} onClick={onTimer}>
         <span>Timer</span>
-        <span>{timer ? <b data-running>● Running · Stop</b> : <em>Start</em>}<kbd>{MOD_KEY}T</kbd></span>
+        <span>{timer ? <b data-running>● Running · Stop</b> : <em>Start</em>}<kbd>y</kbd></span>
       </button>
       <button type="button" className="task-add" onClick={() => onOpen("add")}>+ Add</button>
     </div>
@@ -127,10 +129,13 @@ export function PropertySheet({ menu, task, suggestions, onClose, onOpen, onEdit
   const [link, setLink] = useState("");
   const [adding, setAdding] = useState(false);
   const linkKey = useRef("");
-  const backRef = useRef<HTMLButtonElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
+  // Lists without a field of their own start on the saved choice.
   useEffect(() => {
-    if (menu !== "link") backRef.current?.focus();
+    if (menu !== "priority" && menu !== "add") return;
+    const list = listRef.current;
+    (list?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? list?.querySelector<HTMLElement>("button"))?.focus();
   }, [menu]);
 
   const choose = (edit: TaskEdit) => {
@@ -160,10 +165,19 @@ export function PropertySheet({ menu, task, suggestions, onClose, onOpen, onEdit
 
   return (
     <section className="task-sheet" aria-label={TITLES[menu]}>
-      <button type="button" className="task-sheet-title" ref={backRef} onClick={onClose}>‹ {TITLES[menu]}</button>
+      <button type="button" className="task-sheet-title" onClick={onClose}>‹ {TITLES[menu]}</button>
       {current && <span className="task-sheet-current">{current}</span>}
-      <div className="toolbar-popover">
-        {menu === "date" && <DateMenu onDue={due} selected={{ date: dueDay, time: dueTime }} />}
+      <div
+        className="toolbar-popover"
+        ref={listRef}
+        onKeyDown={(event) => {
+          if (menu === "priority" && ["1", "2", "3", "4"].includes(event.key) && !event.metaKey && !event.ctrlKey) {
+            event.preventDefault();
+            choose({ field: "priority", value: Number(event.key) });
+          } else if (menu === "priority" || menu === "add") arrowFocus(event);
+        }}
+      >
+        {menu === "date" && <DateMenu autoFocus onDue={due} selected={{ date: dueDay, time: dueTime }} />}
         {menu === "priority" && PRIORITIES.map((priority, index) => (
           <button type="button" className="toolbar-item" key={priority.token} aria-pressed={task.priority === index + 1} onClick={() => choose({ field: "priority", value: index + 1 })}>
             <i aria-hidden="true" data-hue={priority.hue} />
@@ -171,7 +185,8 @@ export function PropertySheet({ menu, task, suggestions, onClose, onOpen, onEdit
           </button>
         ))}
         {menu === "label" && (
-          <Choices
+          <FilterChoices
+            label="Find a label"
             items={(suggestions?.labels ?? []).map(asChoice)}
             empty="No labels yet."
             selected={(label) => task.labelIds.includes(label.id)}
@@ -179,7 +194,8 @@ export function PropertySheet({ menu, task, suggestions, onClose, onOpen, onEdit
           />
         )}
         {menu === "project" && (
-          <Choices
+          <FilterChoices
+            label="Find a project"
             items={[{ id: "", label: "Inbox", token: "", color: null }, ...(suggestions?.projects ?? []).map(asChoice)]}
             empty="No projects yet."
             selected={(project) => (task.projectId ?? "") === project.id}
@@ -197,6 +213,7 @@ export function PropertySheet({ menu, task, suggestions, onClose, onOpen, onEdit
         )}
         {menu === "deadline" && (
           <DateMenu
+            autoFocus
             onDue={(change) => choose({ field: "deadline", value: change.date ?? null })}
             selected={{ date: task.deadline, time: null }}
             withTime={false}

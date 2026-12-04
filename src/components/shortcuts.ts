@@ -1,0 +1,117 @@
+/** Keys shared with the OpenTodo web app, so the same habits work in both. */
+
+export type PlannerView = "today" | "upcoming" | "inbox";
+
+export type Destination = PlannerView | "settings";
+
+/** The second key of "g", as in OpenTodo. */
+export const GO_TO: readonly { key: string; to: Destination; name: string }[] = [
+  { key: "t", to: "today", name: "Today" },
+  { key: "u", to: "upcoming", name: "Upcoming" },
+  { key: "i", to: "inbox", name: "Inbox" },
+  { key: "s", to: "settings", name: "Settings" },
+];
+
+export type KeyPress = { key: string; metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean };
+
+export type ChordStep = {
+  /** Whether a second key is awaited after this one. */
+  pending: boolean;
+  /** Whether the key was used up by the chord. */
+  used: boolean;
+  to?: Destination;
+};
+
+export function chordStep(pending: boolean, press: KeyPress): ChordStep {
+  if (press.metaKey || press.ctrlKey || press.altKey) return { pending: false, used: false };
+  if (!pending) return press.key === "g" ? { pending: true, used: true } : { pending: false, used: false };
+  // Holding Shift on the way to the second key must not cancel the chord.
+  if (press.key === "Shift") return { pending: true, used: false };
+  const to = GO_TO.find((item) => item.key === press.key.toLowerCase())?.to;
+  // Any other key ends the chord without doing something unexpected.
+  return { pending: false, used: true, to };
+}
+
+type TargetLike = { tagName?: string; type?: string; isContentEditable?: boolean };
+
+/** Single-key shortcuts never fire while text is being typed. */
+export function isTyping(target: unknown): boolean {
+  const element = target as TargetLike | null;
+  if (!element) return false;
+  if (element.isContentEditable) return true;
+  if (element.tagName === "TEXTAREA" || element.tagName === "SELECT") return true;
+  return element.tagName === "INPUT" && !["button", "checkbox", "radio", "submit"].includes(element.type ?? "");
+}
+
+export type Box = { left: number; top: number; width: number; height: number };
+
+export type Direction = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";
+
+/** The closest box in the direction of an arrow key, or -1 when there is none. */
+export function nextBox(boxes: readonly Box[], from: number, direction: Direction): number {
+  const origin = boxes[from];
+  if (!origin) return -1;
+  const vertical = direction === "ArrowUp" || direction === "ArrowDown";
+  const sign = direction === "ArrowDown" || direction === "ArrowRight" ? 1 : -1;
+  const middle = (box: Box) => ({ x: box.left + box.width / 2, y: box.top + box.height / 2 });
+  const start = middle(origin);
+  let best = -1;
+  let bestScore = Infinity;
+  boxes.forEach((box, index) => {
+    if (index === from) return;
+    const point = middle(box);
+    const along = (vertical ? point.y - start.y : point.x - start.x) * sign;
+    const across = Math.abs(vertical ? point.x - start.x : point.y - start.y);
+    // Sideways moves stay on their row.
+    if (along <= 2 || (!vertical && across > origin.height / 2)) return;
+    // The nearest row wins first, then the nearest column in it.
+    const score = along * 1000 + across;
+    if (score < bestScore) {
+      best = index;
+      bestScore = score;
+    }
+  });
+  return best;
+}
+
+export type ShortcutSection = { name: string; keys: readonly (readonly [string, string])[] };
+
+const GO_SECTION: ShortcutSection = {
+  name: "Go to",
+  keys: GO_TO.map((item) => [`g ${item.key}`, item.name] as const),
+};
+
+const TASK_KEYS: ShortcutSection["keys"] = [
+  ["c", "Complete or reopen"],
+  ["1 – 4", "Priority"],
+  ["s", "Schedule (do date)"],
+  ["d", "Deadline"],
+  ["⇧ L", "Labels"],
+  ["m", "Move to a project"],
+  ["y", "Start or stop the timer"],
+];
+
+export function plannerShortcuts(mod: string): ShortcutSection[] {
+  return [
+    {
+      name: "Tasks in the list",
+      keys: [["j / k", "Move down and up"], ["Enter", "Open the task"], ...TASK_KEYS, ["F2", "Edit the title"]],
+    },
+    GO_SECTION,
+    {
+      name: "Everywhere",
+      keys: [["q", "Add a task"], [`${mod} K`, "Find a task"], [`${mod} Z`, "Undo a completion"], [`${mod} R`, "Refresh"], ["Esc", "Back to Quick Add"], ["?", "This list"]],
+    },
+  ];
+}
+
+export function taskShortcuts(mod: string): ShortcutSection[] {
+  return [
+    { name: "This task", keys: [...TASK_KEYS, ["+", "Add a deadline or link"]] },
+    {
+      name: "Text",
+      keys: [["F2", "Edit the title"], ["Enter", "Edit the description"], ["Esc", "Leave the field, then go back"], [`${mod} Enter`, "Save"], [`${mod} O`, "Open in OpenTodo"]],
+    },
+    { name: "Pickers", keys: [["Type", "Filter, or write a date such as “next fri”"], ["Arrows", "Move"], ["Enter", "Choose"], ["Esc", "Close"]] },
+  ];
+}

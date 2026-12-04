@@ -7,7 +7,9 @@ import { byDay, minutesText, movable, type PlanRow } from "./plannerModel";
 import { DateMenu, type DueChange } from "./QuickToolbar";
 import { type Running, useTimerClock } from "./RunningTimer";
 import { PRIORITY_HUES } from "./SearchPanel";
-import { formatDay } from "./TaskProperties";
+import { GoCard, ShortcutSheet, useGoChord } from "./ShortcutHelp";
+import { isTyping, plannerShortcuts, type Destination, type PlannerView } from "./shortcuts";
+import { formatDay, type TaskMenu } from "./TaskProperties";
 import { TaskView } from "./TaskView";
 
 type PlannerData = {
@@ -24,7 +26,7 @@ type PlannerData = {
   timer: Running | null;
 };
 
-type View = "today" | "upcoming" | "inbox";
+type View = PlannerView;
 
 type Group = {
   key: string;
@@ -37,10 +39,10 @@ type Group = {
 
 type Toast = { text: string; undo?: PlanRow; failed?: boolean };
 
-const VIEWS: { id: View; name: string; icon: string }[] = [
-  { id: "today", name: "Today", icon: "M10 6.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7ZM10 2.500v1.500M10 16v1.500M2.500 10H4M16 10h1.500M4.700 4.700l1 1M14.300 14.300l1 1M15.300 4.700l-1 1M5.700 14.300l-1 1" },
-  { id: "upcoming", name: "Upcoming", icon: "M4 5.500h12V16H4ZM4 8.500h12M7 3.500v3M13 3.500v3" },
-  { id: "inbox", name: "Inbox", icon: "M3.500 11.500 5.500 4h9l2 7.500V16h-13ZM3.500 11.500H7l1 2h4l1-2h3.500" },
+const VIEWS: { id: View; key: string; name: string; icon: string }[] = [
+  { id: "today", key: "t", name: "Today", icon: "M10 6.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7ZM10 2.500v1.500M10 16v1.500M2.500 10H4M16 10h1.500M4.700 4.700l1 1M14.300 14.300l1 1M15.300 4.700l-1 1M5.700 14.300l-1 1" },
+  { id: "upcoming", key: "u", name: "Upcoming", icon: "M4 5.500h12V16H4ZM4 8.500h12M7 3.500v3M13 3.500v3" },
+  { id: "inbox", key: "i", name: "Inbox", icon: "M3.500 11.500 5.500 4h9l2 7.500V16h-13ZM3.500 11.500H7l1 2h4l1-2h3.500" },
 ];
 
 const CHECK = "M5.5 10.5l3 3 6-6.5";
@@ -92,24 +94,29 @@ function TimerChip({ timer, onOpen, onStop }: { timer: Running; onOpen: () => vo
   );
 }
 
-export function Planner({ pinned, onTogglePin, onUnsaved, onQuickAdd, onSettings, onClose }: {
+export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAdd, onFind, onSettings, onClose }: {
+  initialView: PlannerView;
   pinned: boolean;
   onTogglePin: () => void;
   onUnsaved: (unsaved: boolean) => void;
   onQuickAdd: () => void;
+  onFind: () => void;
   onSettings: () => void;
   onClose: () => void;
 }) {
   const [data, setData] = useState<PlannerData | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<View>("today");
+  const [view, setView] = useState<View>(initialView);
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<Toast | null>(null);
-  const [opened, setOpened] = useState<string | null>(null);
-  const [dating, setDating] = useState<{ id: string; top: number; left: number } | null>(null);
+  const [opened, setOpened] = useState<{ id: string; start?: TaskMenu | "title" } | null>(null);
+  const [dating, setDating] = useState<{ id: string; top: number; left: number; deadline: boolean } | null>(null);
+  const [help, setHelp] = useState(false);
+  const chord = useGoChord();
+  const lastIndex = useRef(0);
   const [confirmMove, setConfirmMove] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
   const latestLoad = useRef(0);
@@ -195,15 +202,21 @@ export function Planner({ pinned, onTogglePin, onUnsaved, onQuickAdd, onSettings
     return { text: running ? `Timer started on “${row.title}”.` : "Timer stopped." };
   }, "Could not switch the timer.");
 
-  const reschedule = (row: PlanRow, change: DueChange) => {
+  const setPriority = (row: PlanRow, priority: number) => void act(row.id, async () => {
+    await invoke("update_task", { taskId: row.id, edit: { field: "priority", value: priority } });
+    return { text: priority < 4 ? `Priority ${priority} on “${row.title}”.` : `Priority removed from “${row.title}”.` };
+  }, "Could not change the priority.");
+
+  const reschedule = (row: PlanRow, change: DueChange, deadline: boolean) => {
     setDating(null);
-    const edit = change.date === null ? { field: "dueClear" }
+    const edit = deadline ? { field: "deadline", value: change.date ?? null }
+      : change.date === null ? { field: "dueClear" }
       : change.date !== undefined ? { field: "dueDate", value: change.date }
         : change.time ? { field: "dueTime", value: change.time } : null;
     if (!edit) return;
     void act(row.id, async () => {
       await invoke("update_task", { taskId: row.id, edit });
-      return { text: "Date saved." };
+      return { text: deadline ? "Deadline saved." : "Date saved." };
     }, "Could not change the date.");
   };
 
@@ -230,13 +243,13 @@ export function Planner({ pinned, onTogglePin, onUnsaved, onQuickAdd, onSettings
       : { text: `Moved ${moved} ${moved === 1 ? "task" : "tasks"} to today.` });
   };
 
-  const openDates = (row: PlanRow, anchor: HTMLElement) => {
-    if (row.recurring) {
+  const openDates = (row: PlanRow, anchor: HTMLElement, deadline = false) => {
+    if (row.recurring && !deadline) {
       setToast({ text: "Change the dates of a repeating task in OpenTodo." });
       return;
     }
     const box = anchor.getBoundingClientRect();
-    setDating({ id: row.id, top: box.bottom + 4, left: Math.max(8, box.right - 280) });
+    setDating({ id: row.id, top: box.bottom + 4, left: Math.max(8, box.right - 280), deadline });
   };
 
   // Keeps the calendar inside the window, above the row when there is no room below.
@@ -265,35 +278,87 @@ export function Planner({ pinned, onTogglePin, onUnsaved, onQuickAdd, onSettings
     setConfirmMove(false);
   };
 
+  // A row is always selected, so that keys act at once; when it leaves the list
+  // its neighbour takes over.
+  const visibleKey = visible.map((row) => row.id).join(" ");
+  useEffect(() => {
+    const index = visible.findIndex((row) => row.id === selected);
+    if (index >= 0) lastIndex.current = index;
+    else if (visible.length > 0) setSelected(visible[Math.min(lastIndex.current, visible.length - 1)]!.id);
+  }, [selected, visibleKey]);
+
+  const select = (id: string) => {
+    setSelected(id);
+    document.getElementById(`plan-${id}`)?.scrollIntoView({ block: "nearest" });
+  };
+
+  const goTo = (to: Destination) => {
+    chord.cancel();
+    if (to === "settings") onSettings();
+    else changeView(to);
+  };
+
+  const undo = () => {
+    const row = toast?.undo;
+    if (!row) return;
+    setToast(null);
+    setCompleted(row, false);
+  };
+
+  const rowKey = (event: KeyboardEvent, row: PlanRow): boolean => {
+    if (busy.has(row.id)) return false;
+    const anchor = () => document.querySelector<HTMLElement>(`#plan-${CSS.escape(row.id)} .plan-date`);
+    if (event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) setOpened({ id: row.id });
+    else if (event.key === "c") setCompleted(row, !row.completed);
+    else if (event.key === "y") toggleTimer(row);
+    else if (["1", "2", "3", "4"].includes(event.key)) setPriority(row, Number(event.key));
+    else if (event.key === "s" || event.key === "d") {
+      const button = anchor();
+      if (button && !row.completed) openDates(row, button, event.key === "d");
+    } else if (event.key === "L") setOpened({ id: row.id, start: "label" });
+    else if (event.key === "m") setOpened({ id: row.id, start: "project" });
+    else if (event.key === "F2") setOpened({ id: row.id, start: "title" });
+    else return false;
+    return true;
+  };
+
   useEffect(() => {
     // An open task handles its own keys.
     if (opened) return;
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing) return;
       const modifier = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
       const index = visible.findIndex((row) => row.id === selected);
       const row = visible[index];
-      if (event.key === "Escape") {
-        if (event.defaultPrevented) return;
-        if (dating || confirmMove) {
-          setDating(null);
-          setConfirmMove(false);
-        } else onQuickAdd();
-      } else if (dating) return;
-      else if (!modifier && ["1", "2", "3"].includes(event.key)) changeView(VIEWS[Number(event.key) - 1]!.id);
-      else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-        const next = index < 0 ? 0 : index + (event.key === "ArrowDown" ? 1 : -1);
+      if (help) {
+        if (event.key === "Escape" || event.key === "?") setHelp(false);
+        else if (modifier) return;
+      } else if (dating || confirmMove) {
+        if (event.key !== "Escape") return;
+        setDating(null);
+        setConfirmMove(false);
+      } else if (event.key === "Escape") {
+        if (chord.pending) chord.cancel();
+        else onQuickAdd();
+      } else if (modifier) {
+        if (key === "d" && row) setCompleted(row, !row.completed);
+        else if (key === "t" && row) toggleTimer(row);
+        else if (key === "n") onQuickAdd();
+        else if (key === "k") onFind();
+        else if (key === "r") void load();
+        else if (key === "z" && toast?.undo) undo();
+        else return;
+      } else if (event.altKey || isTyping(event.target)) return;
+      else if (chord.handle(event, goTo)) return;
+      else if (["ArrowDown", "ArrowUp", "j", "k"].includes(event.key)) {
+        const down = event.key === "ArrowDown" || event.key === "j";
+        const next = index < 0 ? 0 : index + (down ? 1 : -1);
         const target = visible[Math.max(0, Math.min(next, visible.length - 1))];
-        if (target) {
-          setSelected(target.id);
-          document.getElementById(`plan-${target.id}`)?.scrollIntoView({ block: "nearest" });
-        }
-      } else if (event.key === "Enter" && row && !(event.target instanceof HTMLButtonElement)) setOpened(row.id);
-      else if (modifier && key === "d" && row) setCompleted(row, !row.completed);
-      else if (modifier && key === "t" && row) toggleTimer(row);
-      else if (modifier && key === "n") onQuickAdd();
-      else if (modifier && key === "r") void load();
-      else return;
+        if (target) select(target.id);
+      } else if (event.key === "q") onQuickAdd();
+      else if (event.key === "?") setHelp(true);
+      else if (!row || !rowKey(event, row)) return;
       event.preventDefault();
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -349,14 +414,14 @@ export function Planner({ pinned, onTogglePin, onUnsaved, onQuickAdd, onSettings
           data-hue={PRIORITY_HUES[row.priority - 1]}
           data-priority={row.priority}
           aria-label={`${row.completed ? "Reopen" : "Complete"} ${row.title}`}
-          title={row.completed ? "Reopen" : "Complete"}
+          title={`${row.completed ? "Reopen" : "Complete"} (c)`}
           disabled={busy.has(row.id)}
           onClick={() => setCompleted(row, !row.completed)}
         >
           <Icon path={CHECK} />
         </button>
         <span className="plan-time" data-late={late || undefined}>{row.time}</span>
-        <button type="button" className="plan-title" onClick={() => setOpened(row.id)}>
+        <button type="button" className="plan-title" onClick={() => setOpened({ id: row.id })}>
           <span>
             {row.title}
             {row.recurring && <i title="Repeats" aria-label="Repeats">↻</i>}
@@ -388,7 +453,7 @@ export function Planner({ pinned, onTogglePin, onUnsaved, onQuickAdd, onSettings
           data-empty={!dueDay || undefined}
           disabled={row.completed || busy.has(row.id)}
           aria-label={`Change the date of ${row.title}`}
-          title="Change the date"
+          title="Change the date (s)"
           onClick={(event) => openDates(row, event.currentTarget)}
         >
           <Icon path="M4 5.500h12V16H4ZM4 8.500h12M7 3.500v3M13 3.500v3" />
@@ -400,7 +465,7 @@ export function Planner({ pinned, onTogglePin, onUnsaved, onQuickAdd, onSettings
           data-timed={timed || undefined}
           disabled={busy.has(row.id) || (row.completed && !timed)}
           aria-label={`${timed ? "Stop" : "Start"} the timer on ${row.title}`}
-          title={`${timed ? "Stop" : "Start"} timer (${MOD_KEY}T)`}
+          title={`${timed ? "Stop" : "Start"} timer (y)`}
           onClick={() => toggleTimer(row)}
         >
           <Icon path={timed ? "M6.500 6.500h7v7h-7z" : "M7.500 5.500 14 10l-6.500 4.500Z"} />
@@ -421,16 +486,22 @@ export function Planner({ pinned, onTogglePin, onUnsaved, onQuickAdd, onSettings
         <button type="button" className="planner-add" onClick={onQuickAdd}>
           <Icon path="M10 4v12M4 10h12" />
           <span>Add task</span>
-          <kbd>{MOD_KEY}N</kbd>
+          <kbd>q</kbd>
         </button>
-        {VIEWS.map((item, index) => (
-          <button type="button" key={item.id} className="planner-view" aria-current={view === item.id ? "page" : undefined} title={`${item.name} (${index + 1})`} onClick={() => changeView(item.id)}>
+        {VIEWS.map((item) => (
+          <button type="button" key={item.id} className="planner-view" aria-current={view === item.id ? "page" : undefined} title={`${item.name} (g ${item.key})`} onClick={() => changeView(item.id)}>
             <Icon path={item.icon} />
             <span>{item.name}</span>
+            <kbd>g {item.key}</kbd>
             {counts[item.id] > 0 && <b data-late={item.id === "today" && (data?.earlier.length ?? 0) > 0 || undefined}>{counts[item.id]}</b>}
           </button>
         ))}
         <span className="planner-nav-space" data-tauri-drag-region />
+        <button type="button" className="planner-view" onClick={() => setHelp(true)}>
+          <Icon path="M3 6h14v8H3ZM6 9h.01M9 9h.01M12 9h.01M14 9h.01M7 11.500h6" />
+          <span>Shortcuts</span>
+          <kbd>?</kbd>
+        </button>
         <button type="button" className="planner-view" onClick={openApp}>
           <Icon path="M8 4H4v12h12v-4M11 4h5v5M16 4l-7 7" />
           <span>Open OpenTodo</span>
@@ -438,6 +509,7 @@ export function Planner({ pinned, onTogglePin, onUnsaved, onQuickAdd, onSettings
         <button type="button" className="planner-view" onClick={onSettings}>
           <Icon path="M3.500 6h6M14 6h2.500M3.500 14h2.500M10.500 14h6M11.800 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM8.200 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" />
           <span>Settings</span>
+          <kbd>g s</kbd>
         </button>
       </nav>
 
@@ -455,7 +527,7 @@ export function Planner({ pinned, onTogglePin, onUnsaved, onQuickAdd, onSettings
               <TimerChip
                 timer={data.timer}
                 onOpen={() => {
-                  if (everyRow.some((row) => row.id === data.timer!.taskId)) setOpened(data.timer!.taskId);
+                  if (everyRow.some((row) => row.id === data.timer!.taskId)) setOpened({ id: data.timer!.taskId });
                   else setToast({ text: "The timed task is not in these lists. Find it with >f in Quick Add." });
                 }}
                 onStop={() => void act(data.timer!.taskId, async () => {
@@ -523,10 +595,16 @@ export function Planner({ pinned, onTogglePin, onUnsaved, onQuickAdd, onSettings
       {dating && datingRow && (
         <>
           <div className="planner-shade" onMouseDown={() => setDating(null)} />
-          <div className="toolbar-popover planner-popover" ref={popoverRef} style={{ top: dating.top, left: dating.left }}>
+          <div className="toolbar-popover planner-popover" ref={popoverRef} style={{ top: dating.top, left: dating.left }} role="dialog" aria-label={dating.deadline ? "Deadline" : "Do date"}>
+            <p className="popover-title">{dating.deadline ? "Deadline" : "Do date"}</p>
             <DateMenu
-              selected={{ date: datingRow.due?.slice(0, 10) ?? null, time: datingRow.due?.slice(11) || null }}
-              onDue={(change) => reschedule(datingRow, change)}
+              autoFocus
+              withTime={!dating.deadline}
+              clearLabel={dating.deadline ? "Clear deadline" : "Clear date"}
+              selected={dating.deadline
+                ? { date: datingRow.deadline, time: null }
+                : { date: datingRow.due?.slice(0, 10) ?? null, time: datingRow.due?.slice(11) || null }}
+              onDue={(change) => reschedule(datingRow, change, dating.deadline)}
             />
           </div>
         </>
@@ -536,8 +614,9 @@ export function Planner({ pinned, onTogglePin, onUnsaved, onQuickAdd, onSettings
         <div className="planner-modal" role="dialog" aria-modal="true" aria-label="Task">
           <section className="capture-card">
             <TaskView
-              key={opened}
-              taskId={opened}
+              key={`${opened.id}:${opened.start ?? ""}`}
+              taskId={opened.id}
+              start={opened.start}
               suggestions={data.suggestions}
               pinned={pinned}
               onTogglePin={onTogglePin}
@@ -553,10 +632,13 @@ export function Planner({ pinned, onTogglePin, onUnsaved, onQuickAdd, onSettings
         </div>
       )}
 
+      {chord.pending && <GoCard onChoose={goTo} />}
+      {help && <ShortcutSheet sections={plannerShortcuts(MOD_KEY)} onClose={() => setHelp(false)} />}
+
       {toast && (
         <div className="tray-toast planner-toast" role="status" data-failed={toast.failed || undefined}>
           <span>{toast.text}</span>
-          {toast.undo && <button type="button" onClick={() => { const row = toast.undo!; setToast(null); setCompleted(row, false); }}>Undo</button>}
+          {toast.undo && <button type="button" onClick={undo}>Undo <kbd>{MOD_KEY}Z</kbd></button>}
         </div>
       )}
     </div>

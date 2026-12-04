@@ -2,8 +2,10 @@ import { useEffect } from "react";
 import { DesktopPreferences } from "./DesktopPreferences";
 import { PageButtons } from "./PageBar";
 import { ServerConnection } from "./ServerConnection";
+import { GoCard, useGoChord } from "./ShortcutHelp";
+import { isTyping, type Destination } from "./shortcuts";
 
-export function SettingsPage({ account, connected, pinned, onTogglePin, onChangeAccount, onConnected, onBack, onClose }: {
+export function SettingsPage({ account, connected, pinned, onTogglePin, onChangeAccount, onConnected, onGo, onBack, onClose }: {
   /** Whether the account form is shown instead of the preferences. */
   account: boolean;
   connected: boolean;
@@ -11,19 +13,29 @@ export function SettingsPage({ account, connected, pinned, onTogglePin, onChange
   onTogglePin: () => void;
   onChangeAccount: () => void;
   onConnected: () => void;
+  onGo: (to: Destination) => void;
   onBack: () => void;
   onClose: () => void;
 }) {
-  // A shortcut being recorded takes Escape before it reaches here.
+  const chord = useGoChord();
+  const go = (to: Destination) => {
+    chord.cancel();
+    if (to !== "settings") onGo(to);
+  };
+
+  // A shortcut being recorded takes its keys before they reach here.
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
-      event.preventDefault();
-      onBack();
+      if (event.defaultPrevented || event.isComposing) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (chord.pending) chord.cancel();
+        else onBack();
+      } else if (!account && !isTyping(event.target)) chord.handle(event, go);
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onBack]);
+  });
 
   return (
     <div className="settings-page">
@@ -35,6 +47,7 @@ export function SettingsPage({ account, connected, pinned, onTogglePin, onChange
       <div className="settings-body">
         {account ? <ServerConnection onConnected={onConnected} /> : <DesktopPreferences onChangeAccount={onChangeAccount} />}
       </div>
+      {chord.pending && <GoCard onChoose={go} />}
     </div>
   );
 }

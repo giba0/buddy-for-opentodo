@@ -149,12 +149,12 @@ export function TrayPanel() {
       const command = event.metaKey || event.ctrlKey;
       const row = rows[selected];
       if (event.key === "Escape") perform({ type: "hide" });
-      else if (event.key === "ArrowDown") setSelected(Math.min(selected + 1, rows.length - 1));
-      else if (event.key === "ArrowUp") setSelected(Math.max(selected - 1, 0));
+      else if (event.key === "ArrowDown" || (!command && event.key === "j")) setSelected(Math.min(selected + 1, rows.length - 1));
+      else if (event.key === "ArrowUp" || (!command && event.key === "k")) setSelected(Math.max(selected - 1, 0));
       else if (event.key === "Enter" && row && !(event.target instanceof HTMLButtonElement)) perform({ type: "open", id: row.id });
-      else if (command && event.key.toLowerCase() === "d" && row) void complete(row.id);
-      else if (command && event.key.toLowerCase() === "t" && row) perform({ type: data?.timer?.taskId === row.id ? "stopTimer" : "startTimer", id: row.id });
-      else if (command && event.key.toLowerCase() === "n") perform({ type: "quickAdd" });
+      else if ((command ? event.key.toLowerCase() === "d" : event.key === "c") && row) void complete(row.id);
+      else if ((command ? event.key.toLowerCase() === "t" : event.key === "y") && row) perform({ type: data?.timer?.taskId === row.id ? "stopTimer" : "startTimer", id: row.id });
+      else if (command ? event.key.toLowerCase() === "n" : event.key === "q") perform({ type: "quickAdd" });
       else if (command && event.key === ",") perform({ type: "settings" });
       else return;
       event.preventDefault();
@@ -212,7 +212,7 @@ export function TrayPanel() {
               type="button"
               className="tray-icon-button tray-play"
               aria-label={data?.timer?.taskId === task.id ? `Stop the timer on ${task.title}` : `Start a timer on ${task.title}`}
-              title={data?.timer?.taskId === task.id ? "Stop timer" : `Start timer (${MOD_KEY}T)`}
+              title={data?.timer?.taskId === task.id ? "Stop timer" : "Start timer (y)"}
               onClick={() => perform({ type: data?.timer?.taskId === task.id ? "stopTimer" : "startTimer", id: task.id })}
             >
               <Icon path={data?.timer?.taskId === task.id ? "M6.500 6.500h7v7h-7z" : "M7.500 5.500 14 10l-6.500 4.500Z"} />

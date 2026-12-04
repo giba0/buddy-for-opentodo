@@ -5,6 +5,8 @@ import type { CaptureSuggestions } from "./captureSuggestions";
 import { MarkdownEditor } from "./LazyMarkdownEditor";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { MOD_KEY } from "./platform";
+import { ShortcutSheet } from "./ShortcutHelp";
+import { isTyping, taskShortcuts } from "./shortcuts";
 import { EDIT_ROWS, PropertyList, PropertySheet, ROW_NAMES, type TaskChange, type TaskMenu } from "./TaskProperties";
 import { bodyChanged, openDraft, receiveTask, savedBody, titleChanged, type TaskDetail, type TaskDraft, type TaskEdit } from "./taskModel";
 import { useAttachments, type Attachment } from "./useAttachments";
@@ -13,6 +15,8 @@ const MAX_EDITABLE_CHARS = 20_000;
 
 type TaskViewProps = {
   taskId: string;
+  /** Opens straight on a picker or the title, and returns once it is done. */
+  start?: TaskMenu | "title";
   suggestions: CaptureSuggestions | null;
   pinned: boolean;
   onTogglePin: () => void;
@@ -28,7 +32,7 @@ function problem(reason: unknown, fallback: string): string {
   return typeof reason === "string" ? reason : fallback;
 }
 
-export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, onBack, onChanged, onOpenInWeb, onDismiss }: TaskViewProps) {
+export function TaskView({ taskId, start, suggestions, pinned, onTogglePin, onUnsaved, onBack, onChanged, onOpenInWeb, onDismiss }: TaskViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
@@ -36,6 +40,11 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
   const draftRef = useRef(draft);
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
   const [menu, setMenu] = useState<TaskMenu | null>(null);
+  const [help, setHelp] = useState(false);
+  const startRef = useRef(start);
+  // The picker whose closing returns to where the shortcut was pressed.
+  const quickMenu = useRef<TaskMenu | null>(null);
+  const lastEdit = useRef<Promise<boolean>>(Promise.resolve(true));
   const [timer, setTimer] = useState<boolean | null>(null);
   const timerRef = useRef(timer);
   timerRef.current = timer;
@@ -97,7 +106,7 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
     return task;
   }, [onChanged, taskId]);
 
-  const edit = useCallback((change: TaskEdit) => void enqueue(async () => {
+  const edit = useCallback((change: TaskEdit) => void (lastEdit.current = enqueue(async () => {
     const row = EDIT_ROWS[change.field];
     if (row) setChanged({ row, saved: false });
     try {
@@ -110,7 +119,7 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
     if (!row) return;
     setChanged({ row, saved: true });
     setMessage(`✓ ${ROW_NAMES[row]} saved.`);
-  }, "Could not save the task."), [enqueue, send, update]);
+  }, "Could not save the task.")), [enqueue, send, update]);
 
   // The confirmation on a row fades after a moment.
   useEffect(() => {
@@ -214,15 +223,67 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
     else setMenu(next);
   }, []);
 
+  const loaded = draft !== null;
+  useEffect(() => {
+    const wanted = startRef.current;
+    if (!loaded || !wanted) return;
+    startRef.current = undefined;
+    if (wanted === "title") {
+      titleRef.current?.focus();
+      titleRef.current?.select();
+    } else {
+      quickMenu.current = wanted;
+      openMenu(wanted);
+    }
+  }, [loaded, openMenu]);
+
+  const closeMenu = useCallback(() => {
+    setMenu(null);
+    const quick = quickMenu.current;
+    quickMenu.current = null;
+    // A shortcut from the list goes back once its change is written.
+    if (quick) void lastEdit.current.then((saved) => { if (saved) void leave(onBack); });
+  }, [leave, onBack]);
+
+  // Keys keep working after a picker leaves the document.
+  useEffect(() => {
+    if (menu === null && !isTyping(document.activeElement)) rootRef.current?.focus();
+  }, [menu]);
+
   useEffect(() => {
     const handleKeyDown = (event: globalThis.KeyboardEvent) => {
       const command = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
       if (event.isComposing) return;
-      if (event.key === "Escape") {
-        if (menu) setMenu(null);
-        else void leave(onBack);
-      } else if (command && event.key === "Enter") void saveText();
+      const typing = isTyping(event.target);
+      const plain = !command && !event.altKey && !typing && !menu;
+      const choose = (next: TaskMenu) => { if (draftRef.current) openMenu(next); };
+      if (help) {
+        if (event.key === "Escape" || event.key === "?") setHelp(false);
+        else if (!command) event.preventDefault();
+        else return;
+      } else if (event.key === "Escape") {
+        if (menu) closeMenu();
+        else if (typing) {
+          // The first Escape leaves the field, so that single keys work again.
+          rootRef.current?.focus();
+          void saveText();
+        } else void leave(onBack);
+      } else if (plain && event.key === "?") setHelp(true);
+      else if (plain && event.key === "c") toggleCompleted();
+      else if (plain && event.key === "y") toggleTimer();
+      else if (plain && ["1", "2", "3", "4"].includes(event.key)) {
+        if (draftRef.current) edit({ field: "priority", value: Number(event.key) });
+      } else if (plain && event.key === "s") choose("date");
+      else if (plain && event.key === "d") choose("deadline");
+      else if (plain && event.key === "L") choose("label");
+      else if (plain && event.key === "m") choose("project");
+      else if (plain && event.key === "+") choose("add");
+      else if (plain && event.key === "F2") {
+        titleRef.current?.focus();
+        titleRef.current?.select();
+      } else if (plain && event.key === "Enter" && event.target === rootRef.current) editorRef.current?.focus();
+      else if (command && event.key === "Enter") void saveText();
       else if (command && key === "d") toggleCompleted();
       else if (command && key === "t") toggleTimer();
       else if (command && key === "o") void leave(() => onOpenInWeb(taskId));
@@ -232,7 +293,7 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
     };
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [leave, menu, onBack, onOpenInWeb, saveText, taskId, toggleCompleted, toggleTimer]);
+  }, [closeMenu, edit, help, leave, menu, onBack, onOpenInWeb, openMenu, saveText, taskId, toggleCompleted, toggleTimer]);
 
   useLayoutEffect(() => {
     const title = titleRef.current;
@@ -282,7 +343,7 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
           menu={menu}
           task={task}
           suggestions={suggestions}
-          onClose={() => { setMenu(null); rootRef.current?.focus(); }}
+          onClose={closeMenu}
           onOpen={openMenu}
           onEdit={edit}
           onLink={addLink}
@@ -332,8 +393,9 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
         </button>
         <span className="capture-spacer" />
         <AttachmentControls disabled={!task} pinned={pinned} onTogglePin={onTogglePin} onFiles={addFiles} />
-        <span className="capture-key-help"><kbd>Esc</kbd></span>
+        <button type="button" className="note-footer-button" onClick={() => setHelp(true)}>Keys <kbd>?</kbd></button>
       </footer>
+      {help && <ShortcutSheet sections={taskShortcuts(MOD_KEY)} onClose={() => setHelp(false)} />}
     </div>
   );
 }

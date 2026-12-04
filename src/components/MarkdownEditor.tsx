@@ -21,6 +21,7 @@ const highlightStyle = HighlightStyle.define([
 ]);
 
 export type MarkdownEditorHandle = {
+  focus: () => void;
   /** Places a block, such as a picture, on its own line at the cursor. */
   insertLine: (text: string) => void;
   /** Deletes every occurrence of a block previously inserted. */
@@ -89,6 +90,7 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
     });
     viewRef.current = view;
     handle.current = {
+      focus: () => view.focus(),
       insertLine: (text) => {
         const { from, to } = view.state.selection.main;
         const before = from > 0 && view.state.sliceDoc(from - 1, from) !== "\n" ? "\n" : "";

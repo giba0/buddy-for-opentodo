@@ -492,3 +492,28 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 /* Every page fills the window, whatever its content. */
 .capture-root[data-page] .floating-page { width: 100%; justify-self: stretch; }
 .capture-card { cursor: default; }
+
+/* Keyboard help */
+.go-card { position: absolute; z-index: 40; top: 50%; left: 50%; display: grid; gap: 2px; min-width: 200px; padding: 10px; transform: translate(-50%, -50%); border: 1px solid var(--border); border-radius: 12px; background: #fff; box-shadow: 0 14px 32px -8px oklch(0.2126 0.03 265 / 0.3); animation: go-card-in 140ms ease 350ms backwards; }
+@keyframes go-card-in { from { opacity: 0; visibility: hidden; } }
+.go-card strong { padding: 0 8px 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.go-card button { display: flex; align-items: center; gap: 10px; min-height: 30px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: 13px; text-align: left; }
+.go-card button:hover, .go-card button:focus-visible { background: var(--sunken); }
+.go-card button kbd { min-width: 20px; text-align: center; }
+.shortcut-shade { position: absolute; z-index: 45; inset: 0; display: grid; place-items: center; padding: 16px; border-radius: inherit; background: oklch(0.2126 0.03 265 / 0.28); }
+.shortcut-sheet { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); align-content: start; gap: 4px 22px; width: min(760px, 100%); max-height: 100%; overflow: auto; padding: 16px 20px; border: 1px solid var(--border); border-radius: 14px; background: #fff; box-shadow: 0 18px 40px -10px oklch(0.2126 0.03 265 / 0.35); }
+.shortcut-sheet h2 { margin: 0 0 6px; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.shortcut-sheet dl { margin: 0 0 8px; }
+.shortcut-sheet dl > div { display: flex; align-items: baseline; gap: 10px; padding: 3px 0; font-size: 12px; }
+.shortcut-sheet dt { flex: 0 0 58px; }
+.shortcut-sheet dd { margin: 0; }
+.task-view, .settings-page { position: relative; }
+.picker-input { width: 100%; height: 30px; margin-bottom: 4px; padding: 0 9px; border: 1px solid var(--border); border-radius: 7px; background: #fff; color: var(--text); font: inherit; font-size: 12px; }
+.picker-input:focus { border-color: var(--accent); outline: none; }
+.toolbar-popover .toolbar-item[data-active] { background: var(--sunken); }
+.toolbar-popover button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.popover-title { margin: 0; padding: 4px 6px 6px; color: var(--muted); font-size: 12px; font-weight: 650; }
+.planner-view kbd, .task-property kbd { color: var(--faint); font-size: 10px; letter-spacing: .02em; }
+.planner-view kbd { opacity: .85; }
+.task-property > span:last-child kbd { margin-left: auto; }
+.task-property small + kbd { margin-left: 4px; }

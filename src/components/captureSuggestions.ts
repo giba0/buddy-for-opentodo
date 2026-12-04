@@ -33,7 +33,7 @@ export type CaptureSuggestion = {
 
 const MAX_SUGGESTIONS = 8;
 
-function foldName(value: string): string {
+export function foldName(value: string): string {
   return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")

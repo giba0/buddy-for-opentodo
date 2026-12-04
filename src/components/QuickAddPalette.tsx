@@ -16,6 +16,7 @@ import { imageEmbed, referencedAttachmentIds, resolveEmbeds } from "./noteAttach
 import { NoteComposer } from "./NoteComposer";
 import { barInset, grow, type Shift, shrink } from "./pageMotion";
 import { Planner } from "./Planner";
+import type { PlannerView } from "./shortcuts";
 import { MOD_KEY } from "./platform";
 import { createPreviewBudget } from "./previewBudget";
 import { rebaseQuickAddChips, retainPreviewChips, type QuickAddChip } from "./quickAddChips";
@@ -370,6 +371,7 @@ export function QuickAddPalette() {
     void invoke("set_capture_page", { page: next ?? "capture" }).catch(() => undefined);
   }, []);
 
+  const plannerView = useRef<PlannerView>("today");
   const cardRef = useRef<HTMLElement>(null);
   const barSize = useRef({ width: 732, height: 148 });
   const growFrom = useRef<string | null>(null);
@@ -671,6 +673,11 @@ export function QuickAddPalette() {
     }
   }
 
+  function openPlanner(view: PlannerView) {
+    plannerView.current = view;
+    goPage("planner");
+  }
+
   function runCommand(command: PaletteCommand, rest: string) {
     resetTask();
     setStatus("");
@@ -678,7 +685,9 @@ export function QuickAddPalette() {
     if (command.id === "note") setNoteTitle(rest);
     else if (command.id === "find") setSearchStart(rest);
     else if (command.id === "stop") void stopTimer();
-    else if (command.id === "planner") goPage("planner");
+    else if (command.id === "planner" || command.id === "today") openPlanner("today");
+    else if (command.id === "upcoming" || command.id === "inbox") openPlanner(command.id);
+    else if (command.id === "settings") goPage("settings");
     else if (rest) applyLine(rest);
   }
 
@@ -722,6 +731,7 @@ export function QuickAddPalette() {
           return;
         }
         setTrayTask(taskId);
+        if (next === "planner") plannerView.current = "today";
         if (taskId || next) {
           refocusAfterNote.current = true;
           setSearchStart(null);
@@ -732,6 +742,20 @@ export function QuickAddPalette() {
     window.addEventListener("opentodo-desktop-activate-capture", open);
     return () => window.removeEventListener("opentodo-desktop-activate-capture", open);
   }, []);
+
+  // ⌘K finds a task, as it opens search in OpenTodo.
+  useEffect(() => {
+    if (page !== null || noteTitle !== null || searchStart !== null || trayTask !== null) return;
+    const find = (event: globalThis.KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.key.toLowerCase() !== "k") return;
+      event.preventDefault();
+      setStatus("");
+      setMenu(null);
+      setSearchStart("");
+    };
+    window.addEventListener("keydown", find, true);
+    return () => window.removeEventListener("keydown", find, true);
+  }, [noteTitle, page, searchStart, trayTask]);
 
   useEffect(() => {
     if (page !== null || noteTitle !== null || searchStart !== null || trayTask !== null) return;
@@ -881,6 +905,12 @@ export function QuickAddPalette() {
         <section className="floating-page" key="page" ref={cardRef} aria-label="OpenTodo companion">
           {page === "planner" ? (
             <Planner
+              initialView={plannerView.current}
+              onFind={() => {
+                // A kept note stays in front.
+                if (noteTitle === null) setSearchStart("");
+                goPage(null);
+              }}
               pinned={pinned}
               onTogglePin={() => changePin(!pinned)}
               onUnsaved={reportUnsaved}
@@ -895,6 +925,7 @@ export function QuickAddPalette() {
               pinned={pinned}
               onTogglePin={() => changePin(!pinned)}
               onChangeAccount={() => goPage("account")}
+              onGo={(to) => (to === "settings" ? undefined : openPlanner(to))}
               onConnected={() => {
                 void checkAccount(true);
                 goPage(null);

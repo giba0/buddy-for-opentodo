@@ -1,6 +1,7 @@
 import { useState } from "react";
-import type { CaptureSuggestion } from "./captureSuggestions";
+import { foldName, type CaptureSuggestion } from "./captureSuggestions";
 import { isoDate, monthGrid } from "./lineTokens";
+import { arrowFocus } from "./ShortcutHelp";
 
 export type ToolbarMenu = "date" | "priority" | "project" | "label";
 
@@ -43,8 +44,10 @@ const QUICK_DATES = [
 const TIMES = ["09:00", "12:00", "17:00", "20:00"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function DateMenu({ onDue, selected, withTime = true, clearLabel = "Clear date" }: {
+export function DateMenu({ onDue, selected, withTime = true, clearLabel = "Clear date", autoFocus = false }: {
   onDue: Props["onDue"];
+  /** Starts in the typed date field, for use without a pointer. */
+  autoFocus?: boolean;
   /** The value already saved, which the calendar opens on and marks. */
   selected?: { date: string | null; time: string | null };
   withTime?: boolean;
@@ -57,9 +60,27 @@ export function DateMenu({ onDue, selected, withTime = true, clearLabel = "Clear
   });
   const [picked, setPicked] = useState<string | null>(selected?.date ?? null);
   const [customTime, setCustomTime] = useState("");
+  const [words, setWords] = useState("");
 
   return (
-    <div className="date-menu">
+    <div className="date-menu" onKeyDown={arrowFocus}>
+      <input
+        className="picker-input"
+        aria-label="Type a date"
+        placeholder="Type a date: fri, next week, 2026-12-31"
+        autoComplete="off"
+        spellCheck={false}
+        autoFocus={autoFocus}
+        maxLength={60}
+        value={words}
+        onChange={(event) => setWords(event.currentTarget.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (words.trim()) onDue({ date: words.trim() }, true);
+        }}
+      />
       <div className="date-quick">
         {QUICK_DATES.map((choice) => (
           <button type="button" key={choice.words} onClick={() => { setPicked(null); onDue({ date: choice.words }, false); }}>
@@ -128,6 +149,62 @@ export function Choices({ items, empty, selected, onChoose }: {
       {item.secondary && <small>{item.secondary}</small>}
     </button>
   ));
+}
+
+/** A list narrowed by typing; Enter takes the highlighted entry. */
+export function FilterChoices({ items, label, empty, selected, onChoose }: {
+  items: CaptureSuggestion[];
+  label: string;
+  empty: string;
+  selected?: (item: CaptureSuggestion) => boolean;
+  onChoose: (item: CaptureSuggestion) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(0);
+  const wanted = foldName(query.trim());
+  const found = items.filter((item) => foldName(item.label).includes(wanted));
+  const current = Math.min(active, found.length - 1);
+
+  return (
+    <>
+      <input
+        className="picker-input"
+        aria-label={label}
+        placeholder={label}
+        autoComplete="off"
+        spellCheck={false}
+        autoFocus
+        maxLength={60}
+        value={query}
+        onChange={(event) => { setQuery(event.currentTarget.value); setActive(0); }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            if (found.length > 0) setActive((current + (event.key === "ArrowDown" ? 1 : found.length - 1)) % found.length);
+          } else if (event.key === "Enter") {
+            if (found[current]) onChoose(found[current]!);
+          } else return;
+          event.preventDefault();
+          event.stopPropagation();
+        }}
+      />
+      {found.length === 0 ? <p className="toolbar-empty">{items.length === 0 ? empty : "Nothing matches."}</p> : found.map((item, index) => (
+        <button
+          type="button"
+          className="toolbar-item"
+          key={item.id}
+          ref={index === current ? (node) => node?.scrollIntoView({ block: "nearest" }) : undefined}
+          data-active={index === current || undefined}
+          aria-pressed={selected?.(item)}
+          onMouseMove={() => setActive(index)}
+          onClick={() => onChoose(item)}
+        >
+          <i aria-hidden="true" style={item.color?.startsWith("#") ? { background: item.color } : undefined} />
+          <span>{item.label}</span>
+        </button>
+      ))}
+    </>
+  );
 }
 
 export function QuickToolbar(props: Props) {

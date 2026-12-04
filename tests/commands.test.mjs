@@ -10,6 +10,9 @@ test("stopping the timer waits to be chosen", () => {
 
 test("lists commands only for lines that start with the prefix", () => {
   assert.deepEqual(matchingCommands(">").map((command) => command.id), ["note", "find", "timer", "stop", "planner"]);
+  assert.deepEqual(matchingCommands(">g").map((command) => command.id), ["today", "upcoming", "inbox", "settings"]);
+  assert.deepEqual(matchingCommands(">gi").map((command) => command.id), ["inbox"]);
+  assert.deepEqual(matchingCommands(">g t").map((command) => command.id), ["today"]);
   assert.deepEqual(matchingCommands(">f").map((command) => command.id), ["find"]);
   assert.deepEqual(matchingCommands(">No").map((command) => command.id), ["note"]);
   assert.deepEqual(matchingCommands(">x"), []);
