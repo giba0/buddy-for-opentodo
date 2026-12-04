@@ -66,6 +66,22 @@ pub struct SelectedCaptureLabel {
     pub token: String,
 }
 
+/// Task lists carry descriptions, so they need far more room than other responses.
+const MAX_TASK_LIST_BYTES: usize = 8 * 1024 * 1024;
+
+pub async fn list_tasks(server_origin: &str, token: &str) -> Result<Value, String> {
+    let client = build_client()?;
+    let (tasks, _) = send_json_with_limit(
+        client
+            .get(endpoint(server_origin, "/tasks")?)
+            .bearer_auth(token),
+        token,
+        MAX_TASK_LIST_BYTES,
+    )
+    .await?;
+    Ok(tasks)
+}
+
 pub async fn list_capture_suggestions(
     server_origin: &str,
     token: &str,
@@ -165,10 +181,8 @@ pub async fn parse_quick_add(
     server_origin: &str,
     token: &str,
     line: &str,
-    idempotency_key: &str,
 ) -> Result<Value, String> {
     validate_line(line)?;
-    validate_idempotency_key(idempotency_key)?;
     let client = build_client()?;
     let now = Local::now();
     let body = json!({
@@ -434,7 +448,6 @@ pub async fn create_quick_add(
     token: &str,
     line: &str,
     idempotency_key: &str,
-    parsed: Option<Value>,
     selected_labels: &[SelectedCaptureLabel],
     description: Option<&str>,
 ) -> Result<CreatedTask, String> {
@@ -442,10 +455,8 @@ pub async fn create_quick_add(
     validate_idempotency_key(idempotency_key)?;
 
     let client = build_client()?;
-    let parsed = match parsed {
-        Some(parsed) => parsed,
-        None => parse_with_client(&client, server_origin, token, line).await?,
-    };
+    // Parse again at submission so relative dates reflect the moment the task is created.
+    let parsed = parse_with_client(&client, server_origin, token, line).await?;
     let (title, mut task_body) = task_create_body(&parsed)?;
     if let Some(description) = description.filter(|text| !text.trim().is_empty()) {
         validate_description(description)?;
@@ -982,7 +993,7 @@ fn validate_idempotency_key(key: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn valid_path_id(value: &str) -> bool {
+pub fn valid_path_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 256
         && value

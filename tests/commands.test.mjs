@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { matchingCommands, removeToken, typedCommand } from "../src/components/commands.ts";
 
 test("lists commands only for lines that start with the prefix", () => {
-  assert.deepEqual(matchingCommands(">").map((command) => command.id), ["note"]);
+  assert.deepEqual(matchingCommands(">").map((command) => command.id), ["note", "find"]);
+  assert.deepEqual(matchingCommands(">f").map((command) => command.id), ["find"]);
   assert.deepEqual(matchingCommands(">No").map((command) => command.id), ["note"]);
   assert.deepEqual(matchingCommands(">x"), []);
   assert.deepEqual(matchingCommands("buy > sell"), []);

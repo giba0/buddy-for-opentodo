@@ -1,4 +1,4 @@
-export type PaletteCommandId = "note";
+export type PaletteCommandId = "note" | "find";
 
 export type PaletteCommand = {
   id: PaletteCommandId;
@@ -9,6 +9,7 @@ export type PaletteCommand = {
 
 export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
   { id: "note", alias: "n", name: "Note", hint: "Capture a Markdown note" },
+  { id: "find", alias: "f", name: "Find", hint: "Search your tasks" },
 ];
 
 export function isCommandLine(line: string): boolean {

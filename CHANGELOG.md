@@ -7,6 +7,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 ### Added
 
 - Quick Add commands, opened by typing `>`.
+- Task search with `>f`, which fetches tasks on demand, ignores accents, and opens the chosen task in the browser.
 - A Markdown description for tasks, opened with Shift+Enter.
 - Toolbar buttons for date, priority, project, and labels that write the matching Quick Add words.
 - Task and note attachments: paste, drop, or choose files; pictures appear inside the note editor.

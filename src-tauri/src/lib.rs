@@ -3,12 +3,9 @@ mod desktop;
 mod file_drop;
 mod opentodo_api;
 mod pointer;
+mod search;
 
-use std::{
-    collections::{HashMap, HashSet},
-    sync::Mutex,
-    time::Instant,
-};
+use std::{collections::HashSet, sync::Mutex};
 
 use opentodo_api::Owner;
 use serde::Serialize;
@@ -18,9 +15,9 @@ use tauri::{
 };
 
 #[derive(Clone)]
-struct ActiveAccount {
-    server_origin: String,
-    user_id: String,
+pub(crate) struct ActiveAccount {
+    pub(crate) server_origin: String,
+    pub(crate) user_id: String,
     scope: String,
     encrypted: bool,
 }
@@ -34,77 +31,13 @@ struct AccountStatus {
 }
 
 #[derive(Default)]
-struct AppState {
+pub(crate) struct AppState {
     active_account: Mutex<Option<ActiveAccount>>,
-    quick_add_parses: Mutex<HashMap<String, CachedQuickAddParse>>,
     // Tasks and notes created in this session; Quick Add may only change these.
     created: Mutex<HashSet<String>>,
 }
 
-struct CachedQuickAddParse {
-    account_key: String,
-    line: String,
-    parsed: serde_json::Value,
-    created_at: Instant,
-}
-
-const MAX_QUICK_ADD_PARSES: usize = 128;
-
 impl AppState {
-    fn remember_parse(
-        &self,
-        idempotency_key: &str,
-        account: &ActiveAccount,
-        line: &str,
-        parsed: serde_json::Value,
-    ) -> Result<(), String> {
-        let account_key = format!("{}\n{}", account.server_origin, account.user_id);
-        let mut entries = self
-            .quick_add_parses
-            .lock()
-            .map_err(|_| "Could not cache the Quick Add preview")?;
-        if !entries.contains_key(idempotency_key) && entries.len() >= MAX_QUICK_ADD_PARSES {
-            if let Some(oldest_key) = entries
-                .iter()
-                .min_by_key(|(_, entry)| entry.created_at)
-                .map(|(key, _)| key.clone())
-            {
-                entries.remove(&oldest_key);
-            }
-        }
-        entries.insert(
-            idempotency_key.to_owned(),
-            CachedQuickAddParse {
-                account_key,
-                line: line.to_owned(),
-                parsed,
-                created_at: Instant::now(),
-            },
-        );
-        Ok(())
-    }
-
-    fn cached_parse(
-        &self,
-        idempotency_key: &str,
-        account: &ActiveAccount,
-        line: &str,
-    ) -> Result<Option<serde_json::Value>, String> {
-        let account_key = format!("{}\n{}", account.server_origin, account.user_id);
-        let mut entries = self
-            .quick_add_parses
-            .lock()
-            .map_err(|_| "Could not read the Quick Add preview")?;
-        match entries.get_mut(idempotency_key) {
-            Some(entry) if entry.account_key == account_key && entry.line == line => {
-                entry.created_at = Instant::now();
-                Ok(Some(entry.parsed.clone()))
-            }
-            Some(_) => Err("This Quick Add request no longer matches its preview. Edit the task and try again.".into()),
-            None => Ok(None),
-        }
-    }
-
     fn remember_created(
         &self,
         account: &ActiveAccount,
@@ -135,13 +68,11 @@ impl AppState {
             Err("Quick Add can only change an item it has just created.".into())
         }
     }
+}
 
-    fn forget_parse(&self, idempotency_key: &str) -> Result<(), String> {
-        self.quick_add_parses
-            .lock()
-            .map_err(|_| "Could not clear the Quick Add preview")?
-            .remove(idempotency_key);
-        Ok(())
+impl ActiveAccount {
+    pub(crate) fn key(&self) -> String {
+        format!("{}\n{}", self.server_origin, self.user_id)
     }
 }
 
@@ -161,14 +92,10 @@ impl AppState {
             .lock()
             .map_err(|_| "Could not update the connected account")?;
         *active = account;
-        self.quick_add_parses
-            .lock()
-            .map_err(|_| "Could not clear pending Quick Add previews")?
-            .clear();
         Ok(())
     }
 
-    fn require_active_account(&self) -> Result<ActiveAccount, String> {
+    pub(crate) fn require_active_account(&self) -> Result<ActiveAccount, String> {
         let account = self
             .active_account
             .lock()
@@ -239,19 +166,13 @@ async fn preview_quick_add(
     window: WebviewWindow,
     state: State<'_, AppState>,
     line: String,
-    idempotency_key: String,
 ) -> Result<serde_json::Value, String> {
     if window.label() != "capture" {
         return Err("Quick Add previews are available only in the capture window.".into());
     }
     let account = state.require_active_account()?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
-    let line = line.trim();
-    let parsed =
-        opentodo_api::parse_quick_add(&account.server_origin, &token, line, &idempotency_key)
-            .await?;
-    state.remember_parse(&idempotency_key, &account, line, parsed.clone())?;
-    Ok(parsed)
+    opentodo_api::parse_quick_add(&account.server_origin, &token, line.trim()).await
 }
 
 #[tauri::command]
@@ -292,32 +213,15 @@ async fn create_quick_add(
     }
     let account = state.require_active_account()?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
-    let line = line.trim();
-    let parsed = match state.cached_parse(&idempotency_key, &account, line)? {
-        Some(parsed) => parsed,
-        None => {
-            let parsed = opentodo_api::parse_quick_add(
-                &account.server_origin,
-                &token,
-                line,
-                &idempotency_key,
-            )
-            .await?;
-            state.remember_parse(&idempotency_key, &account, line, parsed.clone())?;
-            parsed
-        }
-    };
     let created = opentodo_api::create_quick_add(
         &account.server_origin,
         &token,
-        line,
+        line.trim(),
         &idempotency_key,
-        Some(parsed),
         &selected_labels,
         description.as_deref(),
     )
     .await?;
-    state.forget_parse(&idempotency_key)?;
     state.remember_created(&account, Owner::Task, &created.id)?;
     Ok(created)
 }
@@ -437,7 +341,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
         .manage(desktop::DesktopState::default())
-        .manage(file_drop::DropState::default());
+        .manage(file_drop::DropState::default())
+        .manage(search::SearchState::default());
 
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_nspanel::init());
@@ -495,6 +400,9 @@ pub fn run() {
             desktop::set_capture_pinned,
             desktop::set_capture_dialog,
             file_drop::read_dropped_file,
+            search::load_search_index,
+            search::search_tasks,
+            search::clear_search_index,
             desktop::open_note_in_pwa,
             desktop::open_configured_pwa,
             desktop::open_account_setup,
@@ -511,10 +419,8 @@ pub fn run() {
 }
 
 #[cfg(test)]
-mod quick_add_cache_tests {
-    use serde_json::json;
-
-    use super::{percent_decode, ActiveAccount, AppState, Owner, MAX_QUICK_ADD_PARSES};
+mod tests {
+    use super::{percent_decode, ActiveAccount, AppState, Owner};
 
     #[test]
     fn only_items_created_by_this_account_can_be_changed() {
@@ -551,103 +457,5 @@ mod quick_add_cache_tests {
             scope: "full".into(),
             encrypted: false,
         }
-    }
-
-    #[test]
-    fn cached_parse_is_bound_to_the_same_account_and_line() {
-        let state = AppState::default();
-        let account = make_account("user-a");
-        let parsed = json!({ "title": "Call Alex", "fields": { "due": { "date": "2026-12-05" } } });
-
-        state
-            .remember_parse("request-1", &account, "Call Alex tomorrow", parsed.clone())
-            .unwrap();
-
-        assert_eq!(
-            state
-                .cached_parse("request-1", &account, "Call Alex tomorrow")
-                .unwrap(),
-            Some(parsed)
-        );
-        assert!(state
-            .cached_parse("request-1", &account, "Call Alex today")
-            .is_err());
-        assert!(state
-            .cached_parse("request-1", &make_account("user-b"), "Call Alex tomorrow")
-            .is_err());
-    }
-
-    #[test]
-    fn cached_parse_survives_retries_until_evicted_or_successfully_cleared() {
-        let state = AppState::default();
-        let account = make_account("user-a");
-        let parsed = json!({ "title": "Call Alex", "fields": {} });
-        state
-            .remember_parse("request-1", &account, "Call Alex", parsed.clone())
-            .unwrap();
-
-        for _ in 0..3 {
-            assert_eq!(
-                state
-                    .cached_parse("request-1", &account, "Call Alex")
-                    .unwrap(),
-                Some(parsed.clone())
-            );
-        }
-
-        state.forget_parse("request-1").unwrap();
-        assert_eq!(
-            state
-                .cached_parse("request-1", &account, "Call Alex")
-                .unwrap(),
-            None
-        );
-    }
-
-    #[test]
-    fn parse_cache_is_bounded_and_evicts_the_oldest_request() {
-        let state = AppState::default();
-        let account = make_account("user-a");
-        for index in 0..MAX_QUICK_ADD_PARSES {
-            let key = format!("request-{index}");
-            let line = format!("Task {index}");
-            state
-                .remember_parse(
-                    &key,
-                    &account,
-                    &line,
-                    json!({ "title": line, "fields": {} }),
-                )
-                .unwrap();
-        }
-        assert!(state
-            .cached_parse("request-0", &account, "Task 0")
-            .unwrap()
-            .is_some());
-        state
-            .remember_parse(
-                &format!("request-{MAX_QUICK_ADD_PARSES}"),
-                &account,
-                &format!("Task {MAX_QUICK_ADD_PARSES}"),
-                json!({ "title": format!("Task {MAX_QUICK_ADD_PARSES}"), "fields": {} }),
-            )
-            .unwrap();
-
-        assert!(state
-            .cached_parse("request-0", &account, "Task 0")
-            .unwrap()
-            .is_some());
-        assert!(state
-            .cached_parse(
-                &format!("request-{MAX_QUICK_ADD_PARSES}"),
-                &account,
-                &format!("Task {MAX_QUICK_ADD_PARSES}")
-            )
-            .unwrap()
-            .is_some());
-        assert_eq!(
-            state.quick_add_parses.lock().unwrap().len(),
-            MAX_QUICK_ADD_PARSES
-        );
     }
 }

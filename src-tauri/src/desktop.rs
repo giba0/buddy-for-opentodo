@@ -9,6 +9,7 @@ use std::{
     },
 };
 
+use crate::search;
 use opentodo_core::ServerOrigin;
 use reqwest::Url;
 #[cfg(target_os = "macos")]
@@ -281,6 +282,7 @@ pub fn dismiss_capture_window(
     state.capture_requested.store(false, Ordering::Release);
     state.capture_pinned.store(false, Ordering::Release);
     state.capture_dialog.store(false, Ordering::Release);
+    search::clear(window.app_handle());
     window
         .hide()
         .map_err(|_| "Could not dismiss Quick Add".to_owned())
@@ -296,6 +298,7 @@ pub fn dismiss_capture_window_from_native(
     app.state::<DesktopState>()
         .capture_requested
         .store(false, Ordering::Release);
+    search::clear(app);
     window
         .hide()
         .map_err(|_| "Could not dismiss Quick Add".to_owned())

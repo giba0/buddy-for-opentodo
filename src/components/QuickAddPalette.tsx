@@ -17,6 +17,7 @@ import { MOD_KEY } from "./platform";
 import { createPreviewBudget } from "./previewBudget";
 import { rebaseQuickAddChips, retainPreviewChips, type QuickAddChip } from "./quickAddChips";
 import { QuickToolbar, type DueChange, type ToolbarMenu } from "./QuickToolbar";
+import { SearchPanel } from "./SearchPanel";
 import { SuggestionList } from "./SuggestionList";
 import { useAttachments } from "./useAttachments";
 
@@ -211,6 +212,8 @@ export function QuickAddPalette() {
   const [previewRetry, setPreviewRetry] = useState(0);
   // Null while capturing a task; a note keeps its own draft until it is saved or left.
   const [noteTitle, setNoteTitle] = useState<string | null>(null);
+  // Null outside search; otherwise the text the search started with.
+  const [searchStart, setSearchStart] = useState<string | null>(null);
   const [activeCommand, setActiveCommand] = useState(0);
   const [suggestions, setSuggestions] = useState<CaptureSuggestions | null>(null);
   const [suggestionsClosedAt, setSuggestionsClosedAt] = useState<number | null>(null);
@@ -225,7 +228,7 @@ export function QuickAddPalette() {
   const [menu, setMenu] = useState<ToolbarMenu | null>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
   const { attachments, addFiles, remove, clear, upload } = useAttachments({
-    active: noteTitle === null && !submitting && savedTask === null,
+    active: noteTitle === null && searchStart === null && !submitting && savedTask === null,
     count: (held) => held.length,
     onAdded: (added) => {
       setStatus("");
@@ -360,10 +363,7 @@ export function QuickAddPalette() {
 
     const timer = window.setTimeout(() => {
       previewBudget.current.record(Date.now());
-      void invoke<QuickAddPreview>("preview_quick_add", {
-        line: trimmed,
-        idempotencyKey: request.key,
-      })
+      void invoke<QuickAddPreview>("preview_quick_add", { line: trimmed })
         .then((result) => {
           if (requestId === latestPreviewRequest.current) {
             setPreview(result);
@@ -538,24 +538,26 @@ export function QuickAddPalette() {
     resetTask();
     setStatus("");
     if (command.id === "note") setNoteTitle(rest);
+    else setSearchStart(rest);
   }
 
-  const leaveNote = useCallback((nextStatus = "") => {
+  const leaveMode = useCallback((nextStatus = "") => {
     refocusAfterNote.current = true;
+    setSearchStart(null);
     setNoteTitle(null);
     setStatus(nextStatus);
   }, []);
 
-  // The task input exists only after the note composer has left the document, so
+  // The task input exists only after the other mode has left the document, so
   // focus it once that render is committed rather than on the next frame.
   useEffect(() => {
-    if (noteTitle !== null || !refocusAfterNote.current) return;
+    if (noteTitle !== null || searchStart !== null || !refocusAfterNote.current) return;
     refocusAfterNote.current = false;
     inputRef.current?.focus();
-  }, [noteTitle]);
+  }, [noteTitle, searchStart]);
 
   useEffect(() => {
-    if (noteTitle !== null) return;
+    if (noteTitle !== null || searchStart !== null) return;
     const handleWindowKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
       event.preventDefault();
@@ -578,7 +580,7 @@ export function QuickAddPalette() {
 
     window.addEventListener("keydown", handleWindowKeyDown, true);
     return () => window.removeEventListener("keydown", handleWindowKeyDown, true);
-  }, [commandsOpen, dismiss, menu, noteTitle, suggestionsOpen, tokenAtCaret, visibleSuggestions.length]);
+  }, [commandsOpen, dismiss, menu, noteTitle, searchStart, suggestionsOpen, tokenAtCaret, visibleSuggestions.length]);
 
   useEffect(() => {
     if (!isCommandLine(line) && suggestionsClosedAt !== null && tokenAtCaret?.start !== suggestionsClosedAt) {
@@ -710,11 +712,19 @@ export function QuickAddPalette() {
             initialTitle={noteTitle}
             accountConnected={accountConnected === true}
             suggestions={suggestions}
-            onExit={leaveNote}
+            onExit={leaveMode}
             onDismiss={dismiss}
             pinned={pinned}
             onTogglePin={() => changePin(!pinned)}
             onSaved={() => changePin(false)}
+          />
+        ) : searchStart !== null ? (
+          <SearchPanel
+            initialQuery={searchStart}
+            accountConnected={accountConnected === true}
+            projects={suggestions?.projects ?? []}
+            onExit={leaveMode}
+            onDismiss={dismiss}
           />
         ) : (
         <>
