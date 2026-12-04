@@ -82,6 +82,56 @@ pub async fn list_tasks(server_origin: &str, token: &str) -> Result<Value, Strin
     Ok(tasks)
 }
 
+/// A task's due date as "YYYY-MM-DD" or "YYYY-MM-DD HH:MM".
+pub fn due_text(task: &Value) -> Option<String> {
+    let due = task.get("due")?;
+    let date = due.get("date")?.as_str()?;
+    let text = match due.get("time").and_then(Value::as_str) {
+        Some(time) => format!("{date} {time}"),
+        None => date.to_owned(),
+    };
+    Some(text.chars().take(16).collect())
+}
+
+fn task_endpoint(server_origin: &str, task_id: &str) -> Result<String, String> {
+    if !valid_path_id(task_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    endpoint(server_origin, &format!("/tasks/{task_id}"))
+}
+
+pub async fn get_task(server_origin: &str, token: &str, task_id: &str) -> Result<Value, String> {
+    let client = build_client()?;
+    let (task, _) = send_json(
+        client
+            .get(task_endpoint(server_origin, task_id)?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(task)
+}
+
+/// Completes or reopens a task. The server advances a recurring task itself.
+pub async fn set_task_completed(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+    completed: bool,
+) -> Result<Value, String> {
+    let completed_at = completed.then(|| chrono::Utc::now().timestamp_millis());
+    let client = build_client()?;
+    let (task, _) = send_json(
+        client
+            .patch(task_endpoint(server_origin, task_id)?)
+            .bearer_auth(token)
+            .json(&json!({ "completed_at": completed_at })),
+        token,
+    )
+    .await?;
+    Ok(task)
+}
+
 pub async fn list_capture_suggestions(
     server_origin: &str,
     token: &str,

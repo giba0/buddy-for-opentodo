@@ -229,3 +229,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .search-result[data-completed] span { color: var(--muted); text-decoration: line-through; }
 .settings-check { display: flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; }
 .settings-check input { width: 16px; height: 16px; accent-color: var(--accent); }
+.task-view { outline: 0; }
+.task-view-title { flex: 1; max-height: 66px; margin: 0; overflow: auto; font-size: 15px; font-weight: 650; line-height: 22px; overflow-wrap: anywhere; }
+.task-view-title[data-completed] { color: var(--muted); text-decoration: line-through; }
+.task-view-details { display: flex; flex-wrap: wrap; gap: 6px; max-height: 58px; padding: 0 18px 10px; overflow: auto; }
+.task-view-description { height: 230px; border-top: 1px solid var(--border); }
+.task-view-description .note-editor { height: 100%; }
+.task-view .search-hint { padding-top: 6px; }
+.note-footer-button kbd { margin-left: 6px; min-width: 0; height: 17px; }

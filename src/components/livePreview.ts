@@ -20,8 +20,9 @@ const INLINE_MARKS: Record<string, string> = {
 
 export function previewMarks(state: EditorState, from = 0, to = state.doc.length): PreviewMark[] {
   const marks: PreviewMark[] = [];
+  // A read-only document has no editing position, so nothing needs to be revealed.
   const touches = (start: number, end: number) =>
-    state.selection.ranges.some((range) => range.from <= end && range.to >= start);
+    !state.readOnly && state.selection.ranges.some((range) => range.from <= end && range.to >= start);
   const lineTouched = (position: number) => {
     const line = state.doc.lineAt(position);
     return touches(line.from, line.to);

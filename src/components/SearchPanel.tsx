@@ -1,6 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import type { CaptureProject } from "./captureSuggestions";
+import type { CaptureSuggestions } from "./captureSuggestions";
+import { MOD_KEY } from "./platform";
+import { TaskView } from "./TaskView";
 
 type SearchResult = {
   id: string;
@@ -14,7 +16,7 @@ type SearchResult = {
 type SearchPanelProps = {
   initialQuery: string;
   accountConnected: boolean;
-  projects: readonly CaptureProject[];
+  suggestions: CaptureSuggestions | null;
   onExit: (status?: string) => void;
   onDismiss: () => Promise<boolean>;
 };
@@ -22,7 +24,9 @@ type SearchPanelProps = {
 const LIST_ID = "task-search-results";
 const PRIORITY_HUES = ["red", "orange", "blue", "slate"];
 
-export function SearchPanel({ initialQuery, accountConnected, projects, onExit, onDismiss }: SearchPanelProps) {
+export function SearchPanel({ initialQuery, accountConnected, suggestions, onExit, onDismiss }: SearchPanelProps) {
+  const projects = suggestions?.projects ?? [];
+  const [viewing, setViewing] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const latestRequest = useRef(0);
   const [query, setQuery] = useState(initialQuery);
@@ -68,6 +72,8 @@ export function SearchPanel({ initialQuery, accountConnected, projects, onExit, 
   }, [loadedAt, query]);
 
   useEffect(() => {
+    if (viewing !== null) return;
+    inputRef.current?.focus();
     const handleEscape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
       event.preventDefault();
@@ -77,15 +83,15 @@ export function SearchPanel({ initialQuery, accountConnected, projects, onExit, 
     };
     window.addEventListener("keydown", handleEscape, true);
     return () => window.removeEventListener("keydown", handleEscape, true);
-  }, [onDismiss, onExit]);
+  }, [onDismiss, onExit, viewing]);
 
   useEffect(() => {
     document.getElementById(`${LIST_ID}-${activeIndex}`)?.scrollIntoView({ block: "nearest" });
   }, [activeIndex]);
 
-  async function open(result: SearchResult) {
+  async function openInWeb(taskId: string) {
     try {
-      await invoke("open_task_in_pwa", { taskId: result.id });
+      await invoke("open_task_in_pwa", { taskId });
       onExit();
       await onDismiss();
     } catch (reason) {
@@ -106,7 +112,9 @@ export function SearchPanel({ initialQuery, accountConnected, projects, onExit, 
       setActiveIndex((index) => (index + (event.key === "ArrowDown" ? 1 : results.length - 1)) % results.length);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      void open(results[Math.min(activeIndex, results.length - 1)]!);
+      const { id } = results[Math.min(activeIndex, results.length - 1)]!;
+      if (event.metaKey || event.ctrlKey) void openInWeb(id);
+      else setViewing(id);
     }
   }
 
@@ -114,6 +122,19 @@ export function SearchPanel({ initialQuery, accountConnected, projects, onExit, 
     || (count === null ? "Loading your tasks…"
       : !query.trim() ? `Type to search ${count.toLocaleString("en")} ${count === 1 ? "task" : "tasks"}.`
         : results.length === 0 ? "No task matches." : "");
+
+  if (viewing !== null) {
+    return (
+      <TaskView
+        taskId={viewing}
+        suggestions={suggestions}
+        onBack={() => setViewing(null)}
+        onChanged={() => setLoadedAt(Date.now())}
+        onOpenInWeb={(taskId) => void openInWeb(taskId)}
+        onDismiss={() => { onExit(); void onDismiss(); }}
+      />
+    );
+  }
 
   return (
     <>
@@ -156,7 +177,7 @@ export function SearchPanel({ initialQuery, accountConnected, projects, onExit, 
               data-completed={result.completed || undefined}
               onMouseDown={(event) => event.preventDefault()}
               onMouseEnter={() => setActiveIndex(index)}
-              onClick={() => void open(result)}
+              onClick={() => setViewing(result.id)}
             >
               <i aria-hidden="true" data-hue={PRIORITY_HUES[result.priority - 1]} />
               <span>{result.title}</span>
@@ -173,7 +194,8 @@ export function SearchPanel({ initialQuery, accountConnected, projects, onExit, 
         <button className="note-footer-button" type="button" onClick={() => onExit()}>Back to new task</button>
         <span className="capture-spacer" />
         <span className="capture-key-help"><kbd>↑</kbd><kbd>↓</kbd> Select</span>
-        <span className="capture-key-help"><kbd>Enter</kbd> Open</span>
+        <span className="capture-key-help"><kbd>Enter</kbd> View</span>
+        <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> Open in web</span>
         <span className="capture-key-help"><kbd>Esc</kbd> Close</span>
       </footer>
     </>

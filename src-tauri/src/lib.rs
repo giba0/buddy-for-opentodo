@@ -4,6 +4,7 @@ mod file_drop;
 mod opentodo_api;
 mod pointer;
 mod search;
+mod task_view;
 
 use std::{collections::HashSet, sync::Mutex};
 
@@ -403,6 +404,8 @@ pub fn run() {
             search::load_search_index,
             search::search_tasks,
             search::clear_search_index,
+            task_view::get_task,
+            task_view::set_task_completed,
             desktop::open_note_in_pwa,
             desktop::open_configured_pwa,
             desktop::open_account_setup,

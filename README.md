@@ -15,7 +15,7 @@ macOS is the primary runtime-validation platform. Windows and Linux remain targe
 - Opens a small floating Quick Add window from a configurable global shortcut or the system tray.
 - Sends the text to OpenTodo's official Quick Add parser, so dates, projects, labels, priorities, estimates, recurrence, and other supported syntax are interpreted by the server.
 - Creates the task through the OpenTodo HTTP API and can open that task in the configured OpenTodo address.
-- Captures a Markdown note from the same window: type `>n`, write a title, and press `Shift+Enter` for the body. Type `>f` to search tasks by title or description; the list is fetched when search opens and kept only in memory. Projects and labels come from the suggestion list, and pasted, dropped, or chosen files are attached. Tasks take a description with `Shift+Enter`, have date, priority, project, and label buttons, accept attachments the same way, and a pin keeps the window open while you work in other windows.
+- Captures a Markdown note from the same window: type `>n`, write a title, and press `Shift+Enter` for the body. Type `>f` to search tasks by title or description; the list is fetched when search opens and kept only in memory. A found task can be read, completed, or reopened there, or opened in the browser. Projects and labels come from the suggestion list, and pasted, dropped, or chosen files are attached. Tasks take a description with `Shift+Enter`, have date, priority, project, and label buttons, accept attachments the same way, and a pin keeps the window open while you work in other windows.
 - Keeps the API token in the operating system credential store.
 - Opens the full OpenTodo workspace in the user's default browser.
 

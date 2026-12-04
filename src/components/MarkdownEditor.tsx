@@ -37,9 +37,10 @@ type MarkdownEditorProps = {
   label?: string;
   /** Called for Backspace in an empty editor. */
   onEmptyBackspace?: () => void;
+  autoFocus?: boolean;
 };
 
-export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave, label = "Note body", onEmptyBackspace }: MarkdownEditorProps) {
+export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave, label = "Note body", onEmptyBackspace, autoFocus = true }: MarkdownEditorProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editable = useRef(new Compartment());
@@ -105,8 +106,10 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
         view.dispatch({ changes });
       },
     };
-    view.focus();
-    const refocus = () => requestAnimationFrame(() => view.focus());
+    if (autoFocus) view.focus();
+    const refocus = () => {
+      if (autoFocus) requestAnimationFrame(() => view.focus());
+    };
     window.addEventListener("opentodo-desktop-activate-capture", refocus);
     return () => {
       window.removeEventListener("opentodo-desktop-activate-capture", refocus);

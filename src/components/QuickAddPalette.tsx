@@ -722,7 +722,7 @@ export function QuickAddPalette() {
           <SearchPanel
             initialQuery={searchStart}
             accountConnected={accountConnected === true}
-            projects={suggestions?.projects ?? []}
+            suggestions={suggestions}
             onExit={leaveMode}
             onDismiss={dismiss}
           />

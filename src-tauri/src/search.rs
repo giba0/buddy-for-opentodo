@@ -12,7 +12,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 
-use crate::{account, desktop, opentodo_api, AppState};
+use crate::{account, desktop, opentodo_api, task_view::TaskDetail, AppState};
 
 const MAX_INDEXED_TASKS: usize = 20_000;
 const MAX_RESULTS: usize = 8;
@@ -34,6 +34,7 @@ struct IndexedTask {
     result: SearchResult,
     title: String,
     description: String,
+    hidden: bool,
 }
 
 #[derive(Clone, Serialize)]
@@ -75,19 +76,12 @@ fn index_task(task: &Value) -> Option<IndexedTask> {
     }
     let id = text("id").filter(|id| opentodo_api::valid_path_id(id))?;
     let title = text("title")?;
-    let due = task.get("due").and_then(|due| {
-        let date = due.get("date")?.as_str()?;
-        Some(match due.get("time").and_then(Value::as_str) {
-            Some(time) => format!("{date} {time}"),
-            None => date.to_owned(),
-        })
-    });
     Some(IndexedTask {
         result: SearchResult {
             id: id.to_owned(),
             title: title.chars().take(300).collect(),
             completed: present("completed_at"),
-            due: due.map(|due| due.chars().take(16).collect()),
+            due: opentodo_api::due_text(task),
             priority: task
                 .get("priority")
                 .and_then(Value::as_u64)
@@ -97,6 +91,7 @@ fn index_task(task: &Value) -> Option<IndexedTask> {
         },
         title: fold(title),
         description: fold(text("description").unwrap_or_default()),
+        hidden: false,
     })
 }
 
@@ -110,6 +105,7 @@ fn find(tasks: &[IndexedTask], query: &str) -> Vec<SearchResult> {
     }
     let mut matches: Vec<(bool, u8, bool, &str, &IndexedTask)> = tasks
         .iter()
+        .filter(|task| !task.hidden)
         .filter(|task| {
             words
                 .iter()
@@ -147,6 +143,41 @@ fn find(tasks: &[IndexedTask], query: &str) -> Vec<SearchResult> {
         .take(MAX_RESULTS)
         .map(|entry| entry.4.result.clone())
         .collect()
+}
+
+/// Only tasks that the current search holds may be opened.
+pub fn require_listed(app: &AppHandle, account_key: &str, task_id: &str) -> Result<(), String> {
+    let state = app.state::<SearchState>();
+    let index = state
+        .index
+        .lock()
+        .map_err(|_| "Could not read the search")?;
+    let listed = index.as_ref().is_some_and(|index| {
+        index.account_key == account_key && index.tasks.iter().any(|task| task.result.id == task_id)
+    });
+    if listed {
+        Ok(())
+    } else {
+        Err("Search for the task again to open it.".into())
+    }
+}
+
+/// Reflects a change made from Quick Add. A completed task that search hides stays
+/// listed, so that it can be reopened, but no longer matches.
+pub fn refresh(app: &AppHandle, task: &TaskDetail, show_completed: bool) {
+    let state = app.state::<SearchState>();
+    if let Ok(mut index) = state.index.lock() {
+        if let Some(entry) = index.as_mut().and_then(|index| {
+            index
+                .tasks
+                .iter_mut()
+                .find(|entry| entry.result.id == task.id)
+        }) {
+            entry.result.completed = task.completed;
+            entry.result.due.clone_from(&task.due);
+            entry.hidden = task.completed && !show_completed;
+        }
+    };
 }
 
 pub fn clear(app: &AppHandle) {
