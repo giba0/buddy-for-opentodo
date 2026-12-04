@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState, type FormEvent } from "react";
 
-export function ServerConnection() {
+export function ServerConnection({ onConnected }: { onConnected: () => void }) {
   const [serverUrl, setServerUrl] = useState("");
   const [token, setToken] = useState("");
   const [message, setMessage] = useState("");
@@ -24,7 +24,8 @@ export function ServerConnection() {
     try {
       await invoke("connect_account", { url: serverUrl, token });
       setToken("");
-      setMessage("Connected. Quick Add is available from the system tray and global shortcut.");
+      setMessage("Connected.");
+      onConnected();
     } catch (error) {
       setMessage(typeof error === "string" ? error : "Could not connect this OpenTodo account.");
     } finally {
@@ -42,7 +43,7 @@ export function ServerConnection() {
         </div>
         <header className="page-header">
           <h1 id="setup-title">Connect your OpenTodo account</h1>
-          <p>Keep OpenTodo in your menu bar and capture tasks from anywhere. Your full task workspace stays in the OpenTodo PWA.</p>
+          <p>Capture and plan tasks from anywhere. The full OpenTodo workspace stays in your browser.</p>
         </header>
         <form className="setup-form" onSubmit={connect}>
           <label htmlFor="server-url">OpenTodo server</label>

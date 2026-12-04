@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "reminder",
+  "description": "Capability for the reminder card.",
+  "windows": ["reminder"],
+  "permissions": [
+    "allow-reminder",
+    "core:default"
+  ]
+}

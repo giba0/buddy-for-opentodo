@@ -2,7 +2,11 @@ use std::{collections::HashMap, time::Duration};
 
 use chrono::{Local, LocalResult, NaiveDate, NaiveTime, TimeZone};
 use opentodo_core::ServerOrigin;
-use reqwest::{redirect::Policy, Client, Response, StatusCode, Url};
+use reqwest::{
+    multipart::{Form, Part},
+    redirect::Policy,
+    Client, Response, StatusCode, Url,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -27,6 +31,7 @@ pub struct CreatedTask {
     pub id: String,
     pub title: String,
     pub warnings: Vec<String>,
+    pub body_version: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -59,6 +64,204 @@ pub struct SelectedCaptureLabel {
     pub id: String,
     pub name: String,
     pub token: String,
+}
+
+/// Task lists carry descriptions, so they need far more room than other responses.
+const MAX_TASK_LIST_BYTES: usize = 8 * 1024 * 1024;
+
+pub async fn list_tasks(server_origin: &str, token: &str) -> Result<Value, String> {
+    let client = build_client()?;
+    let (tasks, _) = send_json_with_limit(
+        client
+            .get(endpoint(server_origin, "/tasks")?)
+            .bearer_auth(token),
+        token,
+        MAX_TASK_LIST_BYTES,
+    )
+    .await?;
+    Ok(tasks)
+}
+
+/// A task's due date as "YYYY-MM-DD" or "YYYY-MM-DD HH:MM".
+pub fn due_text(task: &Value) -> Option<String> {
+    let due = task.get("due")?;
+    let date = due.get("date")?.as_str()?;
+    let text = match due.get("time").and_then(Value::as_str) {
+        Some(time) => format!("{date} {time}"),
+        None => date.to_owned(),
+    };
+    Some(text.chars().take(16).collect())
+}
+
+fn task_endpoint(server_origin: &str, task_id: &str) -> Result<String, String> {
+    if !valid_path_id(task_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    endpoint(server_origin, &format!("/tasks/{task_id}"))
+}
+
+pub async fn get_task(server_origin: &str, token: &str, task_id: &str) -> Result<Value, String> {
+    let client = build_client()?;
+    let (task, _) = send_json(
+        client
+            .get(task_endpoint(server_origin, task_id)?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(task)
+}
+
+/// Writes only the given fields. With a text version, a description edited
+/// elsewhere is not overwritten.
+pub async fn patch_task(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+    fields: &Value,
+    body_version: Option<&str>,
+) -> Result<Value, String> {
+    let client = build_client()?;
+    let mut request = client
+        .patch(task_endpoint(server_origin, task_id)?)
+        .bearer_auth(token)
+        .json(fields);
+    if let Some(version) = body_version {
+        if !valid_body_version(version) {
+            return Err("The text version is invalid.".into());
+        }
+        request = request.header("If-Match", format!("\"{version}\""));
+    }
+    let (task, _) = send_json(request, token).await?;
+    Ok(task)
+}
+
+pub async fn add_task_link(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+    url: &str,
+    idempotency_key: &str,
+) -> Result<(), String> {
+    if !valid_path_id(task_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    validate_idempotency_key(idempotency_key)?;
+    if url.len() > 2048 || !valid_http_url(url) {
+        return Err("Enter a web address that starts with http or https.".into());
+    }
+    let client = build_client()?;
+    attach_link(
+        &client,
+        server_origin,
+        token,
+        task_id,
+        &json!(url),
+        idempotency_key,
+    )
+    .await
+}
+
+/// This user's reminders, as `{reminders}`.
+pub async fn list_reminders(server_origin: &str, token: &str) -> Result<Value, String> {
+    let client = build_client()?;
+    let (reminders, _) = send_json_with_limit(
+        client
+            .get(endpoint(server_origin, "/reminders")?)
+            .bearer_auth(token),
+        token,
+        MAX_TASK_LIST_BYTES,
+    )
+    .await?;
+    Ok(reminders)
+}
+
+pub async fn patch_reminder(
+    server_origin: &str,
+    token: &str,
+    reminder_id: &str,
+    fields: &Value,
+) -> Result<(), String> {
+    if !valid_path_id(reminder_id) {
+        return Err("The reminder identifier is invalid.".into());
+    }
+    let client = build_client()?;
+    send_json(
+        client
+            .patch(endpoint(
+                server_origin,
+                &format!("/reminders/{reminder_id}"),
+            )?)
+            .bearer_auth(token)
+            .json(fields),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
+/// The running time entry of this user, as `{entry, serverTime}`.
+pub async fn running_timer(server_origin: &str, token: &str) -> Result<Value, String> {
+    let client = build_client()?;
+    let (running, _) = send_json(
+        client
+            .get(endpoint(server_origin, "/time-entries/running")?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(running)
+}
+
+/// Starts a timer on a task. Another running timer ends at the same moment.
+pub async fn start_timer(server_origin: &str, token: &str, task_id: &str) -> Result<(), String> {
+    if !valid_path_id(task_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    let client = build_client()?;
+    send_json(
+        client
+            .post(endpoint(server_origin, "/time-entries")?)
+            .bearer_auth(token)
+            // The server refuses unknown fields, and by itself ends a running
+            // timer when a full-access token starts another.
+            .json(&json!({ "taskId": task_id })),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn stop_timer(server_origin: &str, token: &str) -> Result<(), String> {
+    let client = build_client()?;
+    send_json(
+        client
+            .post(endpoint(server_origin, "/time-entries/stop")?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
+/// Completes or reopens a task. The server advances a recurring task itself.
+pub async fn set_task_completed(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+    completed: bool,
+) -> Result<Value, String> {
+    let completed_at = completed.then(|| chrono::Utc::now().timestamp_millis());
+    let client = build_client()?;
+    let (task, _) = send_json(
+        client
+            .patch(task_endpoint(server_origin, task_id)?)
+            .bearer_auth(token)
+            .json(&json!({ "completed_at": completed_at })),
+        token,
+    )
+    .await?;
+    Ok(task)
 }
 
 pub async fn list_capture_suggestions(
@@ -160,10 +363,8 @@ pub async fn parse_quick_add(
     server_origin: &str,
     token: &str,
     line: &str,
-    idempotency_key: &str,
 ) -> Result<Value, String> {
     validate_line(line)?;
-    validate_idempotency_key(idempotency_key)?;
     let client = build_client()?;
     let now = Local::now();
     let body = json!({
@@ -188,23 +389,261 @@ pub async fn parse_quick_add(
     Ok(parsed)
 }
 
+const MAX_NOTE_TITLE_CHARS: usize = 500;
+const MAX_NOTE_BODY_CHARS: usize = 20_000;
+const MAX_NOTE_LABELS: usize = 8;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewNote {
+    pub title: String,
+    pub body: String,
+    pub project_id: Option<String>,
+    pub label_ids: Vec<String>,
+    #[serde(default)]
+    pub has_attachments: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatedNote {
+    pub id: String,
+    pub body_version: String,
+}
+
+pub const MAX_ATTACHMENT_BYTES: usize = 25 * 1024 * 1024;
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(120);
+
+pub struct NewAttachment {
+    pub file_name: String,
+    pub content_type: String,
+    pub bytes: Vec<u8>,
+}
+
+/// What an uploaded file belongs to.
+#[derive(Clone, Copy, Debug)]
+pub enum Owner {
+    Note,
+    Task,
+}
+
+impl Owner {
+    pub fn parse(value: &str) -> Result<Self, String> {
+        match value {
+            "note" => Ok(Self::Note),
+            "task" => Ok(Self::Task),
+            _ => Err("The file owner is invalid.".into()),
+        }
+    }
+
+    pub fn collection(self) -> &'static str {
+        match self {
+            Self::Note => "notes",
+            Self::Task => "tasks",
+        }
+    }
+}
+
+pub async fn upload_attachment(
+    server_origin: &str,
+    token: &str,
+    owner: Owner,
+    owner_id: &str,
+    attachment: NewAttachment,
+    idempotency_key: &str,
+) -> Result<String, String> {
+    validate_idempotency_key(idempotency_key)?;
+    if !valid_path_id(owner_id) {
+        return Err("The item identifier is invalid.".into());
+    }
+    if attachment.bytes.is_empty() || attachment.bytes.len() > MAX_ATTACHMENT_BYTES {
+        return Err("Attach a non-empty file of at most 25 MB.".into());
+    }
+    let part = Part::bytes(attachment.bytes)
+        .file_name(safe_file_name(&attachment.file_name))
+        .mime_str(safe_content_type(&attachment.content_type))
+        .map_err(|_| "The file type is invalid.".to_owned())?;
+    let client = build_client()?;
+    let (created, _) = send_json(
+        client
+            .post(endpoint(
+                server_origin,
+                &format!("/{}/{owner_id}/attachments", owner.collection()),
+            )?)
+            .bearer_auth(token)
+            .header("Idempotency-Key", idempotency_key)
+            .timeout(UPLOAD_TIMEOUT)
+            .multipart(Form::new().part("file", part)),
+        token,
+    )
+    .await?;
+    created
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| valid_path_id(id))
+        .map(str::to_owned)
+        .ok_or_else(|| "OpenTodo stored the file but returned an invalid attachment ID.".into())
+}
+
+pub fn validate_description(text: &str) -> Result<(), String> {
+    if text.chars().count() > MAX_NOTE_BODY_CHARS {
+        return Err("A description accepts up to 20,000 characters.".into());
+    }
+    Ok(())
+}
+
+/// Replaces an item's Markdown, refusing to overwrite an edit made elsewhere.
+pub async fn update_description(
+    server_origin: &str,
+    token: &str,
+    owner: Owner,
+    owner_id: &str,
+    body: &str,
+    body_version: &str,
+) -> Result<String, String> {
+    if !valid_path_id(owner_id) || !valid_body_version(body_version) {
+        return Err("The item identifier is invalid.".into());
+    }
+    validate_description(body)?;
+    let client = build_client()?;
+    let (updated, _) = send_json(
+        client
+            .patch(endpoint(
+                server_origin,
+                &format!("/{}/{owner_id}", owner.collection()),
+            )?)
+            .bearer_auth(token)
+            .header("If-Match", format!("\"{body_version}\""))
+            .json(&json!({ "description": body })),
+        token,
+    )
+    .await?;
+    body_version_of(&updated)
+}
+
+fn body_version_of(note: &Value) -> Result<String, String> {
+    note.get("body_version")
+        .and_then(Value::as_str)
+        .filter(|version| valid_body_version(version))
+        .map(str::to_owned)
+        .ok_or_else(|| "OpenTodo did not return the text version.".into())
+}
+
+fn valid_body_version(version: &str) -> bool {
+    !version.is_empty()
+        && version.len() <= 256
+        && version
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() && byte != b'"')
+}
+
+fn safe_file_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .filter(|character| !character.is_control() && !matches!(character, '/' | '\\' | '"'))
+        .take(200)
+        .collect();
+    match cleaned.trim() {
+        "" | "." | ".." => "attachment".to_owned(),
+        trimmed => trimmed.to_owned(),
+    }
+}
+
+fn safe_content_type(content_type: &str) -> &str {
+    let token = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"!#$&^_.+-".contains(&byte))
+    };
+    match content_type.split_once('/') {
+        Some((kind, subtype)) if content_type.len() <= 127 && token(kind) && token(subtype) => {
+            content_type
+        }
+        _ => "application/octet-stream",
+    }
+}
+
+pub async fn create_note(
+    server_origin: &str,
+    token: &str,
+    note: &NewNote,
+    idempotency_key: &str,
+) -> Result<CreatedNote, String> {
+    validate_idempotency_key(idempotency_key)?;
+    let body = note_create_body(note)?;
+    let client = build_client()?;
+    let (created, _) = send_json(
+        client
+            .post(endpoint(server_origin, "/notes")?)
+            .bearer_auth(token)
+            .header("Idempotency-Key", idempotency_key)
+            .json(&body),
+        token,
+    )
+    .await?;
+    let id = created
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| valid_path_id(id))
+        .ok_or_else(|| "OpenTodo created the note but returned an invalid note ID.".to_owned())?;
+    Ok(CreatedNote {
+        id: id.to_owned(),
+        // A missing version only prevents a later text update; the note itself exists.
+        body_version: body_version_of(&created).unwrap_or_default(),
+    })
+}
+
+// The Markdown goes in `description`; `notes_doc` belongs to the OpenTodo apps.
+fn note_create_body(note: &NewNote) -> Result<Value, String> {
+    let title = note.title.trim();
+    if title.is_empty() && note.body.trim().is_empty() && !note.has_attachments {
+        return Err("Write a title or a body first.".into());
+    }
+    if title.chars().count() > MAX_NOTE_TITLE_CHARS {
+        return Err("A note title accepts up to 500 characters.".into());
+    }
+    if note.body.chars().count() > MAX_NOTE_BODY_CHARS {
+        return Err("A note body accepts up to 20,000 characters.".into());
+    }
+    if note.label_ids.len() > MAX_NOTE_LABELS
+        || !note.label_ids.iter().all(|id| valid_path_id(id))
+        || note
+            .project_id
+            .as_deref()
+            .is_some_and(|id| !valid_path_id(id))
+    {
+        return Err("The note's project or labels are invalid.".into());
+    }
+    let mut body = json!({ "title": title, "description": note.body });
+    if let Some(project_id) = &note.project_id {
+        body["project_id"] = json!(project_id);
+    }
+    if !note.label_ids.is_empty() {
+        body["labels"] = json!(note.label_ids);
+    }
+    Ok(body)
+}
+
 pub async fn create_quick_add(
     server_origin: &str,
     token: &str,
     line: &str,
     idempotency_key: &str,
-    parsed: Option<Value>,
     selected_labels: &[SelectedCaptureLabel],
+    description: Option<&str>,
 ) -> Result<CreatedTask, String> {
     validate_line(line)?;
     validate_idempotency_key(idempotency_key)?;
 
     let client = build_client()?;
-    let parsed = match parsed {
-        Some(parsed) => parsed,
-        None => parse_with_client(&client, server_origin, token, line).await?,
-    };
+    // Parse again at submission so relative dates reflect the moment the task is created.
+    let parsed = parse_with_client(&client, server_origin, token, line).await?;
     let (title, mut task_body) = task_create_body(&parsed)?;
+    if let Some(description) = description.filter(|text| !text.trim().is_empty()) {
+        validate_description(description)?;
+        task_body.insert("description".into(), json!(description));
+    }
     let fields = parsed
         .get("fields")
         .and_then(Value::as_object)
@@ -317,6 +756,8 @@ pub async fn create_quick_add(
             .unwrap_or(&title)
             .to_owned(),
         warnings,
+        // A missing version only prevents a later text update; the task itself exists.
+        body_version: body_version_of(&task).unwrap_or_default(),
     })
 }
 
@@ -734,7 +1175,7 @@ fn validate_idempotency_key(key: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn valid_path_id(value: &str) -> bool {
+pub fn valid_path_id(value: &str) -> bool {
     !value.is_empty()
         && value.len() <= 256
         && value
@@ -762,8 +1203,51 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        endpoint, task_create_body, valid_http_url, valid_path_id, validate_idempotency_key,
+        endpoint, note_create_body, safe_content_type, safe_file_name, task_create_body,
+        valid_body_version, valid_http_url, valid_path_id, validate_idempotency_key, NewNote,
     };
+
+    #[test]
+    fn upload_metadata_is_reduced_to_safe_values() {
+        assert_eq!(safe_file_name("../a\"b\n.png"), "..ab.png");
+        assert_eq!(safe_file_name(".."), "attachment");
+        assert_eq!(safe_content_type("image/png"), "image/png");
+        assert_eq!(
+            safe_content_type("text/html; x=y"),
+            "application/octet-stream"
+        );
+        assert!(valid_body_version("1760000000000:server"));
+        assert!(!valid_body_version("a\"b"));
+    }
+
+    fn note(title: &str, body: &str) -> NewNote {
+        NewNote {
+            title: title.into(),
+            body: body.into(),
+            project_id: None,
+            label_ids: Vec::new(),
+            has_attachments: false,
+        }
+    }
+
+    #[test]
+    fn note_body_keeps_markdown_and_omits_empty_associations() {
+        let body = note_create_body(&note(" Wi-Fi ", "- network: home\n")).unwrap();
+        assert_eq!(
+            body,
+            json!({ "title": "Wi-Fi", "description": "- network: home\n" })
+        );
+    }
+
+    #[test]
+    fn note_body_rejects_empty_oversized_and_unsafe_input() {
+        assert!(note_create_body(&note(" ", "\n")).is_err());
+        assert!(note_create_body(&note(&"a".repeat(501), "")).is_err());
+        assert!(note_create_body(&note("a", &"a".repeat(20_001))).is_err());
+        let mut unsafe_project = note("a", "");
+        unsafe_project.project_id = Some("../x".into());
+        assert!(note_create_body(&unsafe_project).is_err());
+    }
 
     #[test]
     fn task_body_uses_parser_fields_and_ignores_unknown_fields() {

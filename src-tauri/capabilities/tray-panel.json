@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "tray-panel",
+  "description": "Capability for the task panel under the tray icon.",
+  "windows": ["tray-panel"],
+  "permissions": [
+    "allow-tray-panel",
+    "core:default"
+  ]
+}

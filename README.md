@@ -6,7 +6,7 @@ OpenTodo Desktop is an independent community companion for people who love OpenT
 
 ## Project status
 
-The first companion preview is `v0.2.0-alpha.1`. The earlier `v0.1.0-alpha.9` installers contain the previous full-client architecture and do not include the companion described here.
+The current companion preview is `v0.3.0-alpha.1`. The earlier `v0.1.0-alpha.9` installers contain the previous full-client architecture and do not include the companion described here.
 
 macOS is the primary runtime-validation platform. Windows and Linux remain targets, but a successful CI build does not prove runtime behavior on those systems. Linux X11 and Wayland also have separate window-manager behavior.
 
@@ -15,10 +15,15 @@ macOS is the primary runtime-validation platform. Windows and Linux remain targe
 - Opens a small floating Quick Add window from a configurable global shortcut or the system tray.
 - Sends the text to OpenTodo's official Quick Add parser, so dates, projects, labels, priorities, estimates, recurrence, and other supported syntax are interpreted by the server.
 - Creates the task through the OpenTodo HTTP API and can open that task in the configured OpenTodo address.
+- Captures a Markdown note from the same window: type `>n`, write a title, and press `Shift+Enter` for the body. Type `>t` to start a timer: pick a matching task, or add the line as a new one (search results also start it with ⌘T or Ctrl+T), and `>s` to stop the running timer. Type `>f` to search tasks by title or description; the list is fetched when search opens and kept only in memory. A found task can be read, edited (title, description, date, priority, labels, project, deadline, files, links), completed, or reopened there, or opened in the browser; reminders, repetition, subtasks, and deletion stay in the browser. A panel under the tray icon lists overdue and today's tasks, updated every five minutes unless changed in Settings; tasks can be completed or timed there, and the running timer is shown beside the icon (in its tooltip on Windows). Projects and labels come from the suggestion list, and pasted, dropped, or chosen files are attached. Tasks take a description with `Shift+Enter`, have date, priority, project, and label buttons, accept attachments the same way, and a pin keeps the window open while you work in other windows.
 - Keeps the API token in the operating system credential store.
 - Opens the full OpenTodo workspace in the user's default browser.
 
-The companion is not a desktop copy of the OpenTodo task interface. It does not currently store task data, synchronize a local task database, or queue captures while offline. The OpenTodo PWA remains the full workspace and owns its own offline and synchronization behavior. Native reminder delivery and the previous web-notification bridge are not part of this companion implementation.
+The companion can be used from the keyboard with the keys of the OpenTodo web app, such as `g` then `t` for Today, `j` and `k` to move, `c` to complete, `1`–`4` for priority, and `s` to schedule; press `?` in the Planner or on a task for the list.
+
+A Planner, opened from the tray or with `>p` in the same floating window that holds Quick Add and settings, lists today's, upcoming, and inbox tasks, where they can be completed, rescheduled, timed, and opened; overdue tasks can be moved to today at once, except repeating ones. The list is read when needed and kept only in memory.
+
+The companion is not a desktop copy of the OpenTodo task interface. It does not currently store task data, synchronize a local task database, or queue captures while offline. The OpenTodo PWA remains the full workspace and owns its own offline and synchronization behavior. While it runs, the companion shows due time reminders in its own card, with Done, Start timer, snooze, and Dismiss; it does not use operating-system notifications, deliver location reminders, or remind you while it is closed.
 
 ## Requirements
 
@@ -34,7 +39,7 @@ Opening a task launches its OpenTodo URL in the default browser. If the operatin
 
 ## Download
 
-Published installers are available from [GitHub Releases](https://github.com/giba0/open-todo-desktop/releases). The `0.2.0-alpha.1` release includes these assets:
+Published installers are available from [GitHub Releases](https://github.com/giba0/open-todo-desktop/releases). The `0.3.0-alpha.1` release includes these assets:
 
 | Target | Release assets |
 | --- | --- |

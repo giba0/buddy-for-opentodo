@@ -9,7 +9,12 @@ type AccountStatus = {
   encrypted: boolean;
 };
 
-function displayShortcut(shortcut: string): string {
+const KEY_SYMBOLS: Record<string, string> = {
+  Period: ".", Comma: ",", Slash: "/", Backslash: "\\", Semicolon: ";", Quote: "'",
+  BracketLeft: "[", BracketRight: "]", Minus: "-", Equal: "=", Backquote: "`",
+};
+
+export function displayShortcut(shortcut: string): string {
   const order: Record<string, number> = { super: 0, ctrl: 1, control: 1, alt: 2, option: 2, shift: 3 };
   return shortcut
     .split("+")
@@ -21,7 +26,7 @@ function displayShortcut(shortcut: string): string {
       if (key.toLowerCase() === "shift") return "⇧";
       if (key.toLowerCase() === "alt" || key.toLowerCase() === "option") return "⌥";
       if (key.toLowerCase() === "space") return "Space";
-      return key.replace(/^Key/, "").replace(/^Digit/, "");
+      return KEY_SYMBOLS[key] ?? key.replace(/^Key/, "").replace(/^Digit/, "");
     })
     .join(" ");
 }
@@ -42,13 +47,15 @@ const shortcutCommands: Record<ShortcutTarget, string> = {
   "show-main": "set_show_main_shortcut",
 };
 
-export function DesktopPreferences() {
+export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () => void }) {
   const modifierHint = navigator.platform.includes("Mac") ? "Command, Control, or Option" : "Control or Alt";
   const [shortcuts, setShortcuts] = useState<ShortcutMap>({ "quick-add": "Loading…", "show-main": "Loading…" });
   const [account, setAccount] = useState<AccountStatus | null>(null);
   const [recording, setRecording] = useState<ShortcutTarget | null>(null);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  // Null until the saved choice is known.
+  const [showCompleted, setShowCompleted] = useState<boolean | null>(null);
 
   useEffect(() => {
     void Promise.all([
@@ -62,6 +69,73 @@ export function DesktopPreferences() {
       })
       .catch(() => setMessage("Could not load the saved desktop settings."));
   }, []);
+
+  // Minutes between updates of the tray tasks; zero hides them.
+  const [trayRefresh, setTrayRefresh] = useState<number | null>(null);
+
+  const [timerInTray, setTimerInTray] = useState<boolean | null>(null);
+
+  const [remindersOn, setRemindersOn] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void invoke<boolean>("get_reminders_enabled")
+      .then(setRemindersOn)
+      .catch(() => setMessage("Could not load the reminder setting."));
+  }, []);
+
+  function changeReminders(show: boolean) {
+    void invoke<boolean>("set_reminders_enabled", { show })
+      .then((saved) => {
+        setRemindersOn(saved);
+        setMessage("Reminder setting saved.");
+      })
+      .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the reminder setting."));
+  }
+
+  useEffect(() => {
+    void invoke<boolean>("get_timer_in_tray")
+      .then(setTimerInTray)
+      .catch(() => setMessage("Could not load the timer setting."));
+  }, []);
+
+  function changeTimerInTray(show: boolean) {
+    void invoke<boolean>("set_timer_in_tray", { show })
+      .then((saved) => {
+        setTimerInTray(saved);
+        setMessage("Timer setting saved.");
+      })
+      .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the timer setting."));
+  }
+
+  useEffect(() => {
+    void invoke<number>("get_tray_refresh")
+      .then(setTrayRefresh)
+      .catch(() => setMessage("Could not load the tray setting."));
+  }, []);
+
+  function changeTrayRefresh(minutes: number) {
+    void invoke<number>("set_tray_refresh", { minutes })
+      .then((saved) => {
+        setTrayRefresh(saved);
+        setMessage("Tray setting saved.");
+      })
+      .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the tray setting."));
+  }
+
+  useEffect(() => {
+    void invoke<boolean>("get_search_completed")
+      .then(setShowCompleted)
+      .catch(() => setMessage("Could not load the search setting."));
+  }, []);
+
+  function changeShowCompleted(show: boolean) {
+    void invoke<boolean>("set_search_completed", { show })
+      .then((saved) => {
+        setShowCompleted(saved);
+        setMessage("Search setting saved.");
+      })
+      .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the search setting."));
+  }
 
   useEffect(() => {
     if (!recording || saving) return;
@@ -136,12 +210,80 @@ export function DesktopPreferences() {
           </div>
           <div className="settings-actions">
             <button type="button" onClick={() => void invoke("open_configured_pwa")}>Open OpenTodo</button>
-            <button type="button" onClick={() => void invoke("open_account_setup")}>Change account</button>
+            <button type="button" onClick={onChangeAccount}>{account ? "Change account" : "Connect account"}</button>
           </div>
         </section>
 
         {renderShortcut("quick-add", "Quick Add shortcut", "Open the floating task capture palette from any app. The OpenTodo server parses the task as you type.")}
         {renderShortcut("show-main", "Open OpenTodo shortcut", "Open the configured OpenTodo PWA in your default browser.")}
+
+        <section className="shortcut-setting" aria-labelledby="tray-setting-title">
+          <div>
+            <h2 id="tray-setting-title">Tasks in the tray menu</h2>
+            <p>Shows overdue and today's tasks. Choose how often they are updated.</p>
+          </div>
+          <select
+            className="settings-select"
+            aria-labelledby="tray-setting-title"
+            value={trayRefresh ?? 5}
+            disabled={trayRefresh === null}
+            onChange={(event) => changeTrayRefresh(Number(event.currentTarget.value))}
+          >
+            <option value={0}>Do not show</option>
+            <option value={1}>Update every minute</option>
+            <option value={5}>Update every 5 minutes</option>
+            <option value={15}>Update every 15 minutes</option>
+            <option value={30}>Update every 30 minutes</option>
+          </select>
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="reminder-setting-title">
+          <div>
+            <h2 id="reminder-setting-title">Reminders</h2>
+            <p>Shows a card when a reminder comes due while the companion is running. If OpenTodo in your browser also notifies you, you will hear of it twice.</p>
+          </div>
+          <label className="settings-check">
+            <input
+              type="checkbox"
+              checked={remindersOn ?? true}
+              disabled={remindersOn === null}
+              onChange={(event) => changeReminders(event.currentTarget.checked)}
+            />
+            Show reminders on this computer
+          </label>
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="timer-setting-title">
+          <div>
+            <h2 id="timer-setting-title">Running timer</h2>
+            <p>Shows the timed task beside the tray icon. Windows shows it in the icon's tooltip.</p>
+          </div>
+          <label className="settings-check">
+            <input
+              type="checkbox"
+              checked={timerInTray ?? true}
+              disabled={timerInTray === null}
+              onChange={(event) => changeTimerInTray(event.currentTarget.checked)}
+            />
+            Show beside the icon
+          </label>
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="search-setting-title">
+          <div>
+            <h2 id="search-setting-title">Search</h2>
+            <p>Task search shows open tasks. Completed ones can be included.</p>
+          </div>
+          <label className="settings-check">
+            <input
+              type="checkbox"
+              checked={showCompleted ?? false}
+              disabled={showCompleted === null}
+              onChange={(event) => changeShowCompleted(event.currentTarget.checked)}
+            />
+            Show completed tasks
+          </label>
+        </section>
 
         <p className="preferences-status" role="status" aria-live="polite">{message}</p>
         <footer className="preferences-footer">Shortcuts must include {modifierHint}. Conflicting system shortcuts cannot be registered. The companion needs an internet connection to preview and add tasks.</footer>

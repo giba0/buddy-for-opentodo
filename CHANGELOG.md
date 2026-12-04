@@ -2,6 +2,46 @@
 
 This changelog records user-visible changes. Releases follow [Semantic Versioning](VERSIONING.md).
 
+## [Unreleased]
+
+## [0.3.0-alpha.1] - 2026-12-04
+
+The companion grows from Quick Add into a keyboard-first desk beside OpenTodo.
+
+### Upgrade notes
+
+- Install over `0.2.0-alpha.1`; the saved account and settings are kept. Settings and account setup are now pages of the floating window instead of separate windows.
+- Windows and Linux have not been runtime-validated by the project owner. Please report what you find, with the operating system, desktop environment, and X11 or Wayland.
+
+### Added
+
+- Keyboard-first use with the keys of the OpenTodo web app: `g` then `t`, `u`, `i`, or `s` to go to a view; `j` and `k`, `c`, `1`–`4`, `s`, `d`, `⇧L`, `m`, `y`, `F2`, and `q` on tasks; `?` lists them. Pickers filter as you type and accept written dates, `>gt`, `>gu`, `>gi`, and `>gs` go to a view from Quick Add, and ⌘K or Ctrl+K finds a task. Escape first leaves a text field. In the Planner, `g` keys replace `1`–`3` for the views.
+- Account setup and settings moved into the floating window, which grows out of the Quick Add bar and can be dragged. Escape returns from the Planner to the bar.
+- A Planner with Today, Upcoming, and Inbox: complete, reschedule, time, and open tasks, or move overdue ones to today. Open it from the tray or with `>p`.
+- A reminder card for time reminders that come due while the companion runs, with Done, Start timer, snooze, and Dismiss. It can be turned off in Settings.
+- Quick Add commands, opened by typing `>`.
+- Task search with `>f`, which fetches tasks on demand, ignores accents, and shows the chosen task inside Quick Add, where its title, description, date, priority, labels, project, and deadline can be changed, files and links added, and the task completed, reopened, or opened in the browser. Completed tasks are hidden unless enabled in Settings.
+- A task panel under the tray icon with overdue and today's tasks: complete or time a task with one click, open it in Quick Add, and undo a completion. The update interval is chosen in Settings.
+- `>t` starts a timer on a matching task or on a newly added one, search results start it with ⌘T or Ctrl+T, `>s` stops the running timer, and Quick Add shows it while the line is empty.
+- A timer that can be started and stopped from the panel or the task screen, shown beside the tray icon while it runs (in the tooltip on Windows).
+- A Markdown description for tasks, opened with Shift+Enter.
+- Toolbar buttons for date, priority, project, and labels that write the matching Quick Add words.
+- Task and note attachments: paste, drop, or choose files; pictures appear inside the note editor.
+- A pin that keeps Quick Add open while you use other windows. On macOS and Windows it also stays open while a file is being dragged towards it.
+- Note capture with `>n`: a one-line title, an optional Markdown editor with live preview opened with `Shift+Enter`, and projects and labels chosen from suggestions. An unsaved note stays while the companion is running.
+
+### Changed
+
+- Show Quick Add previews shortly after typing pauses instead of at most once every 1.05 seconds, while staying under the server's parse rate limit.
+- Redesign Quick Add with tighter spacing, vector icons, and the OpenTodo web default accent and detail colors.
+- Show only the platform's own modifier key in the Quick Add shortcut hint and remove the parser note from the footer.
+
+### Fixed
+
+- Keep recognized details on screen while Quick Add waits for a new preview instead of blinking on every keystroke.
+- Stop the Quick Add footer corners from protruding past the rounded window edge.
+- Show project colors as clean dots in the suggestion list.
+
 ## [0.2.0-alpha.1] - 2026-12-04
 
 This is the first preview of the native OpenTodo companion architecture. The previous alpha.9 full-client application remains a separate release and its unsynchronized WebView data is not imported.

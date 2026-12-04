@@ -33,7 +33,7 @@ export type CaptureSuggestion = {
 
 const MAX_SUGGESTIONS = 8;
 
-function foldName(value: string): string {
+export function foldName(value: string): string {
   return value
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -138,6 +138,7 @@ function rank(name: string, ancestors: readonly string[], query: string): number
 export function suggestionsForToken(
   token: CaptureToken,
   suggestions: CaptureSuggestions,
+  limit = MAX_SUGGESTIONS,
 ): CaptureSuggestion[] {
   const query = foldName(token.query.split("/").at(-1)?.trim() ?? "");
 
@@ -149,7 +150,7 @@ export function suggestionsForToken(
       }))
       .filter((entry) => entry.rank >= 0)
       .sort((left, right) => left.rank - right.rank || left.label.name.localeCompare(right.label.name))
-      .slice(0, MAX_SUGGESTIONS)
+      .slice(0, limit)
       .map(({ label }) => ({
         id: label.id,
         label: label.name,
@@ -174,7 +175,7 @@ export function suggestionsForToken(
       || left.path.length - right.path.length
       || left.project.name.localeCompare(right.project.name)
       || left.project.id.localeCompare(right.project.id))
-    .slice(0, MAX_SUGGESTIONS)
+    .slice(0, limit)
     .map(({ project, path }) => ({
       id: project.id,
       label: project.name,

@@ -141,7 +141,7 @@ jobs:
           releaseBody: |
             This is an early preview of an unofficial OpenTodo Desktop companion. We built it because we love OpenTodo; it is not affiliated with or endorsed by OpenTodo or its maintainers.
 
-            This companion uses OpenTodo's official Quick Add parser and REST API. It does not bundle the OpenTodo web frontend; the full task workspace remains in the OpenTodo PWA. The repository retains the v1.13.3 frontend source archive under AGPL-3.0-only, but it is not part of this binary. See `THIRD_PARTY_NOTICES.md` for source and icon notices. The project-wide license for original desktop-shell code has not yet been decided.
+            It offers Quick Add, task search and editing, timers, reminders while it runs, and a keyboard-first Planner; see `CHANGELOG.md` for what changed. This companion uses OpenTodo's official Quick Add parser and REST API. It does not bundle the OpenTodo web frontend; the full task workspace remains in the OpenTodo PWA. The repository retains the v1.13.3 frontend source archive under AGPL-3.0-only, but it is not part of this binary. See `THIRD_PARTY_NOTICES.md` for source and icon notices. The project-wide license for original desktop-shell code has not yet been decided.
 
             **Requirements:** an OpenTodo server with the required `/api/v1` routes, a full-access API token, and an internet connection to preview and create tasks. The token is stored in the operating-system credential store. End-to-end encrypted accounts are not supported by this companion. Task links open through the system's default browser handler.
 
