@@ -6,7 +6,7 @@ OpenTodo Desktop is an independent community companion for people who love OpenT
 
 ## Project status
 
-The first companion preview is `v0.2.0-alpha.1`. The earlier `v0.1.0-alpha.9` installers contain the previous full-client architecture and do not include the companion described here.
+The current companion preview is `v0.3.0-alpha.1`. The earlier `v0.1.0-alpha.9` installers contain the previous full-client architecture and do not include the companion described here.
 
 macOS is the primary runtime-validation platform. Windows and Linux remain targets, but a successful CI build does not prove runtime behavior on those systems. Linux X11 and Wayland also have separate window-manager behavior.
 
@@ -39,7 +39,7 @@ Opening a task launches its OpenTodo URL in the default browser. If the operatin
 
 ## Download
 
-Published installers are available from [GitHub Releases](https://github.com/giba0/open-todo-desktop/releases). The `0.2.0-alpha.1` release includes these assets:
+Published installers are available from [GitHub Releases](https://github.com/giba0/open-todo-desktop/releases). The `0.3.0-alpha.1` release includes these assets:
 
 | Target | Release assets |
 | --- | --- |

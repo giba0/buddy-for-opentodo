@@ -4,6 +4,15 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.3.0-alpha.1] - 2026-12-04
+
+The companion grows from Quick Add into a keyboard-first desk beside OpenTodo.
+
+### Upgrade notes
+
+- Install over `0.2.0-alpha.1`; the saved account and settings are kept. Settings and account setup are now pages of the floating window instead of separate windows.
+- Windows and Linux have not been runtime-validated by the project owner. Please report what you find, with the operating system, desktop environment, and X11 or Wayland.
+
 ### Added
 
 - Keyboard-first use with the keys of the OpenTodo web app: `g` then `t`, `u`, `i`, or `s` to go to a view; `j` and `k`, `c`, `1`–`4`, `s`, `d`, `⇧L`, `m`, `y`, `F2`, and `q` on tasks; `?` lists them. Pickers filter as you type and accept written dates, `>gt`, `>gu`, `>gi`, and `>gs` go to a view from Quick Add, and ⌘K or Ctrl+K finds a task. Escape first leaves a text field. In the Planner, `g` keys replace `1`–`3` for the views.
