@@ -48,7 +48,7 @@ pub struct SearchResult {
     project_id: Option<String>,
 }
 
-/// Lowercases and removes accents so that "reuniao" finds "Reunião".
+/// Lowercases and removes accents so that "resume" finds "Résumé".
 fn fold(text: &str) -> String {
     text.nfd()
         .filter(|character| !is_combining_mark(*character))
@@ -266,19 +266,19 @@ mod tests {
     #[test]
     fn finds_open_title_matches_first_and_ignores_accents() {
         let tasks = index_tasks(&json!({ "tasks": [
-            { "id": "done", "title": "Reunião antiga", "completed_at": 1 },
-            { "id": "note", "title": "Planejar", "description": "pauta da reuniao" },
-            { "id": "later", "title": "Reunião B", "due": { "date": "2026-12-20" } },
-            { "id": "soon", "title": "Reunião A", "due": { "date": "2026-12-05", "time": "09:00" } },
-            { "id": "gone", "title": "Reunião apagada", "deleted_at": 1 },
+            { "id": "done", "title": "Résumé archive", "completed_at": 1 },
+            { "id": "note", "title": "Plan", "description": "agenda for the resume" },
+            { "id": "later", "title": "Résumé B", "due": { "date": "2026-12-20" } },
+            { "id": "soon", "title": "Résumé A", "due": { "date": "2026-12-05", "time": "09:00" } },
+            { "id": "gone", "title": "Résumé removed", "deleted_at": 1 },
         ] }))
         .unwrap();
-        let ids: Vec<String> = find(&tasks, "REUNIAO")
+        let ids: Vec<String> = find(&tasks, "RESUME")
             .into_iter()
             .map(|task| task.id)
             .collect();
         assert_eq!(ids, ["soon", "later", "note", "done"]);
-        assert_eq!(find(&tasks, "pauta planejar").len(), 1);
+        assert_eq!(find(&tasks, "agenda plan").len(), 1);
         assert!(find(&tasks, "  ").is_empty());
     }
 }

@@ -480,8 +480,8 @@ mod tests {
     #[test]
     fn file_names_are_decoded_from_headers() {
         assert_eq!(
-            percent_decode("rela%C3%A7%C3%A3o%201.pdf").unwrap(),
-            "relação 1.pdf"
+            percent_decode("r%C3%A9sum%C3%A9%201.pdf").unwrap(),
+            "résumé 1.pdf"
         );
         assert!(percent_decode("bad%2").is_err());
     }
