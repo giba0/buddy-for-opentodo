@@ -18,6 +18,7 @@ import { createPreviewBudget } from "./previewBudget";
 import { rebaseQuickAddChips, retainPreviewChips, type QuickAddChip } from "./quickAddChips";
 import { QuickToolbar, type DueChange, type ToolbarMenu } from "./QuickToolbar";
 import { SearchPanel } from "./SearchPanel";
+import { TaskView } from "./TaskView";
 import { SuggestionList } from "./SuggestionList";
 import { useAttachments } from "./useAttachments";
 
@@ -214,6 +215,12 @@ export function QuickAddPalette() {
   const [noteTitle, setNoteTitle] = useState<string | null>(null);
   // Null outside search; otherwise the text the search started with.
   const [searchStart, setSearchStart] = useState<string | null>(null);
+  // A task chosen in the tray menu, shown without going through search.
+  const [trayTask, setTrayTask] = useState<string | null>(null);
+  const unsavedTaskRef = useRef(false);
+  const noteOpenRef = useRef(false);
+  noteOpenRef.current = noteTitle !== null;
+  const reportUnsaved = useCallback((unsaved: boolean) => { unsavedTaskRef.current = unsaved; }, []);
   const [activeCommand, setActiveCommand] = useState(0);
   const [suggestions, setSuggestions] = useState<CaptureSuggestions | null>(null);
   const [suggestionsClosedAt, setSuggestionsClosedAt] = useState<number | null>(null);
@@ -228,7 +235,7 @@ export function QuickAddPalette() {
   const [menu, setMenu] = useState<ToolbarMenu | null>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
   const { attachments, addFiles, remove, clear, upload } = useAttachments({
-    active: noteTitle === null && searchStart === null && !submitting && savedTask === null,
+    active: noteTitle === null && searchStart === null && trayTask === null && !submitting && savedTask === null,
     count: (held) => held.length,
     onAdded: (added) => {
       setStatus("");
@@ -551,13 +558,33 @@ export function QuickAddPalette() {
   // The task input exists only after the other mode has left the document, so
   // focus it once that render is committed rather than on the next frame.
   useEffect(() => {
-    if (noteTitle !== null || searchStart !== null || !refocusAfterNote.current) return;
+    if (noteTitle !== null || searchStart !== null || trayTask !== null || !refocusAfterNote.current) return;
     refocusAfterNote.current = false;
     inputRef.current?.focus();
-  }, [noteTitle, searchStart]);
+  }, [noteTitle, searchStart, trayTask]);
+
+  // Quick Add reopens ready for a new task, or on the task chosen in the tray.
+  // Unsaved text and a note being written are left in place.
+  useEffect(() => {
+    const open = () => {
+      if (unsavedTaskRef.current) return;
+      setTrayTask(null);
+      void invoke<string | null>("take_requested_task")
+        .then((taskId) => {
+          if (!taskId || noteOpenRef.current || unsavedTaskRef.current) return;
+          refocusAfterNote.current = true;
+          setSearchStart(null);
+          setTrayTask(taskId);
+        })
+        .catch(() => undefined);
+    };
+    open();
+    window.addEventListener("opentodo-desktop-activate-capture", open);
+    return () => window.removeEventListener("opentodo-desktop-activate-capture", open);
+  }, []);
 
   useEffect(() => {
-    if (noteTitle !== null || searchStart !== null) return;
+    if (noteTitle !== null || searchStart !== null || trayTask !== null) return;
     const handleWindowKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
       event.preventDefault();
@@ -580,7 +607,7 @@ export function QuickAddPalette() {
 
     window.addEventListener("keydown", handleWindowKeyDown, true);
     return () => window.removeEventListener("keydown", handleWindowKeyDown, true);
-  }, [commandsOpen, dismiss, menu, noteTitle, searchStart, suggestionsOpen, tokenAtCaret, visibleSuggestions.length]);
+  }, [commandsOpen, dismiss, menu, noteTitle, searchStart, suggestionsOpen, tokenAtCaret, trayTask, visibleSuggestions.length]);
 
   useEffect(() => {
     if (!isCommandLine(line) && suggestionsClosedAt !== null && tokenAtCaret?.start !== suggestionsClosedAt) {
@@ -707,7 +734,24 @@ export function QuickAddPalette() {
             </button>
           </div>
         )}
-        {noteTitle !== null ? (
+        {trayTask !== null ? (
+          <TaskView
+            key={trayTask}
+            taskId={trayTask}
+            suggestions={suggestions}
+            pinned={pinned}
+            onTogglePin={() => changePin(!pinned)}
+            onUnsaved={reportUnsaved}
+            onBack={() => { setTrayTask(null); void dismiss(); }}
+            onChanged={() => undefined}
+            onOpenInWeb={(taskId) => {
+              void invoke("open_task_in_pwa", { taskId })
+                .then(() => { setTrayTask(null); return dismiss(); })
+                .catch(() => setStatus("Could not open the task in OpenTodo."));
+            }}
+            onDismiss={() => { setTrayTask(null); void dismiss(); }}
+          />
+        ) : noteTitle !== null ? (
           <NoteComposer
             initialTitle={noteTitle}
             accountConnected={accountConnected === true}
@@ -725,6 +769,7 @@ export function QuickAddPalette() {
             suggestions={suggestions}
             pinned={pinned}
             onTogglePin={() => changePin(!pinned)}
+            onUnsaved={reportUnsaved}
             onExit={leaveMode}
             onDismiss={dismiss}
           />

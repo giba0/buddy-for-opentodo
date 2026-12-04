@@ -5,7 +5,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
-use crate::{account, desktop, opentodo_api, opentodo_api::Owner, search, ActiveAccount, AppState};
+use crate::{
+    account, desktop, opentodo_api, opentodo_api::Owner, search, tray_tasks, ActiveAccount,
+    AppState,
+};
 
 const MAX_LABELS: usize = 64;
 const MAX_TITLE_CHARS: usize = 500;
@@ -283,6 +286,7 @@ async fn fetch(window: &WebviewWindow, state: &AppState, task_id: &str) -> Resul
 fn updated(app: &AppHandle, response: &Value) -> Result<TaskDetail, String> {
     let task = task_detail(response)?;
     search::refresh(app, &task, desktop::shows_completed_in_search(app));
+    tray_tasks::wake(app);
     Ok(task)
 }
 

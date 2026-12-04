@@ -25,6 +25,7 @@ The owner approved this REST-only companion direction on 2026-12-04. The current
 
 - Accepted: Tauri 2; native Rust shell; local React/TypeScript/Vite companion UI; REST-only task operations; OpenTodo's official Quick Add parser; macOS, Linux, and Windows desktop targets; mobile later; English artifacts; MADR; SemVer; Conventional Commits; temporarily ignored planning documentation.
 - The companion does not bundle, load, or proxy the OpenTodo web frontend. OpenTodo owns server-side task state and synchronization. The user's browser/PWA remains the full task workspace.
+- Owner-approved on 2026-12-04: the native tray menu may list a bounded set of overdue and today's tasks, held in Rust memory only and never sent to a WebView.
 - Owner-approved on 2026-12-04: Quick Add may show one task found through search and apply quick changes to it (completion first, field editing next). Subtasks, comments, reminders, recurrence rules, deletion, and task lists stay in the browser.
 - The Quick Add palette must call `POST /api/v1/quick-add/parse`; never create a second natural-language parser. Rust must parse the submitted line again and create the task through the OpenTodo REST API with an idempotency key.
 - Keep the API token in the operating-system credential store. Never return it to the WebView, persist it in plaintext, log it, or put it in a URL. Require HTTPS and a full-access API token for the current REST write flow. Reject end-to-end encrypted accounts until there is a safe supported path.

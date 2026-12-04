@@ -262,3 +262,4 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .task-sheet .toolbar-popover { clear: both; }
 .toolbar-popover .date-times button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .toolbar-popover .date-custom button:only-child { grid-column: 1 / -1; }
+.settings-select { min-height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); font: inherit; font-size: 13px; }

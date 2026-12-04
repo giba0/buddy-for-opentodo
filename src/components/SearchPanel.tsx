@@ -19,6 +19,8 @@ type SearchPanelProps = {
   suggestions: CaptureSuggestions | null;
   pinned: boolean;
   onTogglePin: () => void;
+  /** Reports whether an open task has unsaved text. */
+  onUnsaved: (unsaved: boolean) => void;
   onExit: (status?: string) => void;
   onDismiss: () => Promise<boolean>;
 };
@@ -26,10 +28,13 @@ type SearchPanelProps = {
 const LIST_ID = "task-search-results";
 const PRIORITY_HUES = ["red", "orange", "blue", "slate"];
 
-export function SearchPanel({ initialQuery, accountConnected, suggestions, pinned, onTogglePin, onExit, onDismiss }: SearchPanelProps) {
+export function SearchPanel({ initialQuery, accountConnected, suggestions, pinned, onTogglePin, onUnsaved, onExit, onDismiss }: SearchPanelProps) {
   const unsavedRef = useRef(false);
   const refreshResults = useCallback(() => setLoadedAt(Date.now()), []);
-  const reportUnsaved = useCallback((unsaved: boolean) => { unsavedRef.current = unsaved; }, []);
+  const reportUnsaved = useCallback((unsaved: boolean) => {
+    unsavedRef.current = unsaved;
+    onUnsaved(unsaved);
+  }, [onUnsaved]);
   // Fetches the tasks again when the list was released behind an open task.
   const [generation, setGeneration] = useState(0);
   const projects = suggestions?.projects ?? [];

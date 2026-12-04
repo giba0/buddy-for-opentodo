@@ -231,7 +231,7 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
   return (
     <div className="task-view" ref={rootRef} tabIndex={-1}>
       <div className="capture-input-row">
-        <button className="capture-icon-button" type="button" onClick={() => void leave(onBack)} aria-label="Back to results" title="Back (Escape)">
+        <button className="capture-icon-button" type="button" onClick={() => void leave(onBack)} aria-label="Back" title="Back (Escape)">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5" /></svg>
         </button>
         {draft ? (

@@ -65,6 +65,24 @@ export function DesktopPreferences() {
       .catch(() => setMessage("Could not load the saved desktop settings."));
   }, []);
 
+  // Minutes between updates of the tray tasks; zero hides them.
+  const [trayRefresh, setTrayRefresh] = useState<number | null>(null);
+
+  useEffect(() => {
+    void invoke<number>("get_tray_refresh")
+      .then(setTrayRefresh)
+      .catch(() => setMessage("Could not load the tray setting."));
+  }, []);
+
+  function changeTrayRefresh(minutes: number) {
+    void invoke<number>("set_tray_refresh", { minutes })
+      .then((saved) => {
+        setTrayRefresh(saved);
+        setMessage("Tray setting saved.");
+      })
+      .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the tray setting."));
+  }
+
   useEffect(() => {
     void invoke<boolean>("get_search_completed")
       .then(setShowCompleted)
@@ -159,6 +177,26 @@ export function DesktopPreferences() {
 
         {renderShortcut("quick-add", "Quick Add shortcut", "Open the floating task capture palette from any app. The OpenTodo server parses the task as you type.")}
         {renderShortcut("show-main", "Open OpenTodo shortcut", "Open the configured OpenTodo PWA in your default browser.")}
+
+        <section className="shortcut-setting" aria-labelledby="tray-setting-title">
+          <div>
+            <h2 id="tray-setting-title">Tasks in the tray menu</h2>
+            <p>Shows overdue and today's tasks. Choose how often they are updated.</p>
+          </div>
+          <select
+            className="settings-select"
+            aria-labelledby="tray-setting-title"
+            value={trayRefresh ?? 5}
+            disabled={trayRefresh === null}
+            onChange={(event) => changeTrayRefresh(Number(event.currentTarget.value))}
+          >
+            <option value={0}>Do not show</option>
+            <option value={1}>Update every minute</option>
+            <option value={5}>Update every 5 minutes</option>
+            <option value={15}>Update every 15 minutes</option>
+            <option value={30}>Update every 30 minutes</option>
+          </select>
+        </section>
 
         <section className="shortcut-setting" aria-labelledby="search-setting-title">
           <div>

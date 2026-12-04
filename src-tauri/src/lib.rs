@@ -5,6 +5,7 @@ mod opentodo_api;
 mod pointer;
 mod search;
 mod task_view;
+mod tray_tasks;
 
 use std::{collections::HashSet, sync::Mutex};
 
@@ -159,6 +160,7 @@ async fn connect_account(
         encrypted: account.encrypted,
     }))?;
     desktop::complete_account_setup(&app, &source_window);
+    tray_tasks::wake(&app);
     Ok(account)
 }
 
@@ -224,6 +226,7 @@ async fn create_quick_add(
     )
     .await?;
     state.remember_created(&account, Owner::Task, &created.id)?;
+    tray_tasks::wake(window.app_handle());
     Ok(created)
 }
 
@@ -343,7 +346,8 @@ pub fn run() {
         .manage(AppState::default())
         .manage(desktop::DesktopState::default())
         .manage(file_drop::DropState::default())
-        .manage(search::SearchState::default());
+        .manage(search::SearchState::default())
+        .manage(tray_tasks::TrayTasks::default());
 
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_nspanel::init());
@@ -404,6 +408,9 @@ pub fn run() {
             search::load_search_index,
             search::search_tasks,
             search::clear_search_index,
+            tray_tasks::take_requested_task,
+            tray_tasks::get_tray_refresh,
+            tray_tasks::set_tray_refresh,
             task_view::get_task,
             task_view::update_task,
             task_view::add_task_link,

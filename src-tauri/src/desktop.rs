@@ -10,9 +10,10 @@ use std::{
 };
 
 use crate::search;
+#[cfg(target_os = "macos")]
+use crate::tray_tasks;
 use opentodo_core::ServerOrigin;
 use reqwest::Url;
-#[cfg(target_os = "macos")]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -422,6 +423,7 @@ pub fn initialize(
                     ..
                 }
             ) {
+                tray_tasks::wake_if_stale(tray.app_handle());
                 if let Err(error) = tray.show_menu() {
                     eprintln!("Could not open the OpenTodo tray menu: {error}");
                 }
@@ -445,9 +447,10 @@ pub fn initialize(
         "open-pwa" => open_pwa_home_from_tray(app),
         "desktop-settings" => open_desktop_settings(app),
         "quit" => app.exit(0),
-        _ => {}
+        id => tray_tasks::handle_menu_event(app, id),
     })
     .build(app)?;
+    tray_tasks::start(app.handle(), menu);
 
     let capture_shortcut = Shortcut::from_str(&stored_shortcut)?;
     let show_main_shortcut = Shortcut::from_str(&show_main_shortcut)?;
@@ -558,7 +561,7 @@ fn open_desktop_settings(app: &AppHandle) {
     let window =
         WebviewWindowBuilder::new(app, SETTINGS_WINDOW, WebviewUrl::App("index.html".into()))
             .title("OpenTodo Companion Settings")
-            .inner_size(840.0, 620.0)
+            .inner_size(840.0, 720.0)
             .min_inner_size(700.0, 480.0)
             .resizable(true)
             .initialization_script("window.__OPEN_TODO_DESKTOP_SETTINGS__ = true;")
@@ -768,12 +771,21 @@ pub fn set_search_completed(
     Ok(show)
 }
 
-fn require_settings_window(window: &WebviewWindow) -> Result<(), String> {
+pub(crate) fn require_settings_window(window: &WebviewWindow) -> Result<(), String> {
     if window.label() == "desktop-settings" {
         Ok(())
     } else {
         Err("This setting is available only in desktop settings.".into())
     }
+}
+
+pub(crate) fn read_setting(app: &AppHandle, file: &str) -> Option<String> {
+    read_shortcut(app, file)
+}
+
+pub(crate) fn write_setting(app: &AppHandle, file: &str, value: &str) -> Result<(), String> {
+    let path = settings_path(app, file)?;
+    write_atomic(&path, value, "Could not save the setting")
 }
 
 fn write_atomic(path: &PathBuf, value: &str, error: &'static str) -> Result<(), String> {

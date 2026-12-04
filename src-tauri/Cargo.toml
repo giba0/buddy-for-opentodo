@@ -20,7 +20,7 @@ chrono = { version = "0.4", features = ["clock"] }
 unicode-normalization = "0.1"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-opener = "2"
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 keyring = { version = "4.2.0", features = ["v1"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
