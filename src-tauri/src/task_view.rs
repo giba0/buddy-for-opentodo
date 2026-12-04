@@ -1,20 +1,26 @@
 //! A single task shown inside Quick Add. Only tasks listed by the current search
 //! can be read or changed, so the WebView cannot ask for arbitrary ones.
 
-use serde::Serialize;
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
-use crate::{account, desktop, opentodo_api, search, AppState};
+use crate::{account, desktop, opentodo_api, opentodo_api::Owner, search, ActiveAccount, AppState};
 
 const MAX_LABELS: usize = 64;
+const MAX_TITLE_CHARS: usize = 500;
+const MAX_DUE_WORDS_CHARS: usize = 40;
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TaskDetail {
     pub id: String,
     pub title: String,
+    /// The saved text followed by anything appended and not yet merged into it.
     pub description: String,
+    /// Replacing the text is offered only when nothing is waiting to be merged.
+    pub description_editable: bool,
+    pub body_version: Option<String>,
     pub completed: bool,
     pub due: Option<String>,
     pub deadline: Option<String>,
@@ -22,6 +28,44 @@ pub struct TaskDetail {
     pub project_id: Option<String>,
     pub label_ids: Vec<String>,
     pub recurrence: Option<String>,
+    pub subtask: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "field",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum TaskEdit {
+    Title {
+        value: String,
+    },
+    Description {
+        value: String,
+        body_version: String,
+    },
+    Priority {
+        value: u8,
+    },
+    Project {
+        id: Option<String>,
+    },
+    Label {
+        id: String,
+        selected: bool,
+    },
+    /// A calendar date, or words such as "tomorrow" for OpenTodo to read.
+    DueDate {
+        value: String,
+    },
+    DueTime {
+        value: Option<String>,
+    },
+    DueClear,
+    Deadline {
+        value: Option<String>,
+    },
 }
 
 #[derive(Serialize)]
@@ -43,12 +87,10 @@ pub fn task_detail(task: &Value) -> Result<TaskDetail, String> {
             .filter(|id| opentodo_api::valid_path_id(id))
             .ok_or_else(invalid)?
             .to_owned(),
-        title: text("title")
-            .ok_or_else(invalid)?
-            .chars()
-            .take(1000)
-            .collect(),
-        description: text("description").unwrap_or_default().to_owned(),
+        title: text("title").ok_or_else(invalid)?.to_owned(),
+        description: visible_text(task),
+        description_editable: appends(task).next().is_none(),
+        body_version: text("body_version").map(str::to_owned),
         completed: present("completed_at"),
         due: opentodo_api::due_text(task),
         deadline: text("deadline").map(|date| date.chars().take(10).collect()),
@@ -70,22 +112,166 @@ pub fn task_detail(task: &Value) -> Result<TaskDetail, String> {
         recurrence: text("recurrence")
             .filter(|rule| !rule.is_empty())
             .map(|rule| rule.chars().take(200).collect()),
+        subtask: present("parent_id"),
     })
 }
 
-async fn fetch(
-    window: &WebviewWindow,
-    state: &AppState,
-    task_id: &str,
-) -> Result<(String, String, TaskDetail), String> {
+fn appends(task: &Value) -> impl Iterator<Item = &str> {
+    task.get("appends")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|append| append.get("text").and_then(Value::as_str))
+}
+
+fn visible_text(task: &Value) -> String {
+    let saved = task.get("description").and_then(Value::as_str);
+    saved
+        .into_iter()
+        .chain(appends(task))
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+fn is_date(value: &str) -> bool {
+    value.len() == 10 && chrono::NaiveDate::parse_from_str(value, "%Y-%m-%d").is_ok()
+}
+
+fn is_time(value: &str) -> bool {
+    value.len() == 5 && chrono::NaiveTime::parse_from_str(value, "%H:%M").is_ok()
+}
+
+/// The fields to write for an edit, based on the task as it is now.
+/// `parsed_due` is OpenTodo's reading of date words.
+fn edit_fields(edit: &TaskEdit, task: &Value, parsed_due: Option<&Value>) -> Result<Value, String> {
+    let current = task.get("due").filter(|due| due.is_object());
+    let reschedule = |due: Value| {
+        if task
+            .get("recurrence")
+            .and_then(Value::as_str)
+            .is_some_and(|rule| !rule.is_empty())
+        {
+            Err("Change the dates of a repeating task in OpenTodo.".to_owned())
+        } else {
+            Ok(json!({ "due": due }))
+        }
+    };
+    let valid_id = |id: &str| {
+        opentodo_api::valid_path_id(id)
+            .then_some(())
+            .ok_or_else(|| "The identifier is invalid.".to_owned())
+    };
+    match edit {
+        TaskEdit::Title { value } => {
+            let title = value.trim();
+            if title.is_empty() || title.chars().count() > MAX_TITLE_CHARS {
+                return Err("A title needs 1 to 500 characters.".into());
+            }
+            Ok(json!({ "title": title }))
+        }
+        TaskEdit::Description { value, .. } => {
+            opentodo_api::validate_description(value)?;
+            Ok(json!({ "description": value }))
+        }
+        TaskEdit::Priority { value } if (1..=4).contains(value) => Ok(json!({ "priority": value })),
+        TaskEdit::Priority { .. } => Err("Choose a priority from 1 to 4.".into()),
+        TaskEdit::Project { id } => {
+            if let Some(id) = id {
+                valid_id(id)?;
+            }
+            Ok(json!({ "project_id": id }))
+        }
+        TaskEdit::Label { id, selected } => {
+            valid_id(id)?;
+            let mut labels: Vec<&str> = task
+                .get("labels")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .filter(|label| label != id)
+                .collect();
+            if *selected {
+                labels.push(id);
+            }
+            Ok(json!({ "labels": labels }))
+        }
+        TaskEdit::DueDate { value } => {
+            // A new date keeps the time and zone the task already had.
+            let mut due = current.cloned().unwrap_or_else(|| json!({}));
+            if is_date(value) {
+                due["date"] = json!(value);
+            } else {
+                let date = parsed_due
+                    .and_then(|due| due.get("date"))
+                    .and_then(Value::as_str)
+                    .filter(|date| is_date(date))
+                    .ok_or_else(|| "OpenTodo did not read a date from that.".to_owned())?;
+                due["date"] = json!(date);
+            }
+            reschedule(due)
+        }
+        TaskEdit::DueTime { value } => {
+            let mut due = current
+                .cloned()
+                .ok_or_else(|| "Choose a date before the time.".to_owned())?;
+            match value {
+                Some(time) if is_time(time) => due["time"] = json!(time),
+                Some(_) => return Err("The time is invalid.".into()),
+                None => {
+                    if let Some(due) = due.as_object_mut() {
+                        due.remove("time");
+                        due.remove("tz");
+                    }
+                }
+            }
+            reschedule(due)
+        }
+        TaskEdit::DueClear => reschedule(Value::Null),
+        TaskEdit::Deadline { value } => {
+            if value.as_deref().is_some_and(|date| !is_date(date)) {
+                return Err("The deadline is not a valid date.".into());
+            }
+            Ok(json!({ "deadline": value }))
+        }
+    }
+}
+
+struct Fetched {
+    account: ActiveAccount,
+    token: String,
+    raw: Value,
+    task: TaskDetail,
+}
+
+async fn fetch(window: &WebviewWindow, state: &AppState, task_id: &str) -> Result<Fetched, String> {
     if window.label() != "capture" {
         return Err("Tasks can be viewed from Quick Add only.".into());
     }
     let account = state.require_active_account()?;
-    search::require_listed(window.app_handle(), &account.key(), task_id)?;
+    // A task already opened stays reachable after the search list is released.
+    if state
+        .require_created(&account, Owner::Task, task_id)
+        .is_err()
+    {
+        search::require_listed(window.app_handle(), &account.key(), task_id)?;
+    }
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
-    let task = opentodo_api::get_task(&account.server_origin, &token, task_id).await?;
-    Ok((account.server_origin, token, task_detail(&task)?))
+    let raw = opentodo_api::get_task(&account.server_origin, &token, task_id).await?;
+    let task = task_detail(&raw)?;
+    Ok(Fetched {
+        account,
+        token,
+        raw,
+        task,
+    })
+}
+
+fn updated(app: &AppHandle, response: &Value) -> Result<TaskDetail, String> {
+    let task = task_detail(response)?;
+    search::refresh(app, &task, desktop::shows_completed_in_search(app));
+    Ok(task)
 }
 
 #[tauri::command]
@@ -94,7 +280,86 @@ pub async fn get_task(
     state: State<'_, AppState>,
     task_id: String,
 ) -> Result<TaskDetail, String> {
-    Ok(fetch(&window, &state, &task_id).await?.2)
+    let fetched = fetch(&window, &state, &task_id).await?;
+    // A task opened here may receive attachments.
+    state.remember_created(&fetched.account, Owner::Task, &fetched.task.id)?;
+    Ok(fetched.task)
+}
+
+#[tauri::command]
+pub async fn update_task(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    task_id: String,
+    edit: TaskEdit,
+) -> Result<TaskDetail, String> {
+    let fetched = fetch(&window, &state, &task_id).await?;
+    let origin = &fetched.account.server_origin;
+    let mut parsed_due = None;
+    if let TaskEdit::DueDate { value } = &edit {
+        if !is_date(value) {
+            if value.chars().count() > MAX_DUE_WORDS_CHARS {
+                return Err("The date is invalid.".into());
+            }
+            let line = format!("task {value}");
+            let parsed = opentodo_api::parse_quick_add(origin, &fetched.token, &line).await?;
+            parsed_due = parsed
+                .get("fields")
+                .and_then(|fields| fields.get("due"))
+                .cloned();
+        }
+    }
+    if matches!(edit, TaskEdit::Project { .. }) {
+        // The API moves one task; its subtasks would be left behind.
+        let list = opentodo_api::list_tasks(origin, &fetched.token).await?;
+        if has_subtasks(&list, &task_id) {
+            return Err("This task has subtasks. Move it in OpenTodo.".into());
+        }
+    }
+    let version = match &edit {
+        TaskEdit::Description { body_version, .. } => {
+            if !fetched.task.description_editable {
+                return Err("Text is waiting to be merged. Edit it in OpenTodo.".into());
+            }
+            Some(body_version.as_str())
+        }
+        _ => None,
+    };
+    let fields = edit_fields(&edit, &fetched.raw, parsed_due.as_ref())?;
+    let response =
+        opentodo_api::patch_task(origin, &fetched.token, &task_id, &fields, version).await?;
+    updated(&app, &response)
+}
+
+fn has_subtasks(list: &Value, task_id: &str) -> bool {
+    list.get("tasks")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .any(|task| {
+            task.get("parent_id").and_then(Value::as_str) == Some(task_id)
+                && task.get("deleted_at").is_none_or(Value::is_null)
+        })
+}
+
+#[tauri::command]
+pub async fn add_task_link(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    task_id: String,
+    url: String,
+    idempotency_key: String,
+) -> Result<(), String> {
+    let fetched = fetch(&window, &state, &task_id).await?;
+    opentodo_api::add_task_link(
+        &fetched.account.server_origin,
+        &fetched.token,
+        &task_id,
+        url.trim(),
+        &idempotency_key,
+    )
+    .await
 }
 
 /// Completes or reopens the task as it was shown. Reading it first keeps a retry
@@ -108,20 +373,24 @@ pub async fn set_task_completed(
     completed: bool,
     expected_due: Option<String>,
 ) -> Result<TaskChange, String> {
-    let (origin, token, current) = fetch(&window, &state, &task_id).await?;
+    let fetched = fetch(&window, &state, &task_id).await?;
+    let current = fetched.task;
     if current.completed == completed || current.due != expected_due {
         return Ok(TaskChange {
             applied: false,
             task: current,
         });
     }
-    let updated = opentodo_api::set_task_completed(&origin, &token, &task_id, completed).await?;
-    let task = task_detail(&updated)?;
-    let show_completed = desktop::shows_completed_in_search(&app);
-    search::refresh(&app, &task, show_completed);
+    let response = opentodo_api::set_task_completed(
+        &fetched.account.server_origin,
+        &fetched.token,
+        &task_id,
+        completed,
+    )
+    .await?;
     Ok(TaskChange {
         applied: true,
-        task,
+        task: updated(&app, &response)?,
     })
 }
 
@@ -129,7 +398,39 @@ pub async fn set_task_completed(
 mod tests {
     use serde_json::json;
 
-    use super::task_detail;
+    use super::{edit_fields, has_subtasks, task_detail, TaskEdit};
+
+    #[test]
+    fn writes_only_the_edited_field() {
+        let task = json!({
+            "labels": ["a"], "due": { "date": "2026-12-05", "time": "09:00", "tz": "Europe/Zurich" }
+        });
+        let edit = |value: serde_json::Value| {
+            let edit: TaskEdit = serde_json::from_value(value).unwrap();
+            edit_fields(&edit, &task, Some(&json!({ "date": "2026-12-07" })))
+        };
+        assert_eq!(
+            edit(json!({ "field": "label", "id": "b", "selected": true })).unwrap(),
+            json!({ "labels": ["a", "b"] })
+        );
+        assert_eq!(
+            edit(json!({ "field": "dueDate", "value": "next week" })).unwrap(),
+            json!({ "due": { "date": "2026-12-07", "time": "09:00", "tz": "Europe/Zurich" } })
+        );
+        assert_eq!(
+            edit(json!({ "field": "dueTime", "value": null })).unwrap(),
+            json!({ "due": { "date": "2026-12-05" } })
+        );
+        assert!(edit(json!({ "field": "deadline", "value": "2026-02-30" })).is_err());
+        assert!(edit(json!({ "field": "title", "value": "  " })).is_err());
+        let description = json!({ "field": "description", "value": "x", "bodyVersion": "1:a" });
+        assert!(edit(description).is_ok());
+
+        let repeating = json!({ "recurrence": "every day", "due": { "date": "2026-12-05" } });
+        assert!(edit_fields(&TaskEdit::DueClear, &repeating, None).is_err());
+        let list = json!({ "tasks": [{ "id": "c", "parent_id": "p" }] });
+        assert!(has_subtasks(&list, "p") && !has_subtasks(&list, "c"));
+    }
 
     #[test]
     fn reads_only_the_shown_fields() {

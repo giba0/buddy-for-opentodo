@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { CaptureSuggestions } from "./captureSuggestions";
 import { MOD_KEY } from "./platform";
 import { TaskView } from "./TaskView";
@@ -17,6 +17,8 @@ type SearchPanelProps = {
   initialQuery: string;
   accountConnected: boolean;
   suggestions: CaptureSuggestions | null;
+  pinned: boolean;
+  onTogglePin: () => void;
   onExit: (status?: string) => void;
   onDismiss: () => Promise<boolean>;
 };
@@ -24,7 +26,12 @@ type SearchPanelProps = {
 const LIST_ID = "task-search-results";
 const PRIORITY_HUES = ["red", "orange", "blue", "slate"];
 
-export function SearchPanel({ initialQuery, accountConnected, suggestions, onExit, onDismiss }: SearchPanelProps) {
+export function SearchPanel({ initialQuery, accountConnected, suggestions, pinned, onTogglePin, onExit, onDismiss }: SearchPanelProps) {
+  const unsavedRef = useRef(false);
+  const refreshResults = useCallback(() => setLoadedAt(Date.now()), []);
+  const reportUnsaved = useCallback((unsaved: boolean) => { unsavedRef.current = unsaved; }, []);
+  // Fetches the tasks again when the list was released behind an open task.
+  const [generation, setGeneration] = useState(0);
   const projects = suggestions?.projects ?? [];
   const [viewing, setViewing] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -51,11 +58,15 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, onExi
       })
       .catch((reason: unknown) => setError(typeof reason === "string" ? reason : "Could not load your tasks."));
     return () => void invoke("clear_search_index").catch(() => undefined);
-  }, [accountConnected]);
+  }, [accountConnected, generation]);
 
-  // A search has nothing to keep, so Quick Add always reopens ready for a new task.
+  // A search has nothing to keep, so Quick Add reopens ready for a new task
+  // unless a task still has unsaved text.
   useEffect(() => {
-    const reset = () => onExit();
+    const reset = () => {
+      if (unsavedRef.current) setGeneration((current) => current + 1);
+      else onExit();
+    };
     window.addEventListener("opentodo-desktop-activate-capture", reset);
     return () => window.removeEventListener("opentodo-desktop-activate-capture", reset);
   }, [onExit]);
@@ -128,8 +139,11 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, onExi
       <TaskView
         taskId={viewing}
         suggestions={suggestions}
+        pinned={pinned}
+        onTogglePin={onTogglePin}
+        onUnsaved={reportUnsaved}
         onBack={() => setViewing(null)}
-        onChanged={() => setLoadedAt(Date.now())}
+        onChanged={refreshResults}
         onOpenInWeb={(taskId) => void openInWeb(taskId)}
         onDismiss={() => { onExit(); void onDismiss(); }}
       />

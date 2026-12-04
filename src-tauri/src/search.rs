@@ -175,6 +175,11 @@ pub fn refresh(app: &AppHandle, task: &TaskDetail, show_completed: bool) {
         }) {
             entry.result.completed = task.completed;
             entry.result.due.clone_from(&task.due);
+            entry.result.priority = task.priority;
+            entry.result.project_id.clone_from(&task.project_id);
+            entry.title = fold(&task.title);
+            entry.result.title.clone_from(&task.title);
+            entry.description = fold(&task.description);
             entry.hidden = task.completed && !show_completed;
         }
     };

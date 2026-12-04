@@ -18,11 +18,11 @@ const INLINE_MARKS: Record<string, string> = {
   CodeMark: "InlineCode",
 };
 
-export function previewMarks(state: EditorState, from = 0, to = state.doc.length): PreviewMark[] {
+export function previewMarks(state: EditorState, from = 0, to = state.doc.length, focused = true): PreviewMark[] {
   const marks: PreviewMark[] = [];
-  // A read-only document has no editing position, so nothing needs to be revealed.
+  // Without an editing position (read-only or unfocused), nothing needs to be revealed.
   const touches = (start: number, end: number) =>
-    !state.readOnly && state.selection.ranges.some((range) => range.from <= end && range.to >= start);
+    focused && !state.readOnly && state.selection.ranges.some((range) => range.from <= end && range.to >= start);
   const lineTouched = (position: number) => {
     const line = state.doc.lineAt(position);
     return touches(line.from, line.to);
@@ -156,7 +156,7 @@ class ImageWidget extends WidgetType {
 
 function decorations(view: EditorView, resolveImage: ImageResolver): DecorationSet {
   const ranges: Range<Decoration>[] = view.visibleRanges.flatMap(({ from, to }) =>
-    previewMarks(view.state, from, to).flatMap((mark) => {
+    previewMarks(view.state, from, to, view.hasFocus).flatMap((mark) => {
       if (mark.type === "quote") return [Decoration.line({ class: "cm-preview-quote" }).range(mark.from)];
       if (mark.type === "image") {
         const url = resolveImage(mark.id);
@@ -180,7 +180,7 @@ export function livePreview(resolveImage: ImageResolver): Extension {
     }
 
     update(update: ViewUpdate) {
-      if (update.docChanged || update.selectionSet || update.viewportChanged
+      if (update.docChanged || update.selectionSet || update.viewportChanged || update.focusChanged
         || syntaxTree(update.startState) !== syntaxTree(update.state)) {
         this.decorations = decorations(update.view, resolveImage);
       }

@@ -1,0 +1,180 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import type { CaptureSuggestions } from "./captureSuggestions";
+import { isoDate } from "./lineTokens";
+import { MOD_KEY } from "./platform";
+import { Choices, DateMenu, PRIORITIES, type DueChange } from "./QuickToolbar";
+import type { TaskDetail, TaskEdit } from "./taskModel";
+
+export type TaskMenu = "date" | "priority" | "label" | "project" | "add" | "deadline" | "link";
+
+const TITLES: Record<TaskMenu, string> = {
+  date: "Do date",
+  priority: "Priority",
+  label: "Labels",
+  project: "Project",
+  add: "Add",
+  deadline: "Deadline",
+  link: "Add a link",
+};
+
+function formatDay(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const value = new Date(year!, month! - 1, day);
+  const today = new Date();
+  for (const [offset, name] of [[0, "Today"], [1, "Tomorrow"], [-1, "Yesterday"]] as const) {
+    if (date === isoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() + offset))) return name;
+  }
+  return value.toLocaleDateString("en", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: value.getFullYear() === today.getFullYear() ? undefined : "numeric",
+  });
+}
+
+function formatDue(due: string): string {
+  const [date, time] = due.split(" ");
+  return time ? `${formatDay(date!)} at ${time}` : formatDay(date!);
+}
+
+function Dot({ hue, color }: { hue?: string; color?: string | null }) {
+  return <i className="task-dot" aria-hidden="true" data-hue={hue} style={color?.startsWith("#") ? { background: color } : undefined} />;
+}
+
+export function PropertyList({ task, suggestions, onOpen }: {
+  task: TaskDetail;
+  suggestions: CaptureSuggestions | null;
+  onOpen: (menu: TaskMenu) => void;
+}) {
+  const project = suggestions?.projects.find((candidate) => candidate.id === task.projectId);
+  const labels = suggestions?.labels.filter((label) => task.labelIds.includes(label.id)) ?? [];
+  const overdue = !task.completed && task.due !== null && task.due.slice(0, 10) < isoDate(new Date());
+  const row = (menu: TaskMenu, name: string, value: React.ReactNode) => (
+    <button type="button" className="task-property" onClick={() => onOpen(menu)}>
+      <span>{name}</span>
+      <span>{value}</span>
+    </button>
+  );
+  const empty = (text: string) => <em>{text}</em>;
+
+  return (
+    <div className="task-properties">
+      {row("date", "Do", task.due ? <b data-overdue={overdue || undefined}>{formatDue(task.due)}</b> : empty("No date"))}
+      {row("priority", "Priority", task.priority < 4
+        ? <><Dot hue={PRIORITIES[task.priority - 1]!.hue} />{PRIORITIES[task.priority - 1]!.name}</>
+        : empty("None"))}
+      {row("label", "Labels", labels.length > 0
+        ? labels.map((label) => <span className="capture-chip" data-hue="cyan" key={label.id}>{label.name}</span>)
+        : empty("None"))}
+      {row("project", "Project", project ? <><Dot color={project.color} />{project.name}</> : empty(task.projectId ? "Unknown project" : "Inbox"))}
+      {task.deadline && row("deadline", "Deadline", formatDay(task.deadline))}
+      {task.recurrence && (
+        <div className="task-property">
+          <span>Repeat</span>
+          <span>{task.recurrence}</span>
+        </div>
+      )}
+      <button type="button" className="task-add" onClick={() => onOpen("add")}>+ Add</button>
+    </div>
+  );
+}
+
+type SheetProps = {
+  menu: TaskMenu;
+  task: TaskDetail;
+  suggestions: CaptureSuggestions | null;
+  onClose: () => void;
+  onOpen: (menu: TaskMenu) => void;
+  onEdit: (edit: TaskEdit) => void;
+  onLink: (url: string, idempotencyKey: string) => Promise<boolean>;
+  onOpenInWeb: () => void;
+};
+
+/** The picker for one property, shown in place of the task body. */
+export function PropertySheet({ menu, task, suggestions, onClose, onOpen, onEdit, onLink, onOpenInWeb }: SheetProps) {
+  const [deadline, setDeadline] = useState(task.deadline ?? "");
+  const [link, setLink] = useState("");
+  const [adding, setAdding] = useState(false);
+  const linkKey = useRef("");
+  const backRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (menu !== "link") backRef.current?.focus();
+  }, [menu]);
+
+  const choose = (edit: TaskEdit) => {
+    onEdit(edit);
+    onClose();
+  };
+  const due = (change: DueChange, close: boolean) => {
+    if (change.date === null) onEdit({ field: "dueClear" });
+    else if (change.date !== undefined) onEdit({ field: "dueDate", value: change.date });
+    else if (change.time !== undefined) onEdit({ field: "dueTime", value: change.time });
+    if (close) onClose();
+  };
+  const asChoice = (item: { id: string; name: string; color: string | null }) => ({ id: item.id, label: item.name, token: "", color: item.color });
+
+  async function submitLink(event: FormEvent) {
+    event.preventDefault();
+    if (!link.trim() || adding) return;
+    setAdding(true);
+    linkKey.current ||= crypto.randomUUID();
+    if (await onLink(link.trim(), linkKey.current)) onClose();
+    else setAdding(false);
+  }
+
+  return (
+    <section className="task-sheet" aria-label={TITLES[menu]}>
+      <button type="button" className="task-sheet-title" ref={backRef} onClick={onClose}>‹ {TITLES[menu]}</button>
+      <div className="toolbar-popover">
+        {menu === "date" && <DateMenu onDue={due} />}
+        {menu === "priority" && PRIORITIES.map((priority, index) => (
+          <button type="button" className="toolbar-item" key={priority.token} aria-pressed={task.priority === index + 1} onClick={() => choose({ field: "priority", value: index + 1 })}>
+            <i aria-hidden="true" data-hue={priority.hue} />
+            <span>{priority.token} · {priority.name}</span>
+          </button>
+        ))}
+        {menu === "label" && (
+          <Choices
+            items={(suggestions?.labels ?? []).map(asChoice)}
+            empty="No labels yet."
+            selected={(label) => task.labelIds.includes(label.id)}
+            onChoose={(label) => onEdit({ field: "label", id: label.id, selected: !task.labelIds.includes(label.id) })}
+          />
+        )}
+        {menu === "project" && (
+          <Choices
+            items={[{ id: "", label: "Inbox", token: "", color: null }, ...(suggestions?.projects ?? []).map(asChoice)]}
+            empty="No projects yet."
+            selected={(project) => (task.projectId ?? "") === project.id}
+            onChoose={(project) => choose({ field: "project", id: project.id || null })}
+          />
+        )}
+        {menu === "add" && (
+          <>
+            <button type="button" className="toolbar-item" onClick={() => onOpen("deadline")}><span>Deadline</span></button>
+            <button type="button" className="toolbar-item" onClick={() => onOpen("link")}><span>Add a link</span></button>
+            <button type="button" className="toolbar-item" onClick={onOpenInWeb}>
+              <span>Reminder, repeat, subtasks and more</span><small>OpenTodo {MOD_KEY}O</small>
+            </button>
+          </>
+        )}
+        {menu === "deadline" && (
+          <>
+            <div className="date-custom">
+              <input type="date" aria-label="Deadline" autoFocus value={deadline} onChange={(event) => setDeadline(event.currentTarget.value)} />
+              <button type="button" disabled={!deadline} onClick={() => choose({ field: "deadline", value: deadline })}>Set deadline</button>
+            </div>
+            {task.deadline && <div className="date-custom"><button type="button" onClick={() => choose({ field: "deadline", value: null })}>Clear deadline</button></div>}
+          </>
+        )}
+        {menu === "link" && (
+          <form className="date-custom task-link" onSubmit={(event) => void submitLink(event)}>
+            <input type="url" aria-label="Web address" placeholder="https://" autoFocus value={link} onChange={(event) => { setLink(event.currentTarget.value); linkKey.current = ""; }} />
+            <button type="submit" disabled={!link.trim() || adding}>{adding ? "Adding…" : "Add link"}</button>
+          </form>
+        )}
+      </div>
+    </section>
+  );
+}

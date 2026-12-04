@@ -112,6 +112,56 @@ pub async fn get_task(server_origin: &str, token: &str, task_id: &str) -> Result
     Ok(task)
 }
 
+/// Writes only the given fields. With a text version, a description edited
+/// elsewhere is not overwritten.
+pub async fn patch_task(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+    fields: &Value,
+    body_version: Option<&str>,
+) -> Result<Value, String> {
+    let client = build_client()?;
+    let mut request = client
+        .patch(task_endpoint(server_origin, task_id)?)
+        .bearer_auth(token)
+        .json(fields);
+    if let Some(version) = body_version {
+        if !valid_body_version(version) {
+            return Err("The text version is invalid.".into());
+        }
+        request = request.header("If-Match", format!("\"{version}\""));
+    }
+    let (task, _) = send_json(request, token).await?;
+    Ok(task)
+}
+
+pub async fn add_task_link(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+    url: &str,
+    idempotency_key: &str,
+) -> Result<(), String> {
+    if !valid_path_id(task_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    validate_idempotency_key(idempotency_key)?;
+    if url.len() > 2048 || !valid_http_url(url) {
+        return Err("Enter a web address that starts with http or https.".into());
+    }
+    let client = build_client()?;
+    attach_link(
+        &client,
+        server_origin,
+        token,
+        task_id,
+        &json!(url),
+        idempotency_key,
+    )
+    .await
+}
+
 /// Completes or reopens a task. The server advances a recurring task itself.
 pub async fn set_task_completed(
     server_origin: &str,
@@ -353,7 +403,7 @@ pub async fn upload_attachment(
         .ok_or_else(|| "OpenTodo stored the file but returned an invalid attachment ID.".into())
 }
 
-fn validate_description(text: &str) -> Result<(), String> {
+pub fn validate_description(text: &str) -> Result<(), String> {
     if text.chars().count() > MAX_NOTE_BODY_CHARS {
         return Err("A description accepts up to 20,000 characters.".into());
     }

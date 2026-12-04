@@ -39,7 +39,7 @@ pub(crate) struct AppState {
 }
 
 impl AppState {
-    fn remember_created(
+    pub(crate) fn remember_created(
         &self,
         account: &ActiveAccount,
         owner: Owner,
@@ -52,7 +52,7 @@ impl AppState {
         Ok(())
     }
 
-    fn require_created(
+    pub(crate) fn require_created(
         &self,
         account: &ActiveAccount,
         owner: Owner,
@@ -405,6 +405,8 @@ pub fn run() {
             search::search_tasks,
             search::clear_search_index,
             task_view::get_task,
+            task_view::update_task,
+            task_view::add_task_link,
             task_view::set_task_completed,
             desktop::open_note_in_pwa,
             desktop::open_configured_pwa,

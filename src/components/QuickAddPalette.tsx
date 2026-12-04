@@ -723,6 +723,8 @@ export function QuickAddPalette() {
             initialQuery={searchStart}
             accountConnected={accountConnected === true}
             suggestions={suggestions}
+            pinned={pinned}
+            onTogglePin={() => changePin(!pinned)}
             onExit={leaveMode}
             onDismiss={dismiss}
           />

@@ -26,7 +26,7 @@ const BUTTONS: Array<{ menu: ToolbarMenu; label: string; path: string }> = [
   { menu: "label", label: "Set labels", path: "M3.5 4.5v5l7 7a1 1 0 0 0 1.400 0l4.600-4.600a1 1 0 0 0 0-1.400l-7-7h-5a1 1 0 0 0-1 1ZM7 8h.01" },
 ];
 
-const PRIORITIES = [
+export const PRIORITIES = [
   { token: "p1", name: "Priority 1", hue: "red" },
   { token: "p2", name: "Priority 2", hue: "orange" },
   { token: "p3", name: "Priority 3", hue: "blue" },
@@ -43,7 +43,7 @@ const QUICK_DATES = [
 const TIMES = ["09:00", "12:00", "17:00", "20:00"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-function DateMenu({ onDue }: { onDue: Props["onDue"] }) {
+export function DateMenu({ onDue }: { onDue: Props["onDue"] }) {
   const today = new Date();
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
   const [picked, setPicked] = useState<string | null>(null);
@@ -97,7 +97,7 @@ function DateMenu({ onDue }: { onDue: Props["onDue"] }) {
   );
 }
 
-function Choices({ items, empty, selected, onChoose }: {
+export function Choices({ items, empty, selected, onChoose }: {
   items: CaptureSuggestion[];
   empty: string;
   selected?: (item: CaptureSuggestion) => boolean;
