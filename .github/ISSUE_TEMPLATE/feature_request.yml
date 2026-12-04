@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest an improvement to the companion
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: The companion covers quick, frequent moves. The full workspace stays in OpenTodo.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe the moment where the companion could help.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today?

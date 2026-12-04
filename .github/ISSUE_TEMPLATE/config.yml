@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: User guide and troubleshooting
+    url: https://github.com/giba0/open-todo-desktop/blob/main/guide/README.md
+    about: Answers to common questions.
+  - name: Security problem
+    url: https://github.com/giba0/open-todo-desktop/security/advisories/new
+    about: Report vulnerabilities privately.
+  - name: OpenTodo server or web app
+    url: https://github.com/OpenTodoApp/OpenTodo/issues
+    about: Problems that are not in this companion.

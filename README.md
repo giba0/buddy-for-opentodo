@@ -1,53 +1,118 @@
+<div align="center">
+
+<img src="src-tauri/icons/128x128.png" alt="" width="84">
+
 # OpenTodo Desktop
 
-OpenTodo Desktop is an independent community companion for people who love OpenTodo. It keeps a native Quick Add palette, global shortcut, and system tray available while the full task workspace remains in the OpenTodo PWA.
+**A keyboard-first desktop companion for OpenTodo.**<br>
+Capture a task from any app, plan your day, and get back to work.
 
-> **Unofficial community project.** OpenTodo Desktop is not made, maintained, sponsored, or endorsed by OpenTodo or its maintainers, and is not affiliated with them. We built it because we love OpenTodo.
+[![CI](https://github.com/giba0/open-todo-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/giba0/open-todo-desktop/actions/workflows/ci.yml)
+[![Latest preview](https://img.shields.io/github/v/release/giba0/open-todo-desktop?include_prereleases&label=preview)](https://github.com/giba0/open-todo-desktop/releases/latest)
+![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-informational)
+
+[Download](https://github.com/giba0/open-todo-desktop/releases/latest) · [User guide](guide/README.md) · [Keyboard](guide/keyboard.md) · [Troubleshooting](guide/troubleshooting.md)
+
+<img src="guide/images/today.png" alt="The Planner showing overdue and today's tasks with a running timer" width="860">
+
+</div>
+
+> **Unofficial community project.** OpenTodo Desktop is not made, maintained, sponsored, or endorsed by [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) or its maintainers, and is not affiliated with them. We built it because we love OpenTodo.
+
+## Why a companion
+
+[OpenTodo](https://github.com/OpenTodoApp/OpenTodo) is where your tasks live. This app keeps the small, frequent moves one shortcut away, so you do not have to switch to a browser tab for them. The full workspace stays in your OpenTodo web app or PWA.
+
+| | |
+| --- | --- |
+| ⚡ **Capture from anywhere** | A global shortcut opens Quick Add over whatever you are doing. OpenTodo's own parser reads dates, projects, labels, and priorities. |
+| 🗓️ **Plan the day** | Today, Upcoming, and Inbox in a floating window: complete, reschedule, prioritise, and time tasks. |
+| ⌨️ **Same keys as the web app** | `g t`, `j`, `k`, `c`, `1`–`4`, `s` and friends work here too. Press `?` to see them. |
+| 🔒 **Light and private** | No task database and no copy of your workspace. The API token stays in your operating system's credential store. |
+
+## See it in action
+
+### Add a task in plain words
+
+<img src="guide/images/capture.gif" alt="Typing a task in Quick Add; date, project, label, and priority are recognised as you type" width="760">
+
+### Work through the Planner without the mouse
+
+<img src="guide/images/planner.gif" alt="Moving through the Planner with the keyboard, completing a task, and switching views" width="860">
+
+### Move, prioritise, and schedule
+
+<img src="guide/images/edit.gif" alt="Setting priority, project, and date from the keyboard" width="860">
+
+### Find anything
+
+<img src="guide/images/find.gif" alt="Searching tasks from Quick Add" width="760">
+
+## More screens
+
+| Task | Tray panel | Reminder |
+| :---: | :---: | :---: |
+| <img src="guide/images/task.png" alt="The task screen with a Markdown description and properties" width="420"> | <img src="guide/images/tray.png" alt="The tray panel with a running timer and today's tasks" width="200"> | <img src="guide/images/reminder.png" alt="A reminder card with Done, Start timer, and snooze" width="220"> |
+
+## Get started
+
+1. **Download** the installer for your system from the [latest release](https://github.com/giba0/open-todo-desktop/releases/latest).
+
+   | System | File |
+   | --- | --- |
+   | macOS, Apple silicon | `…_aarch64.dmg` |
+   | macOS, Intel | `…_x64.dmg` |
+   | Windows x64 | `…_x64-setup.exe` or `…_x64_en-US.msi` |
+   | Linux x64 | `…_amd64.AppImage`, `…_amd64.deb`, or `….x86_64.rpm` |
+
+   The builds are not signed by a certificate authority yet, so macOS and Windows warn on first launch. [Installing](guide/getting-started.md#install) explains what to do.
+
+2. **Create an API token** in OpenTodo under **Settings → Integrations → API tokens**, with full access.
+3. **Connect**: enter your server address and the token.
+4. Press **⌘⇧Space** on macOS or **Ctrl+Shift+Space** on Windows and Linux, and type your first task.
+
+## What you need
+
+- An OpenTodo server reachable over HTTPS.
+- A full-access API token.
+- An internet connection. Nothing is queued while you are offline.
+
+End-to-end encrypted accounts are not supported. Use the OpenTodo PWA for those.
+
+## Companion or web app?
+
+| In the companion | In OpenTodo (browser or PWA) |
+| --- | --- |
+| Quick Add, notes, and attachments | Everything, including offline use and sync |
+| Today, Upcoming, and Inbox | Calendar and custom views |
+| Search and edit one task | Subtasks, comments, reminders and repetition rules, deletion, bulk editing |
+| Timers, and reminders while the companion runs | Notifications on your devices |
 
 ## Project status
 
-The current companion preview is `v0.3.0-alpha.1`. The earlier `v0.1.0-alpha.9` installers contain the previous full-client architecture and do not include the companion described here.
+An early preview, `v0.3.0-alpha.1`.
 
-macOS is the primary runtime-validation platform. Windows and Linux remain targets, but a successful CI build does not prove runtime behavior on those systems. Linux X11 and Wayland also have separate window-manager behavior.
-
-## What the companion does
-
-- Opens a small floating Quick Add window from a configurable global shortcut or the system tray.
-- Sends the text to OpenTodo's official Quick Add parser, so dates, projects, labels, priorities, estimates, recurrence, and other supported syntax are interpreted by the server.
-- Creates the task through the OpenTodo HTTP API and can open that task in the configured OpenTodo address.
-- Captures a Markdown note from the same window: type `>n`, write a title, and press `Shift+Enter` for the body. Type `>t` to start a timer: pick a matching task, or add the line as a new one (search results also start it with ⌘T or Ctrl+T), and `>s` to stop the running timer. Type `>f` to search tasks by title or description; the list is fetched when search opens and kept only in memory. A found task can be read, edited (title, description, date, priority, labels, project, deadline, files, links), completed, or reopened there, or opened in the browser; reminders, repetition, subtasks, and deletion stay in the browser. A panel under the tray icon lists overdue and today's tasks, updated every five minutes unless changed in Settings; tasks can be completed or timed there, and the running timer is shown beside the icon (in its tooltip on Windows). Projects and labels come from the suggestion list, and pasted, dropped, or chosen files are attached. Tasks take a description with `Shift+Enter`, have date, priority, project, and label buttons, accept attachments the same way, and a pin keeps the window open while you work in other windows.
-- Keeps the API token in the operating system credential store.
-- Opens the full OpenTodo workspace in the user's default browser.
-
-The companion can be used from the keyboard with the keys of the OpenTodo web app, such as `g` then `t` for Today, `j` and `k` to move, `c` to complete, `1`–`4` for priority, and `s` to schedule; press `?` in the Planner or on a task for the list.
-
-A Planner, opened from the tray or with `>p` in the same floating window that holds Quick Add and settings, lists today's, upcoming, and inbox tasks, where they can be completed, rescheduled, timed, and opened; overdue tasks can be moved to today at once, except repeating ones. The list is read when needed and kept only in memory.
-
-The companion is not a desktop copy of the OpenTodo task interface. It does not currently store task data, synchronize a local task database, or queue captures while offline. The OpenTodo PWA remains the full workspace and owns its own offline and synchronization behavior. While it runs, the companion shows due time reminders in its own card, with Done, Start timer, snooze, and Dismiss; it does not use operating-system notifications, deliver location reminders, or remind you while it is closed.
-
-## Requirements
-
-- An OpenTodo server reachable over HTTPS with `GET /api/v1/me`, `POST /api/v1/quick-add/parse`, and `POST /api/v1/tasks`.
-- A full-access API token. Create it from OpenTodo's **Settings → Integrations → API tokens** screen.
-- An internet connection to preview and create tasks. The companion does not keep an offline task queue.
-
-End-to-end encrypted accounts are not supported by this companion. Use the OpenTodo PWA for those accounts.
-
-Opening a task launches its OpenTodo URL in the default browser. If the operating system or browser has the PWA installed and configured to handle that URL, it may open there; the companion does not detect or guarantee PWA installation.
-
-**Upgrade from alpha.9:** the previous build stored the complete OpenTodo web client and its local-first data in a WebView profile. This companion does not import that profile or recover unsynchronized changes. Before replacing or removing the old build, confirm its pending changes reached the server and keep the old application data until then.
-
-## Download
-
-Published installers are available from [GitHub Releases](https://github.com/giba0/open-todo-desktop/releases). The `0.3.0-alpha.1` release includes these assets:
-
-| Target | Release assets |
+| Platform | Status |
 | --- | --- |
-| macOS Apple silicon and Intel | DMG and app archive |
-| Windows x64 | EXE and MSI |
-| Linux x64 | AppImage, DEB, and RPM |
+| macOS | Tested by the project owner |
+| Windows | Built and checked by CI, not yet confirmed on real machines |
+| Linux | Built and checked by CI, not yet confirmed on real machines; behaviour may differ between X11 and Wayland |
 
-macOS packages currently use ad-hoc signing and are not notarized. Windows packages are unsigned.
+[Reports from Windows and Linux](https://github.com/giba0/open-todo-desktop/issues/new/choose) are especially welcome.
+
+## Documentation
+
+| For people using the app | For people building it |
+| --- | --- |
+| [Getting started](guide/getting-started.md) | [Contributing](CONTRIBUTING.md) |
+| [Quick Add and notes](guide/quick-add.md) | [Architecture](ARCHITECTURE.md) |
+| [Planner and tasks](guide/planner.md) | [Versioning](VERSIONING.md) |
+| [Keyboard](guide/keyboard.md) | [Changelog](CHANGELOG.md) |
+| [Timers, reminders, and tray](guide/timers-reminders-tray.md) | [Security policy](SECURITY.md) |
+| [Settings and privacy](guide/settings-and-privacy.md) | [Code of conduct](CODE_OF_CONDUCT.md) |
+| [Troubleshooting](guide/troubleshooting.md) | [Support](SUPPORT.md) |
+
+All screenshots and recordings use invented data and are generated by [`tools/screenshots`](tools/screenshots).
 
 ## Development
 
@@ -56,28 +121,10 @@ npm ci
 npm run tauri -- dev
 ```
 
-Useful checks:
+Built with [Tauri 2](https://tauri.app), Rust, React, and TypeScript. See [Contributing](CONTRIBUTING.md) for the checks to run.
 
-```sh
-npm run check
-npm run build
-cargo fmt --all -- --check
-cargo check --workspace
-```
+## Licence and notices
 
-See [Contributing](CONTRIBUTING.md) and [Desktop Architecture](ARCHITECTURE.md) for engineering and platform details.
+A licence for the project's own code **has not been chosen yet**. Until it is, no permission to copy, modify, or redistribute that code is granted beyond what GitHub's terms allow.
 
-## Source and notices
-
-The earlier alpha.9 installers bundled the OpenTodo v1.13.3 web client. That source, under AGPL-3.0-only with its notices, remains available in the [`v0.1.0-alpha.9` tag](https://github.com/giba0/open-todo-desktop/tree/v0.1.0-alpha.9). The companion does not contain it.
-
-The OpenTodo-derived application icon has a separate notice in [`src-tauri/icons/LICENSE-OpenTodo.txt`](src-tauri/icons/LICENSE-OpenTodo.txt). A project-wide license for original desktop-shell code has not yet been selected. Do not infer one from the license of the earlier bundled client.
-
-## Contributing
-
-Ideas, bug reports, and contributions are welcome. Include the operating system, app version, and steps to reproduce an issue. Remove API tokens and personal task content from screenshots and logs before sharing them.
-
-- [Contribution guide](CONTRIBUTING.md)
-- [Desktop architecture and platform notes](ARCHITECTURE.md)
-- [Changelog](CHANGELOG.md)
-- [Releases](https://github.com/giba0/open-todo-desktop/releases)
+The application icon is derived from OpenTodo and has [its own notice](src-tauri/icons/LICENSE-OpenTodo.txt). Earlier installers (`v0.1.0-alpha.9` and before) bundled the OpenTodo web client; that source, under AGPL-3.0-only with its notices, remains in the [`v0.1.0-alpha.9` tag](https://github.com/giba0/open-todo-desktop/tree/v0.1.0-alpha.9). The companion does not contain it.

@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- A user guide with screenshots and short recordings, a rewritten README, security, support, and conduct documents, and issue and pull request templates.
+
 ### Removed
 
 - The archived OpenTodo v1.13.3 source, the unused synchronization and storage crates, and the third-party notices file. The earlier source remains in the `v0.1.0-alpha.9` tag.
