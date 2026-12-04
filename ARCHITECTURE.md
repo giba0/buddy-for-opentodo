@@ -49,7 +49,7 @@ The companion needs a network connection to preview and create tasks. The PWA ma
 
 The hidden setup window appears on first connection. Settings and capture windows are created only when requested. The Quick Add window is a separate, borderless, always-on-top Tauri window. On macOS, the native panel joins Spaces and can appear as a full-screen auxiliary panel; AppKit operations run on the main thread. Windows and Linux use the platform WebView window behavior and require separate runtime validation. Linux X11 and Wayland may differ.
 
-Closing a companion window hides it while the tray remains active. The tray exposes Quick Add, Open OpenTodo, Settings, and Quit. Global shortcuts are user-configurable and persisted separately. If the process exits, no local tasks or pending captures need recovery because the companion does not queue task writes.
+Closing a companion window hides it while the tray remains active. On macOS and Windows a left click on the tray icon opens a panel with overdue and today's tasks and the running timer; its menu, which is the only tray interaction Linux reports, exposes Quick Add, Show Tasks, Open OpenTodo, Settings, and Quit. Global shortcuts are user-configurable and persisted separately. If the process exits, no local tasks or pending captures need recovery because the companion does not queue task writes.
 
 ## Current scope and known omissions
 

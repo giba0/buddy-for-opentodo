@@ -5,6 +5,8 @@ mod opentodo_api;
 mod pointer;
 mod search;
 mod task_view;
+mod timer;
+mod tray_panel;
 mod tray_tasks;
 
 use std::{collections::HashSet, sync::Mutex};
@@ -161,6 +163,7 @@ async fn connect_account(
     }))?;
     desktop::complete_account_setup(&app, &source_window);
     tray_tasks::wake(&app);
+    timer::wake(&app);
     Ok(account)
 }
 
@@ -347,7 +350,9 @@ pub fn run() {
         .manage(desktop::DesktopState::default())
         .manage(file_drop::DropState::default())
         .manage(search::SearchState::default())
-        .manage(tray_tasks::TrayTasks::default());
+        .manage(tray_tasks::TrayTasks::default())
+        .manage(tray_panel::TrayPanel::default())
+        .manage(timer::Timer::default());
 
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_nspanel::init());
@@ -359,11 +364,19 @@ pub fn run() {
                     window.app_handle().clone(),
                 ));
             }
+            if matches!(event, tauri::WindowEvent::Focused(false))
+                && window.label() == tray_panel::LABEL
+            {
+                tray_panel::hide(window.app_handle());
+            }
             if let tauri::WindowEvent::DragDrop(drag) = event {
                 file_drop::handle_drag_event(window, drag);
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if matches!(window.label(), "main" | "desktop-settings" | "capture") {
+                if matches!(
+                    window.label(),
+                    "main" | "desktop-settings" | "capture" | "tray-panel"
+                ) {
                     api.prevent_close();
                     let _ = window.hide();
                 }
@@ -409,6 +422,13 @@ pub fn run() {
             search::search_tasks,
             search::clear_search_index,
             tray_tasks::take_requested_task,
+            timer::task_timer,
+            timer::set_task_timer,
+            timer::get_timer_in_tray,
+            timer::set_timer_in_tray,
+            tray_tasks::tray_panel_data,
+            tray_tasks::tray_panel_action,
+            tray_panel::tray_panel_resize,
             tray_tasks::get_tray_refresh,
             tray_tasks::set_tray_refresh,
             task_view::get_task,

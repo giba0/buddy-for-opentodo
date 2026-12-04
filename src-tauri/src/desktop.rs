@@ -9,11 +9,10 @@ use std::{
     },
 };
 
-use crate::search;
-#[cfg(target_os = "macos")]
-use crate::tray_tasks;
+use crate::{search, timer, tray_panel, tray_tasks};
 use opentodo_core::ServerOrigin;
 use reqwest::Url;
+#[cfg(not(target_os = "linux"))]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
@@ -387,6 +386,7 @@ pub fn initialize(
         .lock()
         .map_err(|_| std::io::Error::other("Could not initialize the tray shortcut label"))? =
         Some(capture_item.clone());
+    let tasks_item = MenuItem::with_id(app, "tray-tasks", "Show Tasks", true, None::<&str>)?;
     let before_open = PredefinedMenuItem::separator(app)?;
     let before_settings = PredefinedMenuItem::separator(app)?;
     let before_quit = PredefinedMenuItem::separator(app)?;
@@ -398,6 +398,7 @@ pub fn initialize(
         app,
         &[
             &capture_item,
+            &tasks_item,
             &before_open,
             &open_item,
             &before_settings,
@@ -411,22 +412,20 @@ pub fn initialize(
         .tooltip("OpenTodo Companion (Unofficial)")
         .menu(&menu);
 
-    #[cfg(target_os = "macos")]
+    // A left click opens the task panel; the menu stays on the right button.
+    // Linux reports no clicks, so the menu opens the panel there.
+    #[cfg(not(target_os = "linux"))]
     let tray = tray
         .show_menu_on_left_click(false)
         .on_tray_icon_event(|tray, event| {
-            if matches!(
-                event,
-                TrayIconEvent::Click {
-                    button: MouseButton::Left,
-                    button_state: MouseButtonState::Up,
-                    ..
-                }
-            ) {
-                tray_tasks::wake_if_stale(tray.app_handle());
-                if let Err(error) = tray.show_menu() {
-                    eprintln!("Could not open the OpenTodo tray menu: {error}");
-                }
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                rect,
+                ..
+            } = event
+            {
+                tray_panel::toggle(tray.app_handle(), rect);
             }
         });
 
@@ -447,10 +446,15 @@ pub fn initialize(
         "open-pwa" => open_pwa_home_from_tray(app),
         "desktop-settings" => open_desktop_settings(app),
         "quit" => app.exit(0),
-        id => tray_tasks::handle_menu_event(app, id),
+        "tray-tasks" => tray_panel::show(app),
+        _ => {}
     })
     .build(app)?;
-    tray_tasks::start(app.handle(), menu);
+    if let Err(error) = tray_panel::create(app.handle()) {
+        eprintln!("{error}");
+    }
+    tray_tasks::start(app.handle());
+    timer::start(app.handle());
 
     let capture_shortcut = Shortcut::from_str(&stored_shortcut)?;
     let show_main_shortcut = Shortcut::from_str(&show_main_shortcut)?;
@@ -540,7 +544,7 @@ pub fn show_capture_window(app: &AppHandle) {
     }
 }
 
-fn open_pwa_home_from_tray(app: &AppHandle) {
+pub(crate) fn open_pwa_home_from_tray(app: &AppHandle) {
     let state = app.state::<DesktopState>();
     if let Err(error) = open_pwa_home(&state) {
         eprintln!("Could not open OpenTodo: {error}");
@@ -552,7 +556,7 @@ fn open_pwa_home(state: &DesktopState) -> Result<(), String> {
     open_external_url(&origin)
 }
 
-fn open_desktop_settings(app: &AppHandle) {
+pub(crate) fn open_desktop_settings(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(SETTINGS_WINDOW) {
         let _ = window.show();
         let _ = window.set_focus();
@@ -677,6 +681,39 @@ fn reveal_capture_panel_if_requested(app: &AppHandle, window: &WebviewWindow) {
     panel.show_and_make_key();
     if let Err(error) = window.eval(CAPTURE_ACTIVATION_SCRIPT) {
         eprintln!("Could not focus Quick Add: {error}");
+    }
+}
+
+pub(crate) fn capture_shortcut_text(app: &AppHandle) -> String {
+    let state = app.state::<DesktopState>();
+    current_capture_shortcut(&state)
+        .map(|shortcut| shortcut.to_string())
+        .unwrap_or_default()
+}
+
+/// Turns a window into a panel that floats over other apps without activating
+/// this one. Must run on the main thread.
+#[cfg(target_os = "macos")]
+pub(crate) fn configure_floating_panel(window: &WebviewWindow) -> Result<(), String> {
+    configure_capture_panel_on_main_thread(window)
+}
+
+/// Shows and focuses such a panel. Must run on the main thread.
+pub(crate) fn show_floating_panel(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        app.get_webview_panel(window.label())
+            .map_err(|_| "The panel is not ready")?
+            .show_and_make_key();
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        window
+            .show()
+            .and_then(|_| window.set_focus())
+            .map_err(|_| "Could not show the panel".to_owned())
     }
 }
 

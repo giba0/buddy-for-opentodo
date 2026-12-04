@@ -253,14 +253,8 @@ fn edit_fields(edit: &TaskEdit, task: &Value, parsed_due: Option<&Value>) -> Res
     }
 }
 
-struct Fetched {
-    account: ActiveAccount,
-    token: String,
-    raw: Value,
-    task: TaskDetail,
-}
-
-async fn fetch(window: &WebviewWindow, state: &AppState, task_id: &str) -> Result<Fetched, String> {
+/// Only Quick Add, and only for a task it has opened or search lists.
+pub fn require_open(window: &WebviewWindow, state: &AppState, task_id: &str) -> Result<(), String> {
     if window.label() != "capture" {
         return Err("Tasks can be viewed from Quick Add only.".into());
     }
@@ -272,6 +266,19 @@ async fn fetch(window: &WebviewWindow, state: &AppState, task_id: &str) -> Resul
     {
         search::require_listed(window.app_handle(), &account.key(), task_id)?;
     }
+    Ok(())
+}
+
+struct Fetched {
+    account: ActiveAccount,
+    token: String,
+    raw: Value,
+    task: TaskDetail,
+}
+
+async fn fetch(window: &WebviewWindow, state: &AppState, task_id: &str) -> Result<Fetched, String> {
+    require_open(window, state, task_id)?;
+    let account = state.require_active_account()?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     let raw = opentodo_api::get_task(&account.server_origin, &token, task_id).await?;
     let task = task_detail(&raw)?;

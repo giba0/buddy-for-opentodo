@@ -1,49 +1,44 @@
-//! Overdue and today's tasks in the native tray menu. The list is bounded, held
-//! only in memory, and never sent to a WebView; choosing a task opens it alone.
+//! Overdue and today's tasks for the tray panel. The list is bounded, held only
+//! in memory, and sent to that panel alone.
 
 use std::{
+    collections::HashSet,
     sync::Mutex,
     time::{Duration, Instant},
 };
 
 use chrono::{Local, NaiveDate};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{
-    menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem},
-    AppHandle, Manager, State, WebviewWindow, Wry,
-};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tokio::sync::Notify;
 
-use crate::{account, desktop, opentodo_api, opentodo_api::Owner, AppState};
+use crate::{
+    account, desktop, opentodo_api, opentodo_api::Owner, search, task_view, timer, tray_panel,
+    ActiveAccount, AppState,
+};
 
 const REFRESH_FILE: &str = "tray-refresh.txt";
 const REFRESH_CHOICES: [u32; 5] = [0, 1, 5, 15, 30];
 const DEFAULT_MINUTES: u32 = 5;
-const MAX_PER_GROUP: usize = 10;
-const MAX_TITLE_CHARS: usize = 48;
+const MAX_PER_GROUP: usize = 30;
 const MIN_GAP: Duration = Duration::from_secs(2);
 const STALE_AFTER: Duration = Duration::from_secs(60);
-/// The tasks go after Quick Add and its separator.
-const MENU_POSITION: usize = 2;
-const TASK_PREFIX: &str = "tray-task:";
 
 #[derive(Default)]
 pub struct TrayTasks {
     snapshot: Mutex<Option<Snapshot>>,
-    menu: Mutex<Option<TrayMenu>>,
-    /// A task chosen in the tray, waiting for Quick Add to show it.
+    /// A task chosen in the panel, waiting for Quick Add to show it.
     requested: Mutex<Option<String>>,
+    /// Tasks completed from the panel, which it may reopen.
+    reopenable: Mutex<HashSet<String>>,
     wake: Notify,
-}
-
-struct TrayMenu {
-    menu: Menu<Wry>,
-    inserted: usize,
 }
 
 struct Snapshot {
     account_key: String,
     groups: Groups,
+    projects: Vec<opentodo_api::CaptureProjectSuggestion>,
     /// The last successful fetch, and its time of day for the menu.
     fetched: Option<(Instant, String)>,
     failed: bool,
@@ -62,15 +57,61 @@ struct TrayTask {
     date: NaiveDate,
     time: Option<String>,
     priority: u64,
+    /// The do date as shown, to notice a change made elsewhere before completing.
+    due: Option<String>,
+    recurring: bool,
+    project_id: Option<String>,
 }
 
-#[derive(Debug, PartialEq)]
-enum Entry {
-    Note(String),
-    Task { id: String, text: String },
-    More(usize),
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PanelData {
+    enabled: bool,
+    connected: bool,
+    overdue: Vec<Row>,
+    today: Vec<Row>,
+    overdue_total: usize,
+    today_total: usize,
+    updated: Option<String>,
+    failed: bool,
+    shortcut: String,
+    timer: Option<timer::Running>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Row {
+    id: String,
+    title: String,
+    priority: u64,
+    date: String,
+    time: Option<String>,
+    recurring: bool,
+    project: Option<String>,
+    project_color: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum TrayAction {
+    Open { id: String },
+    Complete { id: String },
+    Reopen { id: String },
+    StartTimer { id: String },
+    StopTimer { id: String },
     Refresh,
-    Separator,
+    QuickAdd,
+    OpenApp,
+    Settings,
+    Hide,
+    Quit,
+}
+
+#[derive(Default, Serialize)]
+pub struct ActionResult {
+    message: Option<String>,
+    /// A task that was just completed and can be reopened.
+    undo: Option<String>,
 }
 
 /// Open tasks of this user that are due, or have a deadline, today or earlier.
@@ -121,7 +162,14 @@ fn group(response: &Value, user_id: &str, today: NaiveDate) -> Result<Groups, St
                 .and_then(|due| due.get("time"))
                 .and_then(Value::as_str)
                 .map(|time| time.chars().take(5).collect()),
-            priority: task.get("priority").and_then(Value::as_u64).unwrap_or(4),
+            priority: task
+                .get("priority")
+                .and_then(Value::as_u64)
+                .filter(|priority| (1..=4).contains(priority))
+                .unwrap_or(4),
+            due: opentodo_api::due_text(task),
+            recurring: text("recurrence").is_some_and(|rule| !rule.is_empty()),
+            project_id: text("project_id").map(str::to_owned),
         };
         if date < today {
             groups.overdue.push(entry);
@@ -144,58 +192,27 @@ fn group(response: &Value, user_id: &str, today: NaiveDate) -> Result<Groups, St
     Ok(groups)
 }
 
-/// One menu line. An ampersand would otherwise mark a keyboard mnemonic.
-fn menu_text(title: &str) -> String {
-    let flat = title.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut short: String = flat.chars().take(MAX_TITLE_CHARS).collect();
-    if short.len() < flat.len() {
-        short.push('…');
-    }
-    short.replace('&', "&&")
-}
-
-fn entries(groups: &Groups, fetched: Option<&str>, failed: bool) -> Vec<Entry> {
-    let mut entries = Vec::new();
-    let mut hidden = 0;
-    for (name, tasks, overdue) in [
-        ("Overdue", &groups.overdue, true),
-        ("Today", &groups.today, false),
-    ] {
-        if tasks.is_empty() {
-            continue;
-        }
-        entries.push(Entry::Note(format!("{name} ({})", tasks.len())));
-        for task in tasks.iter().take(MAX_PER_GROUP) {
-            let title = menu_text(&task.title);
-            let text = if overdue {
-                format!("{title} — {}", task.date.format("%b %-d"))
-            } else if let Some(time) = &task.time {
-                format!("{time}  {title}")
-            } else {
-                title
-            };
-            entries.push(Entry::Task {
+fn rows(tasks: &[TrayTask], projects: &[opentodo_api::CaptureProjectSuggestion]) -> Vec<Row> {
+    tasks
+        .iter()
+        .take(MAX_PER_GROUP)
+        .map(|task| {
+            let project = task
+                .project_id
+                .as_deref()
+                .and_then(|id| projects.iter().find(|project| project.id == id));
+            Row {
                 id: task.id.clone(),
-                text,
-            });
-        }
-        hidden += tasks.len().saturating_sub(MAX_PER_GROUP);
-    }
-    if hidden > 0 {
-        entries.push(Entry::More(hidden));
-    }
-    if fetched.is_some() && entries.is_empty() {
-        entries.push(Entry::Note("Nothing due today".into()));
-    }
-    entries.push(Entry::Note(match (fetched, failed) {
-        (Some(time), false) => format!("Updated {time}"),
-        (Some(time), true) => format!("Could not update · showing {time}"),
-        (None, true) => "Could not load your tasks".into(),
-        (None, false) => "Loading tasks…".into(),
-    }));
-    entries.push(Entry::Refresh);
-    entries.push(Entry::Separator);
-    entries
+                title: task.title.clone(),
+                priority: task.priority,
+                date: task.date.format("%Y-%m-%d").to_string(),
+                time: task.time.clone(),
+                recurring: task.recurring,
+                project: project.map(|project| project.name.clone()),
+                project_color: project.and_then(|project| project.color.clone()),
+            }
+        })
+        .collect()
 }
 
 fn refresh_minutes(app: &AppHandle) -> u32 {
@@ -205,11 +222,8 @@ fn refresh_minutes(app: &AppHandle) -> u32 {
         .unwrap_or(DEFAULT_MINUTES)
 }
 
-/// Hands over the tray menu and keeps its task section current.
-pub fn start(app: &AppHandle, menu: Menu<Wry>) {
-    if let Ok(mut slot) = app.state::<TrayTasks>().menu.lock() {
-        *slot = Some(TrayMenu { menu, inserted: 0 });
-    }
+/// Keeps the list current.
+pub fn start(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         loop {
@@ -260,7 +274,13 @@ async fn refresh(app: &AppHandle, enabled: bool) {
     let result = async {
         let token = account::token_for_api(&account.server_origin, &account.user_id)?;
         let list = opentodo_api::list_tasks(&account.server_origin, &token).await?;
-        group(&list, &account.user_id, Local::now().date_naive())
+        let groups = group(&list, &account.user_id, Local::now().date_naive())?;
+        // Project names are a courtesy; the list stands without them.
+        let projects = opentodo_api::list_capture_suggestions(&account.server_origin, &token)
+            .await
+            .map(|suggestions| suggestions.projects)
+            .unwrap_or_default();
+        Ok::<_, String>((groups, projects))
     }
     .await;
     // The account may have changed while the request ran.
@@ -274,9 +294,10 @@ async fn refresh(app: &AppHandle, enabled: bool) {
     if let Ok(mut slot) = app.state::<TrayTasks>().snapshot.lock() {
         let previous = slot.take().filter(|snapshot| snapshot.account_key == key);
         *slot = Some(match result {
-            Ok(groups) => Snapshot {
+            Ok((groups, projects)) => Snapshot {
                 account_key: key,
                 groups,
+                projects,
                 fetched: Some((Instant::now(), Local::now().format("%H:%M").to_string())),
                 failed: false,
             },
@@ -285,6 +306,7 @@ async fn refresh(app: &AppHandle, enabled: bool) {
                 ..previous.unwrap_or(Snapshot {
                     account_key: key,
                     groups: Groups::default(),
+                    projects: Vec::new(),
                     fetched: None,
                     failed: true,
                 })
@@ -294,130 +316,217 @@ async fn refresh(app: &AppHandle, enabled: bool) {
     render(app);
 }
 
-fn render(app: &AppHandle) {
-    let handle = app.clone();
-    if app
-        .run_on_main_thread(move || {
-            if apply(&handle).is_err() {
-                eprintln!("Could not update the tray tasks");
-            }
-        })
-        .is_err()
-    {
-        eprintln!("Could not schedule the tray update");
-    }
-}
-
-fn apply(app: &AppHandle) -> tauri::Result<()> {
-    let state = app.state::<TrayTasks>();
-    let (list, count) = state
+/// How many tasks are overdue or due today.
+pub fn due_count(app: &AppHandle) -> usize {
+    app.state::<TrayTasks>()
         .snapshot
         .lock()
         .ok()
         .and_then(|snapshot| {
-            let snapshot = snapshot.as_ref()?;
-            let fetched = snapshot.fetched.as_ref().map(|(_, time)| time.as_str());
-            Some((
-                entries(&snapshot.groups, fetched, snapshot.failed),
-                snapshot.groups.overdue.len() + snapshot.groups.today.len(),
-            ))
+            let groups = &snapshot.as_ref()?.groups;
+            Some(groups.overdue.len() + groups.today.len())
         })
-        .unwrap_or_default();
-    let Ok(mut slot) = state.menu.lock() else {
-        return Ok(());
-    };
-    let Some(tray) = slot.as_mut() else {
-        return Ok(());
-    };
-    while tray.inserted > 0 {
-        tray.menu.remove_at(MENU_POSITION)?;
-        tray.inserted -= 1;
-    }
-    for entry in list {
-        let item: Box<dyn IsMenuItem<Wry>> = match entry {
-            Entry::Note(text) => Box::new(MenuItem::new(app, text, false, None::<&str>)?),
-            Entry::Task { id, text } => Box::new(MenuItem::with_id(
-                app,
-                format!("{TASK_PREFIX}{id}"),
-                text,
-                true,
-                None::<&str>,
-            )?),
-            Entry::More(count) => Box::new(MenuItem::with_id(
-                app,
-                "open-pwa",
-                format!("{count} more in OpenTodo"),
-                true,
-                None::<&str>,
-            )?),
-            Entry::Refresh => Box::new(MenuItem::with_id(
-                app,
-                "tray-refresh",
-                "Refresh tasks",
-                true,
-                None::<&str>,
-            )?),
-            Entry::Separator => Box::new(PredefinedMenuItem::separator(app)?),
-        };
-        tray.menu
-            .insert(item.as_ref(), MENU_POSITION + tray.inserted)?;
-        tray.inserted += 1;
-    }
-    // Only macOS shows a count beside the icon.
-    #[cfg(target_os = "macos")]
-    if let Some(icon) = app.tray_by_id("main-tray") {
-        let title = if count > 0 {
-            count.to_string()
-        } else {
-            String::new()
-        };
-        icon.set_title(Some(title))?;
-    }
-    #[cfg(not(target_os = "macos"))]
-    let _ = count;
-    Ok(())
+        .unwrap_or_default()
 }
 
-/// Handles the tray menu events of this module.
-pub fn handle_menu_event(app: &AppHandle, id: &str) {
-    if id == "tray-refresh" {
-        wake(app);
-    } else if let Some(task_id) = id.strip_prefix(TASK_PREFIX) {
-        if let Err(error) = open(app, task_id) {
-            eprintln!("Could not open the task: {error}");
-        }
-    }
+/// Updates the text beside the icon and tells the panel to read again.
+fn render(app: &AppHandle) {
+    timer::refresh_tray_label(app);
+    notify_panel(app);
 }
 
-fn open(app: &AppHandle, task_id: &str) -> Result<(), String> {
-    let app_state = app.state::<AppState>();
-    let account = app_state.require_active_account()?;
-    let state = app.state::<TrayTasks>();
-    let listed = state
+pub fn notify_panel(app: &AppHandle) {
+    tray_panel::notify(app);
+}
+
+/// The listed task, if it belongs to the connected account.
+fn listed(
+    app: &AppHandle,
+    account: &ActiveAccount,
+    task_id: &str,
+) -> Result<Option<String>, String> {
+    app.state::<TrayTasks>()
         .snapshot
         .lock()
         .map_err(|_| "Could not read the tray tasks")?
         .as_ref()
         .filter(|snapshot| snapshot.account_key == account.key())
-        .is_some_and(|snapshot| {
+        .and_then(|snapshot| {
             let groups = &snapshot.groups;
             groups
                 .overdue
                 .iter()
                 .chain(&groups.today)
-                .any(|task| task.id == task_id)
-        });
-    if !listed {
-        return Err("The task is no longer listed.".into());
+                .find(|task| task.id == task_id)
+        })
+        .map(|task| task.due.clone())
+        .ok_or_else(|| "The task is no longer listed.".into())
+}
+
+fn forget(app: &AppHandle, task_id: &str) {
+    if let Ok(mut slot) = app.state::<TrayTasks>().snapshot.lock() {
+        if let Some(snapshot) = slot.as_mut() {
+            snapshot.groups.overdue.retain(|task| task.id != task_id);
+            snapshot.groups.today.retain(|task| task.id != task_id);
+        }
+    }
+    render(app);
+}
+
+fn open(app: &AppHandle, task_id: &str) -> Result<(), String> {
+    let app_state = app.state::<AppState>();
+    let account = app_state.require_active_account()?;
+    // The task being timed is shown in the panel even when it is not due.
+    if timer::current(app).is_none_or(|running| running.task_id != task_id) {
+        listed(app, &account, task_id)?;
     }
     // A task chosen here may be opened and changed in Quick Add.
     app_state.remember_created(&account, Owner::Task, task_id)?;
-    *state
+    *app.state::<TrayTasks>()
         .requested
         .lock()
         .map_err(|_| "Could not request the task")? = Some(task_id.to_owned());
     desktop::show_capture_window(app);
     Ok(())
+}
+
+/// Completes a listed task after reading it, so that a task changed elsewhere,
+/// such as a repeating one already moved on, is not completed again.
+async fn complete(app: &AppHandle, task_id: &str) -> Result<ActionResult, String> {
+    let account = app.state::<AppState>().require_active_account()?;
+    let shown_due = listed(app, &account, task_id)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let current = task_view::task_detail(
+        &opentodo_api::get_task(&account.server_origin, &token, task_id).await?,
+    )?;
+    if current.completed || current.due != shown_due {
+        wake(app);
+        return Ok(ActionResult {
+            message: Some("This task had changed. Nothing was written.".into()),
+            undo: None,
+        });
+    }
+    let response =
+        opentodo_api::set_task_completed(&account.server_origin, &token, task_id, true).await?;
+    let task = task_view::task_detail(&response)?;
+    search::refresh(app, &task, desktop::shows_completed_in_search(app));
+    forget(app, task_id);
+    wake(app);
+    if !task.completed {
+        let next = task.due.unwrap_or_else(|| "no date".into());
+        return Ok(ActionResult {
+            message: Some(format!("Done. Next: {next}")),
+            undo: None,
+        });
+    }
+    app.state::<TrayTasks>()
+        .reopenable
+        .lock()
+        .map_err(|_| "Could not track the completed task")?
+        .insert(format!("{}\n{task_id}", account.key()));
+    Ok(ActionResult {
+        message: Some("Task completed.".into()),
+        undo: Some(task_id.to_owned()),
+    })
+}
+
+async fn reopen(app: &AppHandle, task_id: &str) -> Result<ActionResult, String> {
+    let account = app.state::<AppState>().require_active_account()?;
+    let key = format!("{}\n{task_id}", account.key());
+    let known = app
+        .state::<TrayTasks>()
+        .reopenable
+        .lock()
+        .map_err(|_| "Could not read the completed task")?
+        .remove(&key);
+    if !known {
+        return Err("Open the task to reopen it.".into());
+    }
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    opentodo_api::set_task_completed(&account.server_origin, &token, task_id, false).await?;
+    wake(app);
+    Ok(ActionResult {
+        message: Some("Task reopened.".into()),
+        undo: None,
+    })
+}
+
+fn require_panel(window: &WebviewWindow) -> Result<(), String> {
+    if window.label() == tray_panel::LABEL {
+        Ok(())
+    } else {
+        Err("The task list is available to the tray panel only.".into())
+    }
+}
+
+#[tauri::command]
+pub fn tray_panel_data(app: AppHandle, window: WebviewWindow) -> Result<PanelData, String> {
+    require_panel(&window)?;
+    let account = app.state::<AppState>().require_active_account().ok();
+    let state = app.state::<TrayTasks>();
+    let slot = state
+        .snapshot
+        .lock()
+        .map_err(|_| "Could not read the tray tasks")?;
+    let snapshot = slot.as_ref().filter(|snapshot| {
+        account
+            .as_ref()
+            .is_some_and(|account| account.key() == snapshot.account_key)
+    });
+    Ok(PanelData {
+        enabled: refresh_minutes(&app) > 0,
+        connected: account.is_some(),
+        overdue: snapshot.map_or_else(Vec::new, |s| rows(&s.groups.overdue, &s.projects)),
+        today: snapshot.map_or_else(Vec::new, |s| rows(&s.groups.today, &s.projects)),
+        overdue_total: snapshot.map_or(0, |s| s.groups.overdue.len()),
+        today_total: snapshot.map_or(0, |s| s.groups.today.len()),
+        updated: snapshot.and_then(|s| s.fetched.as_ref().map(|(_, time)| time.clone())),
+        failed: snapshot.is_some_and(|s| s.failed),
+        shortcut: desktop::capture_shortcut_text(&app),
+        timer: timer::current(&app),
+    })
+}
+
+#[tauri::command]
+pub async fn tray_panel_action(
+    app: AppHandle,
+    window: WebviewWindow,
+    action: TrayAction,
+) -> Result<ActionResult, String> {
+    require_panel(&window)?;
+    match action {
+        TrayAction::Complete { id } => return complete(&app, &id).await,
+        TrayAction::Reopen { id } => return reopen(&app, &id).await,
+        TrayAction::StartTimer { id } => {
+            let account = app.state::<AppState>().require_active_account()?;
+            listed(&app, &account, &id)?;
+            timer::switch(&app, &id, true).await?;
+        }
+        TrayAction::StopTimer { id } => timer::switch(&app, &id, false).await?,
+        TrayAction::Refresh => {
+            wake(&app);
+            timer::wake(&app);
+        }
+        TrayAction::Hide => tray_panel::hide(&app),
+        TrayAction::Open { id } => {
+            tray_panel::hide(&app);
+            open(&app, &id)?;
+        }
+        TrayAction::QuickAdd => {
+            tray_panel::hide(&app);
+            desktop::show_capture_window(&app);
+        }
+        TrayAction::OpenApp => {
+            tray_panel::hide(&app);
+            desktop::open_pwa_home_from_tray(&app);
+        }
+        TrayAction::Settings => {
+            tray_panel::hide(&app);
+            desktop::open_desktop_settings(&app);
+        }
+        TrayAction::Quit => app.exit(0),
+    }
+    Ok(ActionResult::default())
 }
 
 #[tauri::command]
@@ -461,7 +570,7 @@ mod tests {
     use chrono::NaiveDate;
     use serde_json::json;
 
-    use super::{entries, group, menu_text, Entry};
+    use super::{group, rows};
 
     #[test]
     fn lists_my_open_tasks_due_by_today() {
@@ -483,20 +592,10 @@ mod tests {
         .unwrap();
         let ids: Vec<&str> = groups.today.iter().map(|task| task.id.as_str()).collect();
         assert_eq!(ids, ["timed", "untimed", "deadline"]);
-        let list = entries(&groups, Some("14:32"), false);
-        assert_eq!(list[0], Entry::Note("Overdue (1)".into()));
-        assert_eq!(
-            list[1],
-            Entry::Task {
-                id: "late".into(),
-                text: "A && B — Dec 1".into()
-            }
-        );
-        assert!(list.contains(&Entry::Note("Updated 14:32".into())));
-        assert_eq!(menu_text(&"x".repeat(60)).chars().count(), 49);
-        assert_eq!(
-            entries(&Default::default(), None, true)[0],
-            Entry::Note("Could not load your tasks".into())
-        );
+        let overdue = rows(&groups.overdue, &[]);
+        assert_eq!(overdue[0].id, "late");
+        assert_eq!(overdue[0].date, "2026-12-01");
+        assert!(overdue[0].project.is_none() && !overdue[0].recurring);
+        assert_eq!(rows(&groups.today, &[])[0].time.as_deref(), Some("09:00"));
     }
 }

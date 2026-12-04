@@ -9,7 +9,12 @@ type AccountStatus = {
   encrypted: boolean;
 };
 
-function displayShortcut(shortcut: string): string {
+const KEY_SYMBOLS: Record<string, string> = {
+  Period: ".", Comma: ",", Slash: "/", Backslash: "\\", Semicolon: ";", Quote: "'",
+  BracketLeft: "[", BracketRight: "]", Minus: "-", Equal: "=", Backquote: "`",
+};
+
+export function displayShortcut(shortcut: string): string {
   const order: Record<string, number> = { super: 0, ctrl: 1, control: 1, alt: 2, option: 2, shift: 3 };
   return shortcut
     .split("+")
@@ -21,7 +26,7 @@ function displayShortcut(shortcut: string): string {
       if (key.toLowerCase() === "shift") return "⇧";
       if (key.toLowerCase() === "alt" || key.toLowerCase() === "option") return "⌥";
       if (key.toLowerCase() === "space") return "Space";
-      return key.replace(/^Key/, "").replace(/^Digit/, "");
+      return KEY_SYMBOLS[key] ?? key.replace(/^Key/, "").replace(/^Digit/, "");
     })
     .join(" ");
 }
@@ -67,6 +72,23 @@ export function DesktopPreferences() {
 
   // Minutes between updates of the tray tasks; zero hides them.
   const [trayRefresh, setTrayRefresh] = useState<number | null>(null);
+
+  const [timerInTray, setTimerInTray] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void invoke<boolean>("get_timer_in_tray")
+      .then(setTimerInTray)
+      .catch(() => setMessage("Could not load the timer setting."));
+  }, []);
+
+  function changeTimerInTray(show: boolean) {
+    void invoke<boolean>("set_timer_in_tray", { show })
+      .then((saved) => {
+        setTimerInTray(saved);
+        setMessage("Timer setting saved.");
+      })
+      .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the timer setting."));
+  }
 
   useEffect(() => {
     void invoke<number>("get_tray_refresh")
@@ -196,6 +218,22 @@ export function DesktopPreferences() {
             <option value={15}>Update every 15 minutes</option>
             <option value={30}>Update every 30 minutes</option>
           </select>
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="timer-setting-title">
+          <div>
+            <h2 id="timer-setting-title">Running timer</h2>
+            <p>Shows the timed task beside the tray icon. Windows shows it in the icon's tooltip.</p>
+          </div>
+          <label className="settings-check">
+            <input
+              type="checkbox"
+              checked={timerInTray ?? true}
+              disabled={timerInTray === null}
+              onChange={(event) => changeTimerInTray(event.currentTarget.checked)}
+            />
+            Show beside the icon
+          </label>
         </section>
 
         <section className="shortcut-setting" aria-labelledby="search-setting-title">

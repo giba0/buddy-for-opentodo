@@ -8,7 +8,8 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 - Quick Add commands, opened by typing `>`.
 - Task search with `>f`, which fetches tasks on demand, ignores accents, and shows the chosen task inside Quick Add, where its title, description, date, priority, labels, project, and deadline can be changed, files and links added, and the task completed, reopened, or opened in the browser. Completed tasks are hidden unless enabled in Settings.
-- Overdue and today's tasks in the tray menu, opened in Quick Add with one click, with a count beside the icon on macOS. The update interval is chosen in Settings.
+- A task panel under the tray icon with overdue and today's tasks: complete or time a task with one click, open it in Quick Add, and undo a completion. The update interval is chosen in Settings.
+- A timer that can be started and stopped from the panel or the task screen, shown beside the tray icon while it runs (in the tooltip on Windows).
 - A Markdown description for tasks, opened with Shift+Enter.
 - Toolbar buttons for date, priority, project, and labels that write the matching Quick Add words.
 - Task and note attachments: paste, drop, or choose files; pictures appear inside the note editor.

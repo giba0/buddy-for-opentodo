@@ -37,7 +37,7 @@ const TITLES: Record<TaskMenu, string> = {
   link: "Add a link",
 };
 
-function formatDay(date: string): string {
+export function formatDay(date: string): string {
   const [year, month, day] = date.split("-").map(Number);
   const value = new Date(year!, month! - 1, day);
   const today = new Date();
@@ -61,7 +61,10 @@ function Dot({ hue, color }: { hue?: string; color?: string | null }) {
   return <i className="task-dot" aria-hidden="true" data-hue={hue} style={color?.startsWith("#") ? { background: color } : undefined} />;
 }
 
-export function PropertyList({ task, change, suggestions, onOpen }: {
+export function PropertyList({ task, change, suggestions, timer, onTimer, onOpen }: {
+  /** Whether a timer runs on this task; null until known. */
+  timer: boolean | null;
+  onTimer: () => void;
   task: TaskDetail;
   /** The row being saved or just saved. */
   change: TaskChange | null;
@@ -99,6 +102,10 @@ export function PropertyList({ task, change, suggestions, onOpen }: {
           <span>{task.recurrence}</span>
         </div>
       )}
+      <button type="button" className="task-property" disabled={timer === null} onClick={onTimer}>
+        <span>Timer</span>
+        <span>{timer ? <b data-running>● Running · Stop</b> : <em>Start</em>}<kbd>{MOD_KEY}T</kbd></span>
+      </button>
       <button type="button" className="task-add" onClick={() => onOpen("add")}>+ Add</button>
     </div>
   );

@@ -11,9 +11,14 @@ commands.allow = ["get_account_status", "connect_account", "open_account_setup",
 [[permission]]
 identifier = "allow-shortcut-settings"
 description = "Allow desktop settings to read and update global shortcut preferences."
-commands.allow = ["get_capture_shortcut", "get_search_completed", "get_tray_refresh", "set_tray_refresh", "set_search_completed", "set_capture_shortcut", "get_show_main_shortcut", "set_show_main_shortcut"]
+commands.allow = ["get_capture_shortcut", "get_search_completed", "get_tray_refresh", "get_timer_in_tray", "set_timer_in_tray", "set_tray_refresh", "set_search_completed", "set_capture_shortcut", "get_show_main_shortcut", "set_show_main_shortcut"]
 
 [[permission]]
 identifier = "allow-capture-commands"
 description = "Allow the Quick Add window to preview and create tasks using OpenTodo."
-commands.allow = ["capture_window_ready", "capture_account_connected", "capture_suggestions", "preview_quick_add", "create_quick_add", "create_note", "upload_attachment", "read_dropped_file", "load_search_index", "search_tasks", "clear_search_index", "get_task", "take_requested_task", "update_task", "add_task_link", "set_task_completed", "set_capture_dialog", "update_description", "set_capture_pinned", "open_account_setup", "open_configured_pwa", "open_task_in_pwa", "open_note_in_pwa", "dismiss_capture_window"]
+commands.allow = ["capture_window_ready", "capture_account_connected", "capture_suggestions", "preview_quick_add", "create_quick_add", "create_note", "upload_attachment", "read_dropped_file", "load_search_index", "search_tasks", "clear_search_index", "get_task", "task_timer", "set_task_timer", "take_requested_task", "update_task", "add_task_link", "set_task_completed", "set_capture_dialog", "update_description", "set_capture_pinned", "open_account_setup", "open_configured_pwa", "open_task_in_pwa", "open_note_in_pwa", "dismiss_capture_window"]
+
+[[permission]]
+identifier = "allow-tray-panel"
+description = "Allow the tray panel to list the tasks due and act on them."
+commands.allow = ["tray_panel_data", "tray_panel_action", "tray_panel_resize"]

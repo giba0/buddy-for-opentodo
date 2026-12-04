@@ -36,6 +36,9 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
   const draftRef = useRef(draft);
   const queueRef = useRef<Promise<unknown>>(Promise.resolve());
   const [menu, setMenu] = useState<TaskMenu | null>(null);
+  const [timer, setTimer] = useState<boolean | null>(null);
+  const timerRef = useRef(timer);
+  timerRef.current = timer;
   const [pending, setPending] = useState(0);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -63,6 +66,10 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
     rootRef.current?.focus();
     void load();
   }, [load]);
+
+  useEffect(() => {
+    void invoke<boolean>("task_timer", { taskId }).then(setTimer).catch(() => setTimer(null));
+  }, [taskId]);
 
   /** Runs writes one after another, so quick successive choices are all kept. */
   const enqueue = useCallback((work: () => Promise<void>, fallback: string): Promise<boolean> => {
@@ -192,6 +199,14 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
     setMessage("Link added.");
   }, "Could not add the link."), [enqueue, taskId]);
 
+  const toggleTimer = useCallback(() => void enqueue(async () => {
+    if (timerRef.current === null) return;
+    const running = await invoke<boolean>("set_task_timer", { taskId, running: !timerRef.current });
+    timerRef.current = running;
+    setTimer(running);
+    setMessage(running ? "Timer started." : "Timer stopped.");
+  }, "Could not switch the timer."), [enqueue, taskId]);
+
   const openMenu = useCallback((next: TaskMenu) => {
     setError("");
     setMessage("");
@@ -209,6 +224,7 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
         else void leave(onBack);
       } else if (command && event.key === "Enter") void saveText();
       else if (command && key === "d") toggleCompleted();
+      else if (command && key === "t") toggleTimer();
       else if (command && key === "o") void leave(() => onOpenInWeb(taskId));
       else return;
       event.preventDefault();
@@ -216,7 +232,7 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
     };
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [leave, menu, onBack, onOpenInWeb, saveText, taskId, toggleCompleted]);
+  }, [leave, menu, onBack, onOpenInWeb, saveText, taskId, toggleCompleted, toggleTimer]);
 
   useLayoutEffect(() => {
     const title = titleRef.current;
@@ -290,7 +306,7 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
             </Suspense>
           </div>
           {!editable && <p className="search-hint">This description can only be edited in OpenTodo.</p>}
-          <PropertyList task={task} change={changed} suggestions={suggestions} onOpen={openMenu} />
+          <PropertyList task={task} change={changed} suggestions={suggestions} timer={timer} onTimer={toggleTimer} onOpen={openMenu} />
         </div>
       ))}
 

@@ -162,6 +162,50 @@ pub async fn add_task_link(
     .await
 }
 
+/// The running time entry of this user, as `{entry, serverTime}`.
+pub async fn running_timer(server_origin: &str, token: &str) -> Result<Value, String> {
+    let client = build_client()?;
+    let (running, _) = send_json(
+        client
+            .get(endpoint(server_origin, "/time-entries/running")?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(running)
+}
+
+/// Starts a timer on a task. Another running timer ends at the same moment.
+pub async fn start_timer(server_origin: &str, token: &str, task_id: &str) -> Result<(), String> {
+    if !valid_path_id(task_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    let client = build_client()?;
+    send_json(
+        client
+            .post(endpoint(server_origin, "/time-entries")?)
+            .bearer_auth(token)
+            // The server refuses unknown fields, and by itself ends a running
+            // timer when a full-access token starts another.
+            .json(&json!({ "taskId": task_id })),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
+pub async fn stop_timer(server_origin: &str, token: &str) -> Result<(), String> {
+    let client = build_client()?;
+    send_json(
+        client
+            .post(endpoint(server_origin, "/time-entries/stop")?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
 /// Completes or reopens a task. The server advances a recurring task itself.
 pub async fn set_task_completed(
     server_origin: &str,
