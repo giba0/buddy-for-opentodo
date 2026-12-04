@@ -12,7 +12,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 use unicode_normalization::{char::is_combining_mark, UnicodeNormalization};
 
-use crate::{account, opentodo_api, AppState};
+use crate::{account, desktop, opentodo_api, AppState};
 
 const MAX_INDEXED_TASKS: usize = 20_000;
 const MAX_RESULTS: usize = 8;
@@ -177,7 +177,10 @@ pub async fn load_search_index(
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     let generation = state.generation.load(Ordering::Acquire);
     let response = opentodo_api::list_tasks(&account.server_origin, &token).await?;
-    let tasks = index_tasks(&response)?;
+    let mut tasks = index_tasks(&response)?;
+    if !desktop::shows_completed_in_search(window.app_handle()) {
+        tasks.retain(|task| !task.result.completed);
+    }
     let count = tasks.len();
     let mut index = state
         .index

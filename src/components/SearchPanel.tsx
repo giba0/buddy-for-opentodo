@@ -33,29 +33,28 @@ export function SearchPanel({ initialQuery, accountConnected, projects, onExit, 
   const [error, setError] = useState("");
 
   useEffect(() => {
-    // Tasks are fetched when search opens and again whenever Quick Add is reopened.
-    const load = () => {
-      requestAnimationFrame(() => inputRef.current?.focus());
-      setError("");
-      void invoke<number>("load_search_index")
-        .then((total) => {
-          setCount(total);
-          setLoadedAt(Date.now());
-        })
-        .catch((reason: unknown) => setError(typeof reason === "string" ? reason : "Could not load your tasks."));
-    };
+    inputRef.current?.focus();
     if (!accountConnected) {
       setError("Connect your OpenTodo account before searching.");
       return;
     }
-    load();
-    inputRef.current?.focus();
-    window.addEventListener("opentodo-desktop-activate-capture", load);
-    return () => {
-      window.removeEventListener("opentodo-desktop-activate-capture", load);
-      void invoke("clear_search_index").catch(() => undefined);
-    };
+    // Tasks are fetched each time search opens.
+    setError("");
+    void invoke<number>("load_search_index")
+      .then((total) => {
+        setCount(total);
+        setLoadedAt(Date.now());
+      })
+      .catch((reason: unknown) => setError(typeof reason === "string" ? reason : "Could not load your tasks."));
+    return () => void invoke("clear_search_index").catch(() => undefined);
   }, [accountConnected]);
+
+  // A search has nothing to keep, so Quick Add always reopens ready for a new task.
+  useEffect(() => {
+    const reset = () => onExit();
+    window.addEventListener("opentodo-desktop-activate-capture", reset);
+    return () => window.removeEventListener("opentodo-desktop-activate-capture", reset);
+  }, [onExit]);
 
   useEffect(() => {
     const request = ++latestRequest.current;
@@ -73,11 +72,12 @@ export function SearchPanel({ initialQuery, accountConnected, projects, onExit, 
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      onExit();
       void onDismiss();
     };
     window.addEventListener("keydown", handleEscape, true);
     return () => window.removeEventListener("keydown", handleEscape, true);
-  }, [onDismiss]);
+  }, [onDismiss, onExit]);
 
   useEffect(() => {
     document.getElementById(`${LIST_ID}-${activeIndex}`)?.scrollIntoView({ block: "nearest" });
@@ -112,7 +112,7 @@ export function SearchPanel({ initialQuery, accountConnected, projects, onExit, 
 
   const hint = error
     || (count === null ? "Loading your tasks…"
-      : !query.trim() ? `Type to search ${count.toLocaleString("en")} tasks.`
+      : !query.trim() ? `Type to search ${count.toLocaleString("en")} ${count === 1 ? "task" : "tasks"}.`
         : results.length === 0 ? "No task matches." : "");
 
   return (
@@ -138,7 +138,7 @@ export function SearchPanel({ initialQuery, accountConnected, projects, onExit, 
             maxLength={200}
           />
         </div>
-        <button className="capture-icon-button" type="button" onClick={() => void onDismiss()} aria-label="Close Quick Add" title="Close (Escape)">
+        <button className="capture-icon-button" type="button" onClick={() => { onExit(); void onDismiss(); }} aria-label="Close Quick Add" title="Close (Escape)">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9m0-9-9 9" /></svg>
         </button>
       </div>
@@ -170,6 +170,8 @@ export function SearchPanel({ initialQuery, accountConnected, projects, onExit, 
       </ul>
 
       <footer className="capture-footer">
+        <button className="note-footer-button" type="button" onClick={() => onExit()}>Back to new task</button>
+        <span className="capture-spacer" />
         <span className="capture-key-help"><kbd>↑</kbd><kbd>↓</kbd> Select</span>
         <span className="capture-key-help"><kbd>Enter</kbd> Open</span>
         <span className="capture-key-help"><kbd>Esc</kbd> Close</span>

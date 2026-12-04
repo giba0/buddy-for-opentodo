@@ -47,6 +47,7 @@ const CAPTURE_HEIGHT: f64 = 520.0;
 const SERVER_ORIGIN_FILE: &str = "server-origin.txt";
 const CAPTURE_SHORTCUT_FILE: &str = "quick-capture-shortcut.txt";
 const SHOW_MAIN_SHORTCUT_FILE: &str = "show-main-window-shortcut.txt";
+const SEARCH_COMPLETED_FILE: &str = "search-completed.txt";
 const CAPTURE_ACTIVATION_SCRIPT: &str =
     "window.dispatchEvent(new Event('opentodo-desktop-activate-capture'));";
 
@@ -741,6 +742,38 @@ fn read_server_origin(app: &AppHandle) -> Option<Url> {
 fn save_shortcut(app: &AppHandle, file_name: &str, shortcut: &str) -> Result<(), String> {
     let path = settings_path(app, file_name)?;
     write_atomic(&path, shortcut, "Could not save the shortcut")
+}
+
+/// Completed tasks stay out of search unless the user asks for them.
+pub fn shows_completed_in_search(app: &AppHandle) -> bool {
+    read_shortcut(app, SEARCH_COMPLETED_FILE).is_some_and(|value| value == "show")
+}
+
+#[tauri::command]
+pub fn get_search_completed(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
+    require_settings_window(&window)?;
+    Ok(shows_completed_in_search(&app))
+}
+
+#[tauri::command]
+pub fn set_search_completed(
+    app: AppHandle,
+    window: WebviewWindow,
+    show: bool,
+) -> Result<bool, String> {
+    require_settings_window(&window)?;
+    let path = settings_path(&app, SEARCH_COMPLETED_FILE)?;
+    let value = if show { "show" } else { "hide" };
+    write_atomic(&path, value, "Could not save the search setting")?;
+    Ok(show)
+}
+
+fn require_settings_window(window: &WebviewWindow) -> Result<(), String> {
+    if window.label() == "desktop-settings" {
+        Ok(())
+    } else {
+        Err("This setting is available only in desktop settings.".into())
+    }
 }
 
 fn write_atomic(path: &PathBuf, value: &str, error: &'static str) -> Result<(), String> {

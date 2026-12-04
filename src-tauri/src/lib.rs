@@ -411,6 +411,8 @@ pub fn run() {
             desktop::capture_window_ready,
             desktop::get_capture_shortcut,
             desktop::set_capture_shortcut,
+            desktop::get_search_completed,
+            desktop::set_search_completed,
             desktop::get_show_main_shortcut,
             desktop::set_show_main_shortcut
         ])

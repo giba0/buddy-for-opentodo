@@ -49,6 +49,8 @@ export function DesktopPreferences() {
   const [recording, setRecording] = useState<ShortcutTarget | null>(null);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  // Null until the saved choice is known.
+  const [showCompleted, setShowCompleted] = useState<boolean | null>(null);
 
   useEffect(() => {
     void Promise.all([
@@ -62,6 +64,21 @@ export function DesktopPreferences() {
       })
       .catch(() => setMessage("Could not load the saved desktop settings."));
   }, []);
+
+  useEffect(() => {
+    void invoke<boolean>("get_search_completed")
+      .then(setShowCompleted)
+      .catch(() => setMessage("Could not load the search setting."));
+  }, []);
+
+  function changeShowCompleted(show: boolean) {
+    void invoke<boolean>("set_search_completed", { show })
+      .then((saved) => {
+        setShowCompleted(saved);
+        setMessage("Search setting saved.");
+      })
+      .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the search setting."));
+  }
 
   useEffect(() => {
     if (!recording || saving) return;
@@ -142,6 +159,22 @@ export function DesktopPreferences() {
 
         {renderShortcut("quick-add", "Quick Add shortcut", "Open the floating task capture palette from any app. The OpenTodo server parses the task as you type.")}
         {renderShortcut("show-main", "Open OpenTodo shortcut", "Open the configured OpenTodo PWA in your default browser.")}
+
+        <section className="shortcut-setting" aria-labelledby="search-setting-title">
+          <div>
+            <h2 id="search-setting-title">Search</h2>
+            <p>Task search shows open tasks. Completed ones can be included.</p>
+          </div>
+          <label className="settings-check">
+            <input
+              type="checkbox"
+              checked={showCompleted ?? false}
+              disabled={showCompleted === null}
+              onChange={(event) => changeShowCompleted(event.currentTarget.checked)}
+            />
+            Show completed tasks
+          </label>
+        </section>
 
         <p className="preferences-status" role="status" aria-live="polite">{message}</p>
         <footer className="preferences-footer">Shortcuts must include {modifierHint}. Conflicting system shortcuts cannot be registered. The companion needs an internet connection to preview and add tasks.</footer>

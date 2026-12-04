@@ -11,7 +11,7 @@ commands.allow = ["get_account_status", "connect_account", "open_account_setup",
 [[permission]]
 identifier = "allow-shortcut-settings"
 description = "Allow desktop settings to read and update global shortcut preferences."
-commands.allow = ["get_capture_shortcut", "set_capture_shortcut", "get_show_main_shortcut", "set_show_main_shortcut"]
+commands.allow = ["get_capture_shortcut", "get_search_completed", "set_search_completed", "set_capture_shortcut", "get_show_main_shortcut", "set_show_main_shortcut"]
 
 [[permission]]
 identifier = "allow-capture-commands"

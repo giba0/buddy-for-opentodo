@@ -227,3 +227,5 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .search-result span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-result small { max-width: 45%; overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .search-result[data-completed] span { color: var(--muted); text-decoration: line-through; }
+.settings-check { display: flex; align-items: center; gap: 8px; font-size: 13px; white-space: nowrap; }
+.settings-check input { width: 16px; height: 16px; accent-color: var(--accent); }
