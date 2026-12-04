@@ -9,6 +9,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, typ
 export type PreviewMark =
   | { type: "hide" | "bullet" | "rule"; from: number; to: number }
   | { type: "task"; from: number; to: number; checked: boolean }
+  | { type: "image"; from: number; to: number; id: string }
   | { type: "quote"; from: number; to: number };
 
 const INLINE_MARKS: Record<string, string> = {
@@ -38,6 +39,13 @@ export function previewMarks(state: EditorState, from = 0, to = state.doc.length
         const container = INLINE_MARKS[node.name];
         if ((!container || parent.name === container) && !touches(parent.from, parent.to)) {
           marks.push({ type: "hide", from: node.from, to: node.to });
+        }
+      } else if (node.name === "Image") {
+        const url = node.node.getChild("URL");
+        const target = url ? state.sliceDoc(url.from, url.to) : "";
+        if (target.startsWith("attachment:") && !lineTouched(node.from)) {
+          marks.push({ type: "image", from: node.from, to: node.to, id: target.slice("attachment:".length) });
+          return false;
         }
       } else if (node.name === "Link") {
         const url = node.node.getChild("URL");
@@ -120,33 +128,61 @@ class TaskWidget extends WidgetType {
   }
 }
 
-function decorations(view: EditorView): DecorationSet {
+/** Looks up a local address for a picture that is still waiting to be uploaded. */
+export type ImageResolver = (id: string) => string | undefined;
+
+class ImageWidget extends WidgetType {
+  readonly url: string;
+
+  constructor(url: string) {
+    super();
+    this.url = url;
+  }
+
+  eq(other: ImageWidget) {
+    return other.url === this.url;
+  }
+
+  toDOM(view: EditorView) {
+    const image = document.createElement("img");
+    image.className = "cm-preview-image";
+    image.alt = "";
+    image.addEventListener("load", () => view.requestMeasure());
+    image.src = this.url;
+    return image;
+  }
+}
+
+function decorations(view: EditorView, resolveImage: ImageResolver): DecorationSet {
   const ranges: Range<Decoration>[] = view.visibleRanges.flatMap(({ from, to }) =>
-    previewMarks(view.state, from, to).map((mark) => {
-      if (mark.type === "quote") return Decoration.line({ class: "cm-preview-quote" }).range(mark.from);
+    previewMarks(view.state, from, to).flatMap((mark) => {
+      if (mark.type === "quote") return [Decoration.line({ class: "cm-preview-quote" }).range(mark.from)];
+      if (mark.type === "image") {
+        const url = resolveImage(mark.id);
+        return url ? [Decoration.replace({ widget: new ImageWidget(url) }).range(mark.from, mark.to)] : [];
+      }
       const widget = mark.type === "bullet" ? new BulletWidget()
         : mark.type === "rule" ? new RuleWidget()
         : mark.type === "task" ? new TaskWidget(mark.checked)
         : undefined;
-      return Decoration.replace({ widget }).range(mark.from, mark.to);
+      return [Decoration.replace({ widget }).range(mark.from, mark.to)];
     }));
   return Decoration.set(ranges, true);
 }
 
-export const livePreview: Extension = ViewPlugin.fromClass(
-  class {
+export function livePreview(resolveImage: ImageResolver): Extension {
+  return ViewPlugin.fromClass(class {
     decorations: DecorationSet;
 
     constructor(view: EditorView) {
-      this.decorations = decorations(view);
+      this.decorations = decorations(view, resolveImage);
     }
 
     update(update: ViewUpdate) {
       if (update.docChanged || update.selectionSet || update.viewportChanged
         || syntaxTree(update.startState) !== syntaxTree(update.state)) {
-        this.decorations = decorations(update.view);
+        this.decorations = decorations(update.view, resolveImage);
       }
     }
-  },
-  { decorations: (plugin) => plugin.decorations },
-);
+  }, { decorations: (plugin) => plugin.decorations });
+}

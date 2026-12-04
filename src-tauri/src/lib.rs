@@ -2,10 +2,17 @@ mod account;
 mod desktop;
 mod opentodo_api;
 
-use std::{collections::HashMap, sync::Mutex, time::Instant};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Mutex,
+    time::Instant,
+};
 
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State, WebviewWindow};
+use tauri::{
+    ipc::{InvokeBody, Request},
+    AppHandle, Manager, State, WebviewWindow,
+};
 
 #[derive(Clone)]
 struct ActiveAccount {
@@ -27,6 +34,8 @@ struct AccountStatus {
 struct AppState {
     active_account: Mutex<Option<ActiveAccount>>,
     quick_add_parses: Mutex<HashMap<String, CachedQuickAddParse>>,
+    // Notes created in this session; Quick Add may only attach to and rewrite these.
+    created_notes: Mutex<HashSet<String>>,
 }
 
 struct CachedQuickAddParse {
@@ -93,6 +102,27 @@ impl AppState {
         }
     }
 
+    fn remember_note(&self, account: &ActiveAccount, note_id: &str) -> Result<(), String> {
+        self.created_notes
+            .lock()
+            .map_err(|_| "Could not track the new note")?
+            .insert(note_key(account, note_id));
+        Ok(())
+    }
+
+    fn require_created_note(&self, account: &ActiveAccount, note_id: &str) -> Result<(), String> {
+        let known = self
+            .created_notes
+            .lock()
+            .map_err(|_| "Could not read the new note")?
+            .contains(&note_key(account, note_id));
+        if known {
+            Ok(())
+        } else {
+            Err("Quick Add can only attach files to a note it has just created.".into())
+        }
+    }
+
     fn forget_parse(&self, idempotency_key: &str) -> Result<(), String> {
         self.quick_add_parses
             .lock()
@@ -100,6 +130,10 @@ impl AppState {
             .remove(idempotency_key);
         Ok(())
     }
+}
+
+fn note_key(account: &ActiveAccount, note_id: &str) -> String {
+    format!("{}\n{}\n{note_id}", account.server_origin, account.user_id)
 }
 
 impl AppState {
@@ -279,7 +313,96 @@ async fn create_note(
     }
     let account = state.require_active_account()?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
-    opentodo_api::create_note(&account.server_origin, &token, &note, &idempotency_key).await
+    let created =
+        opentodo_api::create_note(&account.server_origin, &token, &note, &idempotency_key).await?;
+    state.remember_note(&account, &created.id)?;
+    Ok(created)
+}
+
+#[tauri::command]
+async fn upload_note_attachment(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<String, String> {
+    if window.label() != "capture" {
+        return Err("Files can be attached through Quick Add only.".into());
+    }
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("The file could not be read.".into());
+    };
+    if bytes.len() > opentodo_api::MAX_ATTACHMENT_BYTES {
+        return Err("Attach a non-empty file of at most 25 MB.".into());
+    }
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .ok_or_else(|| "The file details are missing.".to_owned())
+    };
+    let note_id = header("x-note-id")?.to_owned();
+    let idempotency_key = header("x-idempotency-key")?.to_owned();
+    let attachment = opentodo_api::NewAttachment {
+        file_name: percent_decode(header("x-file-name")?)?,
+        content_type: header("x-content-type")?.to_owned(),
+        bytes: bytes.clone(),
+    };
+    let account = state.require_active_account()?;
+    state.require_created_note(&account, &note_id)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    opentodo_api::upload_note_attachment(
+        &account.server_origin,
+        &token,
+        &note_id,
+        attachment,
+        &idempotency_key,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn update_note_body(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    note_id: String,
+    body: String,
+    body_version: String,
+) -> Result<String, String> {
+    if window.label() != "capture" {
+        return Err("Notes can be updated through Quick Add only.".into());
+    }
+    let account = state.require_active_account()?;
+    state.require_created_note(&account, &note_id)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    opentodo_api::update_note_body(
+        &account.server_origin,
+        &token,
+        &note_id,
+        &body,
+        &body_version,
+    )
+    .await
+}
+
+/// Decodes the output of `encodeURIComponent`, which carries file names in headers.
+fn percent_decode(value: &str) -> Result<String, String> {
+    let invalid = || "The file name is invalid.".to_owned();
+    let mut bytes = value.bytes();
+    let mut decoded = Vec::with_capacity(value.len());
+    while let Some(byte) = bytes.next() {
+        if byte != b'%' {
+            decoded.push(byte);
+            continue;
+        }
+        let high = bytes.next().and_then(|digit| (digit as char).to_digit(16));
+        let low = bytes.next().and_then(|digit| (digit as char).to_digit(16));
+        match (high, low) {
+            (Some(high), Some(low)) => decoded.push((high * 16 + low) as u8),
+            _ => return Err(invalid()),
+        }
+    }
+    String::from_utf8(decoded).map_err(|_| invalid())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -299,6 +422,9 @@ pub fn run() {
                 let label = window.label().to_owned();
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+                    if desktop::capture_is_pinned(&app) {
+                        return;
+                    }
                     if let Some(window) = app.get_webview_window(&label) {
                         if window.is_visible().unwrap_or(false)
                             && !window.is_focused().unwrap_or(false)
@@ -346,6 +472,9 @@ pub fn run() {
             capture_suggestions,
             create_quick_add,
             create_note,
+            upload_note_attachment,
+            update_note_body,
+            desktop::set_capture_pinned,
             desktop::open_note_in_pwa,
             desktop::open_configured_pwa,
             desktop::open_account_setup,
@@ -365,7 +494,33 @@ pub fn run() {
 mod quick_add_cache_tests {
     use serde_json::json;
 
-    use super::{ActiveAccount, AppState, MAX_QUICK_ADD_PARSES};
+    use super::{percent_decode, ActiveAccount, AppState, MAX_QUICK_ADD_PARSES};
+
+    #[test]
+    fn only_notes_created_by_this_account_can_be_changed() {
+        let state = AppState::default();
+        state
+            .remember_note(&make_account("user-a"), "note-1")
+            .unwrap();
+        assert!(state
+            .require_created_note(&make_account("user-a"), "note-1")
+            .is_ok());
+        assert!(state
+            .require_created_note(&make_account("user-b"), "note-1")
+            .is_err());
+        assert!(state
+            .require_created_note(&make_account("user-a"), "note-2")
+            .is_err());
+    }
+
+    #[test]
+    fn file_names_are_decoded_from_headers() {
+        assert_eq!(
+            percent_decode("rela%C3%A7%C3%A3o%201.pdf").unwrap(),
+            "relação 1.pdf"
+        );
+        assert!(percent_decode("bad%2").is_err());
+    }
 
     fn make_account(user_id: &str) -> ActiveAccount {
         ActiveAccount {

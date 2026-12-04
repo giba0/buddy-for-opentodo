@@ -4,8 +4,8 @@ import { HighlightStyle, LanguageSupport, syntaxHighlighting } from "@codemirror
 import { Compartment, EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
-import { useEffect, useRef } from "react";
-import { livePreview } from "./livePreview";
+import { useEffect, useRef, type MutableRefObject } from "react";
+import { livePreview, type ImageResolver } from "./livePreview";
 
 const highlightStyle = HighlightStyle.define([
   { tag: tags.heading1, fontSize: "1.35em", fontWeight: "700" },
@@ -20,19 +20,28 @@ const highlightStyle = HighlightStyle.define([
   { tag: [tags.processingInstruction, tags.contentSeparator], color: "var(--faint)" },
 ]);
 
+export type MarkdownEditorHandle = {
+  /** Places a block, such as a picture, on its own line at the cursor. */
+  insertLine: (text: string) => void;
+  /** Deletes every occurrence of a block previously inserted. */
+  removeText: (text: string) => void;
+};
+
 type MarkdownEditorProps = {
+  handle: MutableRefObject<MarkdownEditorHandle | null>;
+  resolveImage: ImageResolver;
   value: string;
   readOnly: boolean;
   onChange: (value: string) => void;
   onSave: (openAfterSave: boolean) => void;
 };
 
-export default function MarkdownEditor({ value, readOnly, onChange, onSave }: MarkdownEditorProps) {
+export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave }: MarkdownEditorProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editable = useRef(new Compartment());
-  const callbacks = useRef({ onChange, onSave });
-  callbacks.current = { onChange, onSave };
+  const callbacks = useRef({ onChange, onSave, resolveImage });
+  callbacks.current = { onChange, onSave, resolveImage };
 
   // The editor owns the text after it mounts; the parent only mirrors it.
   useEffect(() => {
@@ -55,7 +64,7 @@ export default function MarkdownEditor({ value, readOnly, onChange, onSave }: Ma
           // The language alone leaves out the HTML, CSS and JavaScript grammars that markdown() bundles.
           new LanguageSupport(markdownLanguage),
           syntaxHighlighting(highlightStyle),
-          livePreview,
+          livePreview((id) => callbacks.current.resolveImage(id)),
           EditorView.lineWrapping,
           placeholder("Write in Markdown…"),
           EditorView.contentAttributes.of({ "aria-label": "Note body", spellcheck: "true" }),
@@ -67,12 +76,31 @@ export default function MarkdownEditor({ value, readOnly, onChange, onSave }: Ma
       }),
     });
     viewRef.current = view;
+    handle.current = {
+      insertLine: (text) => {
+        const { from, to } = view.state.selection.main;
+        const before = from > 0 && view.state.sliceDoc(from - 1, from) !== "\n" ? "\n" : "";
+        const insert = `${before}${text}\n`;
+        view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, scrollIntoView: true });
+        view.focus();
+      },
+      removeText: (text) => {
+        const document = view.state.doc.toString();
+        const changes = [];
+        for (let at = document.indexOf(text); at >= 0; at = document.indexOf(text, at + text.length)) {
+          const end = at + text.length;
+          changes.push({ from: at, to: document[end] === "\n" ? end + 1 : end });
+        }
+        view.dispatch({ changes });
+      },
+    };
     view.focus();
     const refocus = () => requestAnimationFrame(() => view.focus());
     window.addEventListener("opentodo-desktop-activate-capture", refocus);
     return () => {
       window.removeEventListener("opentodo-desktop-activate-capture", refocus);
       viewRef.current = null;
+      handle.current = null;
       view.destroy();
     };
   }, []);

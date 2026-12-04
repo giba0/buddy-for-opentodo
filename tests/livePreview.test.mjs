@@ -40,3 +40,8 @@ test("draws rules, bullets and checklist boxes", () => {
 test("leaves fenced code untouched", () => {
   assert.deepEqual(marksFor("```\n**raw**\n```"), []);
 });
+
+test("draws stored pictures and leaves remote ones as text", () => {
+  assert.deepEqual(marksFor("![a](attachment:local-1)"), [["image", "![a](attachment:local-1)"]]);
+  assert.ok(!marksFor("![a](https://example.com/a.png)").some(([type]) => type === "image"));
+});

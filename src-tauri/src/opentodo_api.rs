@@ -2,7 +2,11 @@ use std::{collections::HashMap, time::Duration};
 
 use chrono::{Local, LocalResult, NaiveDate, NaiveTime, TimeZone};
 use opentodo_core::ServerOrigin;
-use reqwest::{redirect::Policy, Client, Response, StatusCode, Url};
+use reqwest::{
+    multipart::{Form, Part},
+    redirect::Policy,
+    Client, Response, StatusCode, Url,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
@@ -199,11 +203,134 @@ pub struct NewNote {
     pub body: String,
     pub project_id: Option<String>,
     pub label_ids: Vec<String>,
+    #[serde(default)]
+    pub has_attachments: bool,
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CreatedNote {
     pub id: String,
+    pub body_version: String,
+}
+
+pub const MAX_ATTACHMENT_BYTES: usize = 25 * 1024 * 1024;
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(120);
+
+pub struct NewAttachment {
+    pub file_name: String,
+    pub content_type: String,
+    pub bytes: Vec<u8>,
+}
+
+pub async fn upload_note_attachment(
+    server_origin: &str,
+    token: &str,
+    note_id: &str,
+    attachment: NewAttachment,
+    idempotency_key: &str,
+) -> Result<String, String> {
+    validate_idempotency_key(idempotency_key)?;
+    if !valid_path_id(note_id) {
+        return Err("The note identifier is invalid.".into());
+    }
+    if attachment.bytes.is_empty() || attachment.bytes.len() > MAX_ATTACHMENT_BYTES {
+        return Err("Attach a non-empty file of at most 25 MB.".into());
+    }
+    let part = Part::bytes(attachment.bytes)
+        .file_name(safe_file_name(&attachment.file_name))
+        .mime_str(safe_content_type(&attachment.content_type))
+        .map_err(|_| "The file type is invalid.".to_owned())?;
+    let client = build_client()?;
+    let (created, _) = send_json(
+        client
+            .post(endpoint(
+                server_origin,
+                &format!("/notes/{note_id}/attachments"),
+            )?)
+            .bearer_auth(token)
+            .header("Idempotency-Key", idempotency_key)
+            .timeout(UPLOAD_TIMEOUT)
+            .multipart(Form::new().part("file", part)),
+        token,
+    )
+    .await?;
+    created
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| valid_path_id(id))
+        .map(str::to_owned)
+        .ok_or_else(|| "OpenTodo stored the file but returned an invalid attachment ID.".into())
+}
+
+/// Replaces a note's Markdown, refusing to overwrite an edit made elsewhere.
+pub async fn update_note_body(
+    server_origin: &str,
+    token: &str,
+    note_id: &str,
+    body: &str,
+    body_version: &str,
+) -> Result<String, String> {
+    if !valid_path_id(note_id) || !valid_body_version(body_version) {
+        return Err("The note identifier is invalid.".into());
+    }
+    if body.chars().count() > MAX_NOTE_BODY_CHARS {
+        return Err("A note body accepts up to 20,000 characters.".into());
+    }
+    let client = build_client()?;
+    let (updated, _) = send_json(
+        client
+            .patch(endpoint(server_origin, &format!("/notes/{note_id}"))?)
+            .bearer_auth(token)
+            .header("If-Match", format!("\"{body_version}\""))
+            .json(&json!({ "description": body })),
+        token,
+    )
+    .await?;
+    body_version_of(&updated)
+}
+
+fn body_version_of(note: &Value) -> Result<String, String> {
+    note.get("body_version")
+        .and_then(Value::as_str)
+        .filter(|version| valid_body_version(version))
+        .map(str::to_owned)
+        .ok_or_else(|| "OpenTodo did not return the note's text version.".into())
+}
+
+fn valid_body_version(version: &str) -> bool {
+    !version.is_empty()
+        && version.len() <= 256
+        && version
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic() && byte != b'"')
+}
+
+fn safe_file_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .filter(|character| !character.is_control() && !matches!(character, '/' | '\\' | '"'))
+        .take(200)
+        .collect();
+    match cleaned.trim() {
+        "" | "." | ".." => "attachment".to_owned(),
+        trimmed => trimmed.to_owned(),
+    }
+}
+
+fn safe_content_type(content_type: &str) -> &str {
+    let token = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"!#$&^_.+-".contains(&byte))
+    };
+    match content_type.split_once('/') {
+        Some((kind, subtype)) if content_type.len() <= 127 && token(kind) && token(subtype) => {
+            content_type
+        }
+        _ => "application/octet-stream",
+    }
 }
 
 pub async fn create_note(
@@ -224,18 +351,22 @@ pub async fn create_note(
         token,
     )
     .await?;
-    created
+    let id = created
         .get("id")
         .and_then(Value::as_str)
         .filter(|id| valid_path_id(id))
-        .map(|id| CreatedNote { id: id.to_owned() })
-        .ok_or_else(|| "OpenTodo created the note but returned an invalid note ID.".to_owned())
+        .ok_or_else(|| "OpenTodo created the note but returned an invalid note ID.".to_owned())?;
+    Ok(CreatedNote {
+        id: id.to_owned(),
+        // A missing version only prevents a later text update; the note itself exists.
+        body_version: body_version_of(&created).unwrap_or_default(),
+    })
 }
 
 // The Markdown goes in `description`; `notes_doc` belongs to the OpenTodo apps.
 fn note_create_body(note: &NewNote) -> Result<Value, String> {
     let title = note.title.trim();
-    if title.is_empty() && note.body.trim().is_empty() {
+    if title.is_empty() && note.body.trim().is_empty() && !note.has_attachments {
         return Err("Write a title or a body first.".into());
     }
     if title.chars().count() > MAX_NOTE_TITLE_CHARS {
@@ -837,9 +968,22 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        endpoint, note_create_body, task_create_body, valid_http_url, valid_path_id,
-        validate_idempotency_key, NewNote,
+        endpoint, note_create_body, safe_content_type, safe_file_name, task_create_body,
+        valid_body_version, valid_http_url, valid_path_id, validate_idempotency_key, NewNote,
     };
+
+    #[test]
+    fn upload_metadata_is_reduced_to_safe_values() {
+        assert_eq!(safe_file_name("../a\"b\n.png"), "..ab.png");
+        assert_eq!(safe_file_name(".."), "attachment");
+        assert_eq!(safe_content_type("image/png"), "image/png");
+        assert_eq!(
+            safe_content_type("text/html; x=y"),
+            "application/octet-stream"
+        );
+        assert!(valid_body_version("1760000000000:server"));
+        assert!(!valid_body_version("a\"b"));
+    }
 
     fn note(title: &str, body: &str) -> NewNote {
         NewNote {
@@ -847,6 +991,7 @@ mod tests {
             body: body.into(),
             project_id: None,
             label_ids: Vec::new(),
+            has_attachments: false,
         }
     }
 

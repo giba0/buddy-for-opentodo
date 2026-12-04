@@ -7,6 +7,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 ### Added
 
 - Quick Add commands, opened by typing `>`.
+- Note attachments: paste or choose files; pictures appear inside the note editor and are uploaded when the note is saved.
 - Note capture with `>n`: a one-line title, an optional Markdown editor with live preview opened with `Shift+Enter`, and projects and labels chosen from suggestions. An unsaved note stays while the companion is running.
 
 ### Changed

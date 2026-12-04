@@ -53,6 +53,8 @@ pub struct DesktopState {
     server_origin: Mutex<Option<Url>>,
     capture_ready: AtomicBool,
     capture_requested: AtomicBool,
+    // Keeps Quick Add open while a system dialog holds focus.
+    capture_pinned: AtomicBool,
     #[cfg(target_os = "macos")]
     capture_panel_configured: AtomicBool,
     capture_shortcut: Mutex<Option<String>>,
@@ -66,6 +68,7 @@ impl Default for DesktopState {
             server_origin: Mutex::new(None),
             capture_ready: AtomicBool::new(false),
             capture_requested: AtomicBool::new(false),
+            capture_pinned: AtomicBool::new(false),
             #[cfg(target_os = "macos")]
             capture_panel_configured: AtomicBool::new(false),
             capture_shortcut: Mutex::new(None),
@@ -220,6 +223,25 @@ pub fn capture_window_ready(
 }
 
 #[tauri::command]
+pub fn set_capture_pinned(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    pinned: bool,
+) -> Result<(), String> {
+    if window.label() != CAPTURE_WINDOW {
+        return Err("Only Quick Add can keep its window open.".into());
+    }
+    state.capture_pinned.store(pinned, Ordering::Release);
+    Ok(())
+}
+
+pub fn capture_is_pinned(app: &AppHandle) -> bool {
+    app.state::<DesktopState>()
+        .capture_pinned
+        .load(Ordering::Acquire)
+}
+
+#[tauri::command]
 pub fn dismiss_capture_window(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
@@ -228,6 +250,7 @@ pub fn dismiss_capture_window(
         return Err("Only Quick Add can dismiss its window.".into());
     }
     state.capture_requested.store(false, Ordering::Release);
+    state.capture_pinned.store(false, Ordering::Release);
     window
         .hide()
         .map_err(|_| "Could not dismiss Quick Add".to_owned())
