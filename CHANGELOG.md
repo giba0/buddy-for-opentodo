@@ -6,6 +6,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- A reminder card for time reminders that come due while the companion runs, with Done, Start timer, snooze, and Dismiss. It can be turned off in Settings.
 - Quick Add commands, opened by typing `>`.
 - Task search with `>f`, which fetches tasks on demand, ignores accents, and shows the chosen task inside Quick Add, where its title, description, date, priority, labels, project, and deadline can be changed, files and links added, and the task completed, reopened, or opened in the browser. Completed tasks are hidden unless enabled in Settings.
 - A task panel under the tray icon with overdue and today's tasks: complete or time a task with one click, open it in Quick Add, and undo a completion. The update interval is chosen in Settings.

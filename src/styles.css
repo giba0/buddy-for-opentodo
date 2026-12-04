@@ -348,3 +348,31 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .search-play:hover { background: var(--sunken); }
 .search-play svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .search-play[data-timed] svg { fill: currentColor; }
+.reminder-shell { width: 100%; padding: 6px 10px 18px; color: var(--text); -webkit-user-select: none; user-select: none; }
+.reminder-card { overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: #fff; box-shadow: 0 10px 22px -6px oklch(0.2126 0.03 265 / 0.28), 0 1px 4px oklch(0.2126 0.03 265 / 0.12); animation: reminder-in .26s cubic-bezier(.2, .9, .3, 1.15); }
+@keyframes reminder-in { from { opacity: 0; transform: translateX(24px); } }
+@media (prefers-reduced-motion: reduce) { .reminder-card { animation: none; } }
+.reminder-card svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.reminder-card header { display: flex; align-items: center; gap: 7px; padding: 8px 8px 0 14px; color: var(--accent); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.reminder-card header span { flex: 1; }
+.reminder-card header b { padding: 1px 7px; border-radius: 999px; background: var(--sunken); color: var(--muted); font-size: 10.5px; letter-spacing: 0; text-transform: none; }
+.reminder-card header button { display: grid; width: 26px; height: 26px; place-items: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--faint); }
+.reminder-card header button:hover { background: var(--sunken); color: var(--text); }
+.reminder-task { display: flex; width: 100%; align-items: flex-start; gap: 11px; padding: 6px 14px 12px; border: 0; background: transparent; text-align: left; }
+.reminder-task:hover strong { text-decoration: underline; text-underline-offset: .15em; }
+.reminder-task > i { flex: 0 0 15px; height: 15px; margin-top: 3px; border: 1.7px solid var(--hue); border-radius: 50%; }
+.reminder-task > span { display: flex; min-width: 0; flex-direction: column; gap: 3px; }
+.reminder-task strong { display: -webkit-box; overflow: hidden; font-size: 14.5px; font-weight: 620; line-height: 19px; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.reminder-task small { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; color: var(--muted); font-size: 11.5px; }
+.reminder-task em { display: inline-flex; align-items: center; gap: 5px; font-style: normal; }
+.reminder-task u { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); text-decoration: none; }
+.reminder-actions { display: flex; gap: 8px; padding: 0 12px 10px; }
+.reminder-actions button { display: inline-flex; flex: 1; min-height: 34px; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--border); border-radius: 9px; background: #fff; font-size: 12.5px; font-weight: 650; }
+.reminder-actions button:hover { background: var(--sunken); }
+.reminder-actions .reminder-done { border-color: var(--accent); background: var(--accent); color: #fff; }
+.reminder-actions .reminder-done:hover { background: var(--accent-hover); }
+.reminder-snooze { display: flex; align-items: center; gap: 4px; padding: 6px 10px; border-top: 1px solid var(--border); background: var(--raised); }
+.reminder-snooze span { flex: 1; padding-left: 4px; color: var(--muted); font-size: 11.5px; }
+.reminder-snooze button { min-height: 26px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; font-size: 12px; font-weight: 600; }
+.reminder-snooze button:hover { background: var(--sunken); }
+.reminder-card p { margin: 0; padding: 7px 14px 9px; color: oklch(0.5283 0.1796 27.4); font-size: 12px; }

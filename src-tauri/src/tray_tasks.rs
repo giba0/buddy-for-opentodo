@@ -384,6 +384,11 @@ fn open(app: &AppHandle, task_id: &str) -> Result<(), String> {
     }
     // A task chosen here may be opened and changed in Quick Add.
     app_state.remember_created(&account, Owner::Task, task_id)?;
+    request(app, task_id)
+}
+
+/// Has Quick Add show a task the caller has already allowed it to open.
+pub fn request(app: &AppHandle, task_id: &str) -> Result<(), String> {
     *app.state::<TrayTasks>()
         .requested
         .lock()

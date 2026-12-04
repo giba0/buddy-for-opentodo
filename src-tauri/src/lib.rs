@@ -3,6 +3,7 @@ mod desktop;
 mod file_drop;
 mod opentodo_api;
 mod pointer;
+mod reminders;
 mod search;
 mod task_view;
 mod timer;
@@ -164,6 +165,7 @@ async fn connect_account(
     desktop::complete_account_setup(&app, &source_window);
     tray_tasks::wake(&app);
     timer::wake(&app);
+    reminders::wake(&app);
     Ok(account)
 }
 
@@ -352,7 +354,8 @@ pub fn run() {
         .manage(search::SearchState::default())
         .manage(tray_tasks::TrayTasks::default())
         .manage(tray_panel::TrayPanel::default())
-        .manage(timer::Timer::default());
+        .manage(timer::Timer::default())
+        .manage(reminders::Reminders::default());
 
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_nspanel::init());
@@ -375,7 +378,7 @@ pub fn run() {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if matches!(
                     window.label(),
-                    "main" | "desktop-settings" | "capture" | "tray-panel"
+                    "main" | "desktop-settings" | "capture" | "tray-panel" | "reminder"
                 ) {
                     api.prevent_close();
                     let _ = window.hide();
@@ -422,6 +425,11 @@ pub fn run() {
             search::search_tasks,
             search::clear_search_index,
             tray_tasks::take_requested_task,
+            reminders::reminder_data,
+            reminders::reminder_action,
+            reminders::reminder_resize,
+            reminders::get_reminders_enabled,
+            reminders::set_reminders_enabled,
             timer::task_timer,
             timer::capture_timer,
             timer::stop_capture_timer,

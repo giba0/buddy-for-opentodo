@@ -75,6 +75,23 @@ export function DesktopPreferences() {
 
   const [timerInTray, setTimerInTray] = useState<boolean | null>(null);
 
+  const [remindersOn, setRemindersOn] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void invoke<boolean>("get_reminders_enabled")
+      .then(setRemindersOn)
+      .catch(() => setMessage("Could not load the reminder setting."));
+  }, []);
+
+  function changeReminders(show: boolean) {
+    void invoke<boolean>("set_reminders_enabled", { show })
+      .then((saved) => {
+        setRemindersOn(saved);
+        setMessage("Reminder setting saved.");
+      })
+      .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the reminder setting."));
+  }
+
   useEffect(() => {
     void invoke<boolean>("get_timer_in_tray")
       .then(setTimerInTray)
@@ -218,6 +235,22 @@ export function DesktopPreferences() {
             <option value={15}>Update every 15 minutes</option>
             <option value={30}>Update every 30 minutes</option>
           </select>
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="reminder-setting-title">
+          <div>
+            <h2 id="reminder-setting-title">Reminders</h2>
+            <p>Shows a card when a reminder comes due while the companion is running. If OpenTodo in your browser also notifies you, you will hear of it twice.</p>
+          </div>
+          <label className="settings-check">
+            <input
+              type="checkbox"
+              checked={remindersOn ?? true}
+              disabled={remindersOn === null}
+              onChange={(event) => changeReminders(event.currentTarget.checked)}
+            />
+            Show reminders on this computer
+          </label>
         </section>
 
         <section className="shortcut-setting" aria-labelledby="timer-setting-title">

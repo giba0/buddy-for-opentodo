@@ -9,7 +9,7 @@ use std::{
     },
 };
 
-use crate::{search, timer, tray_panel, tray_tasks};
+use crate::{reminders, search, timer, tray_panel, tray_tasks};
 use opentodo_core::ServerOrigin;
 use reqwest::Url;
 #[cfg(not(target_os = "linux"))]
@@ -455,6 +455,7 @@ pub fn initialize(
     }
     tray_tasks::start(app.handle());
     timer::start(app.handle());
+    reminders::start(app.handle());
 
     let capture_shortcut = Shortcut::from_str(&stored_shortcut)?;
     let show_main_shortcut = Shortcut::from_str(&show_main_shortcut)?;
@@ -714,6 +715,25 @@ pub(crate) fn show_floating_panel(app: &AppHandle, window: &WebviewWindow) -> Re
             .show()
             .and_then(|_| window.set_focus())
             .map_err(|_| "Could not show the panel".to_owned())
+    }
+}
+
+/// Shows a floating window while whatever has the keyboard keeps it. Must run on
+/// the main thread.
+pub(crate) fn show_without_focus(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        app.get_webview_panel(window.label())
+            .map_err(|_| "The panel is not ready")?
+            .show();
+        Ok(())
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        window
+            .show()
+            .map_err(|_| "Could not show the window".to_owned())
     }
 }
 

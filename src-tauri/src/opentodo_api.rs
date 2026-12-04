@@ -162,6 +162,44 @@ pub async fn add_task_link(
     .await
 }
 
+/// This user's reminders, as `{reminders}`.
+pub async fn list_reminders(server_origin: &str, token: &str) -> Result<Value, String> {
+    let client = build_client()?;
+    let (reminders, _) = send_json_with_limit(
+        client
+            .get(endpoint(server_origin, "/reminders")?)
+            .bearer_auth(token),
+        token,
+        MAX_TASK_LIST_BYTES,
+    )
+    .await?;
+    Ok(reminders)
+}
+
+pub async fn patch_reminder(
+    server_origin: &str,
+    token: &str,
+    reminder_id: &str,
+    fields: &Value,
+) -> Result<(), String> {
+    if !valid_path_id(reminder_id) {
+        return Err("The reminder identifier is invalid.".into());
+    }
+    let client = build_client()?;
+    send_json(
+        client
+            .patch(endpoint(
+                server_origin,
+                &format!("/reminders/{reminder_id}"),
+            )?)
+            .bearer_auth(token)
+            .json(fields),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
 /// The running time entry of this user, as `{entry, serverTime}`.
 pub async fn running_timer(server_origin: &str, token: &str) -> Result<Value, String> {
     let client = build_client()?;

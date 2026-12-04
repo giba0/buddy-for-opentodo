@@ -11,7 +11,7 @@ commands.allow = ["get_account_status", "connect_account", "open_account_setup",
 [[permission]]
 identifier = "allow-shortcut-settings"
 description = "Allow desktop settings to read and update global shortcut preferences."
-commands.allow = ["get_capture_shortcut", "get_search_completed", "get_tray_refresh", "get_timer_in_tray", "set_timer_in_tray", "set_tray_refresh", "set_search_completed", "set_capture_shortcut", "get_show_main_shortcut", "set_show_main_shortcut"]
+commands.allow = ["get_capture_shortcut", "get_search_completed", "get_tray_refresh", "get_timer_in_tray", "get_reminders_enabled", "set_reminders_enabled", "set_timer_in_tray", "set_tray_refresh", "set_search_completed", "set_capture_shortcut", "get_show_main_shortcut", "set_show_main_shortcut"]
 
 [[permission]]
 identifier = "allow-capture-commands"
@@ -22,3 +22,8 @@ commands.allow = ["capture_window_ready", "capture_account_connected", "capture_
 identifier = "allow-tray-panel"
 description = "Allow the tray panel to list the tasks due and act on them."
 commands.allow = ["tray_panel_data", "tray_panel_action", "tray_panel_resize"]
+
+[[permission]]
+identifier = "allow-reminder"
+description = "Allow the reminder card to read the reminder shown and answer it."
+commands.allow = ["reminder_data", "reminder_action", "reminder_resize"]
