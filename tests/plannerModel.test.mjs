@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { byDay, minutesText, movable } from "../src/components/plannerModel.ts";
+
+const row = (id, date, extra = {}) => ({ id, date, due: date, recurring: false, ...extra });
+
+test("groups ordered rows by day", () => {
+  const groups = byDay([row("a", "2026-12-05"), row("b", "2026-12-05"), row("c", "2026-12-08")]);
+  assert.deepEqual(groups.map((group) => [group.date, group.rows.map((item) => item.id)]), [["2026-12-05", ["a", "b"]], ["2026-12-08", ["c"]]]);
+});
+
+test("moves only do dates that can be rewritten", () => {
+  const rows = [
+    row("plain", "2026-12-01"),
+    row("repeats", "2026-12-01", { recurring: true }),
+    row("deadline", "2026-12-01", { due: null }),
+    row("planned", "2026-12-01", { due: "2026-12-10 09:00" }),
+  ];
+  assert.deepEqual(movable(rows, "2026-12-04").map((item) => item.id), ["plain"]);
+});
+
+test("formats planned time", () => {
+  assert.equal(minutesText(45), "45m");
+  assert.equal(minutesText(120), "2h");
+  assert.equal(minutesText(90), "1h 30m");
+});

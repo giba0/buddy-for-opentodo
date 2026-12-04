@@ -1,4 +1,4 @@
-export type PaletteCommandId = "note" | "find" | "timer" | "stop";
+export type PaletteCommandId = "note" | "find" | "timer" | "stop" | "planner";
 
 export type PaletteCommand = {
   id: PaletteCommandId;
@@ -14,6 +14,7 @@ export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
   { id: "find", alias: "f", name: "Find", hint: "Search your tasks" },
   { id: "timer", alias: "t", name: "Timer", hint: "Time a task of yours, or a new one" },
   { id: "stop", alias: "s", name: "Stop", hint: "Stop the running timer", confirm: true },
+  { id: "planner", alias: "p", name: "Planner", hint: "Today, upcoming, and inbox", confirm: true },
 ];
 
 export function isCommandLine(line: string): boolean {

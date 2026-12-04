@@ -1,0 +1,358 @@
+//! The Planner page of the floating window: today, upcoming, and inbox tasks. The
+//! list is read when the page asks, held only in memory, sent to that window
+//! alone, and released when it is dismissed.
+
+use std::{collections::HashSet, sync::Mutex};
+
+use chrono::{DateTime, Local, NaiveDate};
+use serde::Serialize;
+use serde_json::Value;
+use tauri::{AppHandle, Manager, WebviewWindow};
+
+use crate::{account, desktop, opentodo_api, timer, AppState};
+
+const MAX_ROWS: usize = 300;
+const MAX_ROW_LABELS: usize = 8;
+
+#[derive(Default)]
+pub struct Planner(Mutex<Option<Listed>>);
+
+/// The tasks the window currently shows, which it may open and change.
+struct Listed {
+    account_key: String,
+    ids: HashSet<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Row {
+    id: String,
+    title: String,
+    priority: u64,
+    /// The day the task belongs to: its do date or deadline, whichever is first.
+    date: Option<String>,
+    time: Option<String>,
+    due: Option<String>,
+    deadline: Option<String>,
+    recurring: bool,
+    subtask: bool,
+    has_description: bool,
+    completed: bool,
+    project: Option<String>,
+    project_color: Option<String>,
+    labels: Vec<Tag>,
+    estimate: Option<u64>,
+    #[serde(skip)]
+    position: f64,
+    #[serde(skip)]
+    completed_at: i64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+struct Tag {
+    name: String,
+    color: Option<String>,
+}
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Sections {
+    earlier: Vec<Row>,
+    due_today: Vec<Row>,
+    done: Vec<Row>,
+    upcoming: Vec<Row>,
+    inbox: Vec<Row>,
+    /// Before the lists were bounded.
+    upcoming_total: usize,
+    inbox_total: usize,
+    planned_minutes: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlannerData {
+    today: String,
+    #[serde(flatten)]
+    sections: Sections,
+    suggestions: opentodo_api::CaptureSuggestions,
+    timer: Option<timer::Running>,
+}
+
+fn parse_day(value: Option<&Value>) -> Option<NaiveDate> {
+    value
+        .and_then(Value::as_str)
+        .and_then(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+}
+
+fn row(task: &Value, suggestions: &opentodo_api::CaptureSuggestions) -> Option<Row> {
+    let text = |key: &str| task.get(key).and_then(Value::as_str);
+    let present = |key: &str| task.get(key).is_some_and(|value| !value.is_null());
+    if present("deleted_at") || task.get("skipped") == Some(&Value::Bool(true)) {
+        return None;
+    }
+    let project = match text("project_id") {
+        // A task of an archived or trashed project is out of sight.
+        Some(id) => Some(
+            suggestions
+                .projects
+                .iter()
+                .find(|project| project.id == id)?,
+        ),
+        None => None,
+    };
+    let due = task.get("due").filter(|due| due.is_object());
+    let due_day = parse_day(due.and_then(|due| due.get("date")));
+    let date = [due_day, parse_day(task.get("deadline"))]
+        .into_iter()
+        .flatten()
+        .min();
+    Some(Row {
+        id: text("id")
+            .filter(|id| opentodo_api::valid_path_id(id))?
+            .to_owned(),
+        title: text("title")?.chars().take(300).collect(),
+        priority: task
+            .get("priority")
+            .and_then(Value::as_u64)
+            .filter(|priority| (1..=4).contains(priority))
+            .unwrap_or(4),
+        date: date.map(|date| date.format("%Y-%m-%d").to_string()),
+        time: due
+            .filter(|_| due_day == date)
+            .and_then(|due| due.get("time"))
+            .and_then(Value::as_str)
+            .map(|time| time.chars().take(5).collect()),
+        due: opentodo_api::due_text(task),
+        deadline: text("deadline").map(|date| date.chars().take(10).collect()),
+        recurring: text("recurrence").is_some_and(|rule| !rule.is_empty()),
+        subtask: present("parent_id"),
+        has_description: text("description").is_some_and(|text| !text.trim().is_empty()),
+        completed: present("completed_at"),
+        project: project.map(|project| project.name.clone()),
+        project_color: project.and_then(|project| project.color.clone()),
+        labels: task
+            .get("labels")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .filter_map(|id| suggestions.labels.iter().find(|label| label.id == id))
+            .take(MAX_ROW_LABELS)
+            .map(|label| Tag {
+                name: label.name.clone(),
+                color: label.color.clone(),
+            })
+            .collect(),
+        estimate: task.get("estimate_minutes").and_then(Value::as_u64),
+        position: task
+            .get("position")
+            .and_then(Value::as_f64)
+            .unwrap_or_default(),
+        completed_at: task
+            .get("completed_at")
+            .and_then(Value::as_i64)
+            .unwrap_or_default(),
+    })
+}
+
+fn by_day(a: &Row, b: &Row) -> std::cmp::Ordering {
+    // Within a day, timed tasks come first.
+    (&a.date, a.time.is_none(), &a.time, a.priority, &a.title).cmp(&(
+        &b.date,
+        b.time.is_none(),
+        &b.time,
+        b.priority,
+        &b.title,
+    ))
+}
+
+/// Sorts this user's tasks into the Planner's lists. `day_of` turns a completion
+/// instant into a local day.
+fn plan(
+    response: &Value,
+    user_id: &str,
+    today: NaiveDate,
+    suggestions: &opentodo_api::CaptureSuggestions,
+    day_of: impl Fn(i64) -> Option<NaiveDate>,
+) -> Result<Sections, String> {
+    let tasks = response
+        .get("tasks")
+        .and_then(Value::as_array)
+        .ok_or("The OpenTodo server returned an invalid task list.")?;
+    let today_text = today.format("%Y-%m-%d").to_string();
+    let mut sections = Sections::default();
+    for task in tasks {
+        if task
+            .get("assignee_id")
+            .and_then(Value::as_str)
+            .is_some_and(|assignee| assignee != user_id)
+        {
+            continue;
+        }
+        let Some(row) = row(task, suggestions) else {
+            continue;
+        };
+        if row.completed {
+            if day_of(row.completed_at) == Some(today) {
+                sections.done.push(row);
+            }
+            continue;
+        }
+        if task.get("project_id").is_none_or(Value::is_null) && !row.subtask {
+            sections.inbox.push(row.clone());
+        }
+        match &row.date {
+            Some(date) if *date < today_text => sections.earlier.push(row),
+            Some(date) if *date == today_text => sections.due_today.push(row),
+            Some(_) => sections.upcoming.push(row),
+            None => {}
+        }
+    }
+    sections.planned_minutes = sections
+        .earlier
+        .iter()
+        .chain(&sections.due_today)
+        .filter_map(|row| row.estimate)
+        .fold(0, u64::saturating_add);
+    sections.earlier.sort_by(by_day);
+    sections.due_today.sort_by(by_day);
+    sections.upcoming.sort_by(by_day);
+    sections
+        .done
+        .sort_by_key(|row| std::cmp::Reverse(row.completed_at));
+    sections.inbox.sort_by(|a, b| {
+        a.position
+            .total_cmp(&b.position)
+            .then_with(|| a.title.cmp(&b.title))
+    });
+    sections.upcoming_total = sections.upcoming.len();
+    sections.inbox_total = sections.inbox.len();
+    for list in [
+        &mut sections.earlier,
+        &mut sections.due_today,
+        &mut sections.done,
+        &mut sections.upcoming,
+        &mut sections.inbox,
+    ] {
+        list.truncate(MAX_ROWS);
+    }
+    Ok(sections)
+}
+
+/// Only tasks the window shows may be opened or changed from it.
+pub fn require_listed(app: &AppHandle, account_key: &str, task_id: &str) -> Result<(), String> {
+    let state = app.state::<Planner>();
+    let listed = state.0.lock().map_err(|_| "Could not read the Planner")?;
+    if listed
+        .as_ref()
+        .is_some_and(|listed| listed.account_key == account_key && listed.ids.contains(task_id))
+    {
+        Ok(())
+    } else {
+        Err("Refresh the Planner to open this task.".into())
+    }
+}
+
+pub fn release(app: &AppHandle) {
+    if let Ok(mut listed) = app.state::<Planner>().0.lock() {
+        *listed = None;
+    };
+}
+
+/// Tells a Planner in view that tasks or the timer may have changed.
+pub fn notify(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("capture") {
+        if window.is_visible().unwrap_or(false) {
+            let _ = window.eval("window.dispatchEvent(new Event('opentodo-desktop-planner'));");
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn planner_load(app: AppHandle, window: WebviewWindow) -> Result<PlannerData, String> {
+    desktop::require_capture_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let (list, suggestions) = tokio::try_join!(
+        opentodo_api::list_tasks(&account.server_origin, &token),
+        opentodo_api::list_capture_suggestions(&account.server_origin, &token),
+    )?;
+    let today = Local::now().date_naive();
+    let sections = plan(&list, &account.user_id, today, &suggestions, |ms| {
+        DateTime::from_timestamp_millis(ms).map(|at| at.with_timezone(&Local).date_naive())
+    })?;
+    let current = app.state::<AppState>().require_active_account()?;
+    if current.key() != account.key() {
+        return Err("The account changed. Refresh the Planner.".into());
+    }
+    let ids = [
+        &sections.earlier,
+        &sections.due_today,
+        &sections.done,
+        &sections.upcoming,
+        &sections.inbox,
+    ]
+    .into_iter()
+    .flatten()
+    .map(|row| row.id.clone())
+    .collect();
+    *app.state::<Planner>()
+        .0
+        .lock()
+        .map_err(|_| "Could not prepare the Planner")? = Some(Listed {
+        account_key: account.key(),
+        ids,
+    });
+    Ok(PlannerData {
+        today: today.format("%Y-%m-%d").to_string(),
+        sections,
+        suggestions,
+        timer: timer::current(&app),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::NaiveDate;
+    use serde_json::json;
+
+    use super::{plan, Row};
+    use crate::opentodo_api::{CaptureProjectSuggestion, CaptureSuggestions};
+
+    #[test]
+    fn sorts_tasks_into_the_planner_lists() {
+        let today = NaiveDate::from_ymd_opt(2026, 12, 4).unwrap();
+        let suggestions = CaptureSuggestions {
+            projects: vec![CaptureProjectSuggestion {
+                id: "p1".into(),
+                name: "Work".into(),
+                parent_id: None,
+                color: None,
+            }],
+            labels: Vec::new(),
+        };
+        let list = json!({ "tasks": [
+            { "id": "late", "title": "Late", "project_id": "p1", "due": { "date": "2026-12-01" }, "estimate_minutes": 30 },
+            { "id": "now", "title": "Now", "due": { "date": "2026-12-04", "time": "09:00" }, "estimate_minutes": 15 },
+            { "id": "soon", "title": "Soon", "project_id": "p1", "deadline": "2026-12-09" },
+            { "id": "someday", "title": "Someday", "position": 2.0 },
+            { "id": "first", "title": "Zed", "position": 1.0 },
+            { "id": "child", "title": "Child", "parent_id": "first" },
+            { "id": "done", "title": "Done", "completed_at": 4 },
+            { "id": "before", "title": "Done before", "completed_at": 3 },
+            { "id": "theirs", "title": "Theirs", "assignee_id": "other" },
+            { "id": "hidden", "title": "Archived project", "project_id": "gone" },
+        ] });
+        let sections = plan(&list, "me", today, &suggestions, |ms| {
+            Some(if ms == 4 { today } else { today.pred_opt()? })
+        })
+        .unwrap();
+        let ids = |rows: &[Row]| rows.iter().map(|row| row.id.clone()).collect::<Vec<_>>();
+        assert_eq!(ids(&sections.earlier), ["late"]);
+        assert_eq!(ids(&sections.due_today), ["now"]);
+        assert_eq!(ids(&sections.upcoming), ["soon"]);
+        assert_eq!(ids(&sections.done), ["done"]);
+        assert_eq!(ids(&sections.inbox), ["now", "first", "someday"]);
+        assert_eq!(sections.planned_minutes, 45);
+    }
+}

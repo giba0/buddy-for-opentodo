@@ -271,7 +271,7 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
             onBlur={() => { if (draftRef.current && titleChanged(draftRef.current)) void saveText(); }}
           />
         ) : <h1 className="task-view-title">{error ? "Task" : "Loading task…"}</h1>}
-        <button className="capture-icon-button" type="button" onClick={() => void leave(onDismiss)} aria-label="Close Quick Add">
+        <button className="capture-icon-button" type="button" onClick={() => void leave(onDismiss)} aria-label="Close">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9m0-9-9 9" /></svg>
         </button>
       </div>

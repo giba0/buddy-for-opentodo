@@ -19,6 +19,8 @@ macOS is the primary runtime-validation platform. Windows and Linux remain targe
 - Keeps the API token in the operating system credential store.
 - Opens the full OpenTodo workspace in the user's default browser.
 
+A Planner, opened from the tray or with `>p` in the same floating window that holds Quick Add and settings, lists today's, upcoming, and inbox tasks, where they can be completed, rescheduled, timed, and opened; overdue tasks can be moved to today at once, except repeating ones. The list is read when needed and kept only in memory.
+
 The companion is not a desktop copy of the OpenTodo task interface. It does not currently store task data, synchronize a local task database, or queue captures while offline. The OpenTodo PWA remains the full workspace and owns its own offline and synchronization behavior. While it runs, the companion shows due time reminders in its own card, with Done, Start timer, snooze, and Dismiss; it does not use operating-system notifications, deliver location reminders, or remind you while it is closed.
 
 ## Requirements

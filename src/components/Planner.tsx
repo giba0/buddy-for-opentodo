@@ -1,0 +1,564 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { CaptureSuggestions } from "./captureSuggestions";
+import { PageButtons } from "./PageBar";
+import { MOD_KEY } from "./platform";
+import { byDay, minutesText, movable, type PlanRow } from "./plannerModel";
+import { DateMenu, type DueChange } from "./QuickToolbar";
+import { type Running, useTimerClock } from "./RunningTimer";
+import { PRIORITY_HUES } from "./SearchPanel";
+import { formatDay } from "./TaskProperties";
+import { TaskView } from "./TaskView";
+
+type PlannerData = {
+  today: string;
+  earlier: PlanRow[];
+  dueToday: PlanRow[];
+  done: PlanRow[];
+  upcoming: PlanRow[];
+  inbox: PlanRow[];
+  upcomingTotal: number;
+  inboxTotal: number;
+  plannedMinutes: number;
+  suggestions: CaptureSuggestions;
+  timer: Running | null;
+};
+
+type View = "today" | "upcoming" | "inbox";
+
+type Group = {
+  key: string;
+  name: string;
+  rows: PlanRow[];
+  tone?: "late";
+  closed?: boolean;
+  movable?: PlanRow[];
+};
+
+type Toast = { text: string; undo?: PlanRow; failed?: boolean };
+
+const VIEWS: { id: View; name: string; icon: string }[] = [
+  { id: "today", name: "Today", icon: "M10 6.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7ZM10 2.500v1.500M10 16v1.500M2.500 10H4M16 10h1.500M4.700 4.700l1 1M14.300 14.300l1 1M15.300 4.700l-1 1M5.700 14.300l-1 1" },
+  { id: "upcoming", name: "Upcoming", icon: "M4 5.500h12V16H4ZM4 8.500h12M7 3.500v3M13 3.500v3" },
+  { id: "inbox", name: "Inbox", icon: "M3.500 11.500 5.500 4h9l2 7.500V16h-13ZM3.500 11.500H7l1 2h4l1-2h3.500" },
+];
+
+const CHECK = "M5.5 10.5l3 3 6-6.5";
+const REFRESH_DELAY_MS = 400;
+
+function Icon({ path }: { path: string }) {
+  return <svg viewBox="0 0 20 20" aria-hidden="true"><path d={path} /></svg>;
+}
+
+function problem(reason: unknown, fallback: string): string {
+  return typeof reason === "string" ? reason : fallback;
+}
+
+function dayName(date: string, today: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const value = new Date(year!, month! - 1, day);
+  const long = value.toLocaleDateString("en", {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+    year: date.slice(0, 4) === today.slice(0, 4) ? undefined : "numeric",
+  });
+  const short = formatDay(date);
+  return short === "Tomorrow" ? `Tomorrow · ${long}` : long;
+}
+
+function groupsFor(view: View, data: PlannerData): Group[] {
+  if (view === "inbox") return [{ key: "inbox", name: "Inbox", rows: data.inbox }];
+  if (view === "upcoming") {
+    return byDay(data.upcoming).map(({ date, rows }) => ({ key: date, name: dayName(date, data.today), rows }));
+  }
+  return [
+    { key: "earlier", name: "Earlier", rows: data.earlier, tone: "late", movable: movable(data.earlier, data.today) },
+    { key: "today", name: "Today", rows: data.dueToday },
+    { key: "done", name: "Done today", rows: data.done, closed: true },
+  ];
+}
+
+function TimerChip({ timer, onOpen, onStop }: { timer: Running; onOpen: () => void; onStop: () => void }) {
+  const time = useTimerClock(timer);
+  return (
+    <div className="planner-timer">
+      <button type="button" className="planner-timer-task" onClick={onOpen}>
+        <b>{time.text}{time.left && " left"}</b>
+        <span>{timer.title}</span>
+      </button>
+      <button type="button" aria-label="Stop timer" title="Stop timer" onClick={onStop}><i aria-hidden="true" /></button>
+    </div>
+  );
+}
+
+export function Planner({ pinned, onTogglePin, onUnsaved, onQuickAdd, onSettings, onClose }: {
+  pinned: boolean;
+  onTogglePin: () => void;
+  onUnsaved: (unsaved: boolean) => void;
+  onQuickAdd: () => void;
+  onSettings: () => void;
+  onClose: () => void;
+}) {
+  const [data, setData] = useState<PlannerData | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [view, setView] = useState<View>("today");
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
+  const [selected, setSelected] = useState<string | null>(null);
+  const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
+  const [toast, setToast] = useState<Toast | null>(null);
+  const [opened, setOpened] = useState<string | null>(null);
+  const [dating, setDating] = useState<{ id: string; top: number; left: number } | null>(null);
+  const [confirmMove, setConfirmMove] = useState(false);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const latestLoad = useRef(0);
+  const holding = useRef(false);
+  const load = useCallback(async () => {
+    const request = ++latestLoad.current;
+    setLoading(true);
+    try {
+      const next = await invoke<PlannerData>("planner_load");
+      if (request !== latestLoad.current) return;
+      setData(next);
+      setError("");
+    } catch (reason) {
+      if (request === latestLoad.current) setError(problem(reason, "Could not load your tasks."));
+    } finally {
+      if (request === latestLoad.current) setLoading(false);
+    }
+  }, []);
+
+  // Changes made elsewhere in the companion, and coming back to the window, read
+  // the list again; several in a row read it once.
+  useEffect(() => {
+    let pending: number | undefined;
+    const later = () => {
+      window.clearTimeout(pending);
+      pending = window.setTimeout(() => {
+        if (!holding.current) void load();
+      }, REFRESH_DELAY_MS);
+    };
+    void load();
+    window.addEventListener("opentodo-desktop-planner", later);
+    window.addEventListener("focus", later);
+    return () => {
+      window.clearTimeout(pending);
+      window.removeEventListener("opentodo-desktop-planner", later);
+      window.removeEventListener("focus", later);
+    };
+  }, [load]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 6000);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
+
+  const groups = data ? groupsFor(view, data) : [];
+  const isOpen = (group: Group) => toggled.has(`${view}:${group.key}`) === Boolean(group.closed);
+  const visible = groups.flatMap((group) => (isOpen(group) ? group.rows : []));
+  const everyRow = data ? [...data.earlier, ...data.dueToday, ...data.done, ...data.upcoming, ...data.inbox] : [];
+
+  const hold = (id: string, held: boolean) => setBusy((current) => {
+    const next = new Set(current);
+    if (held) next.add(id);
+    else next.delete(id);
+    return next;
+  });
+
+  const act = useCallback(async (id: string, work: () => Promise<Toast | null>, fallback: string) => {
+    hold(id, true);
+    try {
+      const result = await work();
+      if (result) setToast(result);
+    } catch (reason) {
+      setToast({ text: problem(reason, fallback), failed: true });
+    } finally {
+      await load();
+      hold(id, false);
+    }
+  }, [load]);
+
+  const setCompleted = (row: PlanRow, completed: boolean) => void act(row.id, async () => {
+    const change = await invoke<{ applied: boolean; task: { completed: boolean; due: string | null } }>(
+      "set_task_completed", { taskId: row.id, completed, expectedDue: row.due });
+    if (!change.applied) return { text: "This task had changed elsewhere. Nothing was written." };
+    if (!completed) return { text: "Task reopened." };
+    if (!change.task.completed) return { text: `Done. Next: ${change.task.due ?? "no date"}.` };
+    return { text: "Task completed.", undo: { ...row, due: change.task.due, completed: true } };
+  }, "Could not update the task.");
+
+  const toggleTimer = (row: PlanRow) => void act(row.id, async () => {
+    const running = data?.timer?.taskId !== row.id;
+    await invoke("set_task_timer", { taskId: row.id, running });
+    return { text: running ? `Timer started on “${row.title}”.` : "Timer stopped." };
+  }, "Could not switch the timer.");
+
+  const reschedule = (row: PlanRow, change: DueChange) => {
+    setDating(null);
+    const edit = change.date === null ? { field: "dueClear" }
+      : change.date !== undefined ? { field: "dueDate", value: change.date }
+        : change.time ? { field: "dueTime", value: change.time } : null;
+    if (!edit) return;
+    void act(row.id, async () => {
+      await invoke("update_task", { taskId: row.id, edit });
+      return { text: "Date saved." };
+    }, "Could not change the date.");
+  };
+
+  const moveToToday = async (rows: PlanRow[]) => {
+    if (!data) return;
+    setConfirmMove(false);
+    holding.current = true;
+    let moved = 0;
+    let failure = "";
+    for (const row of rows) {
+      hold(row.id, true);
+      try {
+        await invoke("update_task", { taskId: row.id, edit: { field: "dueDate", value: data.today } });
+        moved += 1;
+      } catch (reason) {
+        failure = problem(reason, "Could not move a task.");
+      }
+    }
+    holding.current = false;
+    await load();
+    setBusy(new Set());
+    setToast(failure
+      ? { text: `Moved ${moved} of ${rows.length}. ${failure}`, failed: true }
+      : { text: `Moved ${moved} ${moved === 1 ? "task" : "tasks"} to today.` });
+  };
+
+  const openDates = (row: PlanRow, anchor: HTMLElement) => {
+    if (row.recurring) {
+      setToast({ text: "Change the dates of a repeating task in OpenTodo." });
+      return;
+    }
+    const box = anchor.getBoundingClientRect();
+    setDating({ id: row.id, top: box.bottom + 4, left: Math.max(8, box.right - 280) });
+  };
+
+  // Keeps the calendar inside the window, above the row when there is no room below.
+  useLayoutEffect(() => {
+    const popover = popoverRef.current;
+    if (!popover || !dating) return;
+    const height = popover.offsetHeight;
+    popover.style.top = `${Math.max(8, Math.min(dating.top, window.innerHeight - height - 8))}px`;
+  }, [dating]);
+
+  const openApp = () => {
+    void invoke("open_configured_pwa")
+      .then(onClose)
+      .catch((reason: unknown) => setToast({ text: problem(reason, "Could not open OpenTodo."), failed: true }));
+  };
+
+  const closeTask = useCallback(() => {
+    setOpened(null);
+    void load();
+  }, [load]);
+
+  const changeView = (next: View) => {
+    setView(next);
+    setSelected(null);
+    setDating(null);
+    setConfirmMove(false);
+  };
+
+  useEffect(() => {
+    // An open task handles its own keys.
+    if (opened) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const modifier = event.metaKey || event.ctrlKey;
+      const key = event.key.toLowerCase();
+      const index = visible.findIndex((row) => row.id === selected);
+      const row = visible[index];
+      if (event.key === "Escape") {
+        if (event.defaultPrevented) return;
+        if (dating || confirmMove) {
+          setDating(null);
+          setConfirmMove(false);
+        } else onQuickAdd();
+      } else if (dating) return;
+      else if (!modifier && ["1", "2", "3"].includes(event.key)) changeView(VIEWS[Number(event.key) - 1]!.id);
+      else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        const next = index < 0 ? 0 : index + (event.key === "ArrowDown" ? 1 : -1);
+        const target = visible[Math.max(0, Math.min(next, visible.length - 1))];
+        if (target) {
+          setSelected(target.id);
+          document.getElementById(`plan-${target.id}`)?.scrollIntoView({ block: "nearest" });
+        }
+      } else if (event.key === "Enter" && row && !(event.target instanceof HTMLButtonElement)) setOpened(row.id);
+      else if (modifier && key === "d" && row) setCompleted(row, !row.completed);
+      else if (modifier && key === "t" && row) toggleTimer(row);
+      else if (modifier && key === "n") onQuickAdd();
+      else if (modifier && key === "r") void load();
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  });
+
+  const counts: Record<View, number> = data
+    ? { today: data.earlier.length + data.dueToday.length, upcoming: data.upcomingTotal, inbox: data.inboxTotal }
+    : { today: 0, upcoming: 0, inbox: 0 };
+
+  const summary = () => {
+    if (!data) return "";
+    if (view === "upcoming") return `${data.upcomingTotal} ${data.upcomingTotal === 1 ? "task" : "tasks"} ahead`;
+    if (view === "inbox") return `${data.inboxTotal} ${data.inboxTotal === 1 ? "task" : "tasks"} to sort`;
+    const [year, month, day] = data.today.split("-").map(Number);
+    return [
+      new Date(year!, month! - 1, day).toLocaleDateString("en", { weekday: "long", month: "short", day: "numeric" }),
+      data.plannedMinutes > 0 ? `${minutesText(data.plannedMinutes)} planned` : null,
+      data.done.length > 0 ? `${data.done.length} done` : null,
+    ].filter(Boolean).join(" · ");
+  };
+
+  const hidden = data ? (view === "upcoming" ? data.upcomingTotal - data.upcoming.length : view === "inbox" ? data.inboxTotal - data.inbox.length : 0) : 0;
+  const datingRow = dating ? everyRow.find((row) => row.id === dating.id) : undefined;
+
+  // A column nothing in this view fills gives its room to the titles.
+  const listed = groups.flatMap((group) => group.rows);
+  const column = (used: (row: PlanRow) => unknown, width: number) => (listed.some(used) ? `${width}px` : "0px");
+  const columns = {
+    "--time": column((row) => row.time, 42),
+    "--project": view === "inbox" ? "0px" : column((row) => row.project, 118),
+    "--labels": column((row) => row.labels.length > 0, 140),
+    "--estimate": column((row) => row.estimate, 52),
+  } as React.CSSProperties;
+
+  const renderRow = (row: PlanRow) => {
+    const late = !row.completed && data !== null && row.date !== null && row.date < data.today;
+    const timed = data?.timer?.taskId === row.id;
+    const dueDay = row.due?.slice(0, 10) ?? null;
+    return (
+      <li
+        key={row.id}
+        id={`plan-${row.id}`}
+        className="plan-row"
+        data-selected={row.id === selected || undefined}
+        data-completed={row.completed || undefined}
+        data-busy={busy.has(row.id) || undefined}
+        onMouseMove={() => { if (selected !== row.id) setSelected(row.id); }}
+      >
+        <button
+          type="button"
+          className="tray-check"
+          data-hue={PRIORITY_HUES[row.priority - 1]}
+          data-priority={row.priority}
+          aria-label={`${row.completed ? "Reopen" : "Complete"} ${row.title}`}
+          title={row.completed ? "Reopen" : "Complete"}
+          disabled={busy.has(row.id)}
+          onClick={() => setCompleted(row, !row.completed)}
+        >
+          <Icon path={CHECK} />
+        </button>
+        <span className="plan-time" data-late={late || undefined}>{row.time}</span>
+        <button type="button" className="plan-title" onClick={() => setOpened(row.id)}>
+          <span>
+            {row.title}
+            {row.recurring && <i title="Repeats" aria-label="Repeats">↻</i>}
+            {row.hasDescription && <i title="Has a description" aria-label="Has a description">≡</i>}
+          </span>
+          {(row.deadline || row.subtask) && (
+            <small>{[row.subtask ? "Subtask" : null, row.deadline ? `Deadline ${formatDay(row.deadline)}` : null].filter(Boolean).join(" · ")}</small>
+          )}
+        </button>
+        <span className="plan-project">
+          {row.project && view !== "inbox" && (
+            <>
+              <i aria-hidden="true" style={row.projectColor?.startsWith("#") ? { background: row.projectColor } : undefined} />
+              <span>{row.project}</span>
+            </>
+          )}
+        </span>
+        <span className="plan-labels">
+          {row.labels.slice(0, 2).map((label) => (
+            <em key={label.name} style={label.color?.startsWith("#") ? { "--hue": label.color } as React.CSSProperties : undefined}>{label.name}</em>
+          ))}
+          {row.labels.length > 2 && <small>+{row.labels.length - 2}</small>}
+        </span>
+        <span className="plan-estimate">{row.estimate ? minutesText(row.estimate) : ""}</span>
+        <button
+          type="button"
+          className="plan-date"
+          data-late={late || undefined}
+          data-empty={!dueDay || undefined}
+          disabled={row.completed || busy.has(row.id)}
+          aria-label={`Change the date of ${row.title}`}
+          title="Change the date"
+          onClick={(event) => openDates(row, event.currentTarget)}
+        >
+          <Icon path="M4 5.500h12V16H4ZM4 8.500h12M7 3.500v3M13 3.500v3" />
+          {dueDay && <span>{formatDay(dueDay)}</span>}
+        </button>
+        <button
+          type="button"
+          className="plan-timer"
+          data-timed={timed || undefined}
+          disabled={busy.has(row.id) || (row.completed && !timed)}
+          aria-label={`${timed ? "Stop" : "Start"} the timer on ${row.title}`}
+          title={`${timed ? "Stop" : "Start"} timer (${MOD_KEY}T)`}
+          onClick={() => toggleTimer(row)}
+        >
+          <Icon path={timed ? "M6.500 6.500h7v7h-7z" : "M7.500 5.500 14 10l-6.500 4.500Z"} />
+        </button>
+      </li>
+    );
+  };
+
+  const empty = view === "today"
+    ? { title: "All clear", text: "Nothing overdue and nothing left for today." }
+    : view === "upcoming"
+      ? { title: "Nothing ahead", text: "Tasks with a later date or deadline appear here." }
+      : { title: "Inbox zero", text: "Tasks without a project appear here." };
+
+  return (
+    <div className="planner">
+      <nav className="planner-nav" aria-label="Planner views" data-tauri-drag-region>
+        <button type="button" className="planner-add" onClick={onQuickAdd}>
+          <Icon path="M10 4v12M4 10h12" />
+          <span>Add task</span>
+          <kbd>{MOD_KEY}N</kbd>
+        </button>
+        {VIEWS.map((item, index) => (
+          <button type="button" key={item.id} className="planner-view" aria-current={view === item.id ? "page" : undefined} title={`${item.name} (${index + 1})`} onClick={() => changeView(item.id)}>
+            <Icon path={item.icon} />
+            <span>{item.name}</span>
+            {counts[item.id] > 0 && <b data-late={item.id === "today" && (data?.earlier.length ?? 0) > 0 || undefined}>{counts[item.id]}</b>}
+          </button>
+        ))}
+        <span className="planner-nav-space" data-tauri-drag-region />
+        <button type="button" className="planner-view" onClick={openApp}>
+          <Icon path="M8 4H4v12h12v-4M11 4h5v5M16 4l-7 7" />
+          <span>Open OpenTodo</span>
+        </button>
+        <button type="button" className="planner-view" onClick={onSettings}>
+          <Icon path="M3.500 6h6M14 6h2.500M3.500 14h2.500M10.500 14h6M11.800 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM8.200 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" />
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <main className="planner-main" onScroll={() => setDating(null)}>
+        <div className="planner-content" style={columns}>
+          <header className="planner-header" data-tauri-drag-region>
+            <div data-tauri-drag-region>
+              <h1 data-tauri-drag-region>{VIEWS.find((item) => item.id === view)!.name}</h1>
+              <p data-tauri-drag-region>
+                {summary()}
+                {view === "today" && data && data.earlier.length > 0 && <em>{data.earlier.length} late</em>}
+              </p>
+            </div>
+            {data?.timer && (
+              <TimerChip
+                timer={data.timer}
+                onOpen={() => {
+                  if (everyRow.some((row) => row.id === data.timer!.taskId)) setOpened(data.timer!.taskId);
+                  else setToast({ text: "The timed task is not in these lists. Find it with >f in Quick Add." });
+                }}
+                onStop={() => void act(data.timer!.taskId, async () => {
+                  await invoke("set_task_timer", { taskId: data.timer!.taskId, running: false });
+                  return { text: "Timer stopped." };
+                }, "Could not stop the timer.")}
+              />
+            )}
+            <button type="button" className="planner-refresh" data-loading={loading || undefined} aria-label="Refresh" title={`Refresh (${MOD_KEY}R)`} onClick={() => void load()}>
+              <Icon path="M15.500 8A6 6 0 1 0 16 11M15.800 4v4.200h-4.200" />
+            </button>
+            <PageButtons pinned={pinned} onTogglePin={onTogglePin} onClose={onClose} />
+          </header>
+
+          {error && (
+            <p className="planner-error" role="alert">
+              {error} <button type="button" onClick={() => void load()}>Try again</button>
+            </p>
+          )}
+
+          {!data ? (!error && <p className="planner-loading">Loading your tasks…</p>)
+            : groups.every((group) => group.rows.length === 0) ? (
+              <div className="tray-empty planner-empty">
+                <span className="tray-empty-mark"><Icon path={CHECK} /></span>
+                <strong>{empty.title}</strong>
+                <p>{empty.text}</p>
+              </div>
+            ) : groups.filter((group) => group.rows.length > 0).map((group) => (
+              <section className="plan-group" key={group.key}>
+                {view !== "inbox" && (
+                  <div className="plan-group-header" data-tone={group.tone}>
+                    <button
+                      type="button"
+                      className="plan-group-toggle"
+                      aria-expanded={isOpen(group)}
+                      onClick={() => setToggled((current) => {
+                        const next = new Set(current);
+                        const key = `${view}:${group.key}`;
+                        if (!next.delete(key)) next.add(key);
+                        return next;
+                      })}
+                    >
+                      <Icon path="M7.500 5.500 12 10l-4.500 4.500" />
+                      <span>{group.name}</span>
+                      <b>{group.rows.length}</b>
+                    </button>
+                    {group.movable && group.movable.length > 0 && (confirmMove ? (
+                      <span className="plan-confirm">
+                        Move {group.movable.length} to today?{group.movable.length < group.rows.length ? " Repeating and deadline-only tasks stay." : ""}
+                        <button type="button" className="plan-confirm-yes" onClick={() => void moveToToday(group.movable!)}>Move</button>
+                        <button type="button" onClick={() => setConfirmMove(false)}>Cancel</button>
+                      </span>
+                    ) : (
+                      <button type="button" className="plan-group-action" disabled={busy.size > 0} onClick={() => setConfirmMove(true)}>Move all to today</button>
+                    ))}
+                  </div>
+                )}
+                {(view === "inbox" || isOpen(group)) && <ul>{group.rows.map(renderRow)}</ul>}
+              </section>
+            ))}
+          {hidden > 0 && <p className="planner-loading">{hidden} more in OpenTodo.</p>}
+        </div>
+      </main>
+
+      {dating && datingRow && (
+        <>
+          <div className="planner-shade" onMouseDown={() => setDating(null)} />
+          <div className="toolbar-popover planner-popover" ref={popoverRef} style={{ top: dating.top, left: dating.left }}>
+            <DateMenu
+              selected={{ date: datingRow.due?.slice(0, 10) ?? null, time: datingRow.due?.slice(11) || null }}
+              onDue={(change) => reschedule(datingRow, change)}
+            />
+          </div>
+        </>
+      )}
+
+      {opened && data && (
+        <div className="planner-modal" role="dialog" aria-modal="true" aria-label="Task">
+          <section className="capture-card">
+            <TaskView
+              key={opened}
+              taskId={opened}
+              suggestions={data.suggestions}
+              pinned={pinned}
+              onTogglePin={onTogglePin}
+              onUnsaved={onUnsaved}
+              onBack={closeTask}
+              onDismiss={onClose}
+              onChanged={() => undefined}
+              onOpenInWeb={(taskId) => void invoke("open_task_in_pwa", { taskId })
+                .then(onClose)
+                .catch(() => setToast({ text: "Could not open the task in OpenTodo.", failed: true }))}
+            />
+          </section>
+        </div>
+      )}
+
+      {toast && (
+        <div className="tray-toast planner-toast" role="status" data-failed={toast.failed || undefined}>
+          <span>{toast.text}</span>
+          {toast.undo && <button type="button" onClick={() => { const row = toast.undo!; setToast(null); setCompleted(row, false); }}>Undo</button>}
+        </div>
+      )}
+    </div>
+  );
+}

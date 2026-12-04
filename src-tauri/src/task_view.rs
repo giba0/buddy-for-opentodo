@@ -6,8 +6,8 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::{
-    account, desktop, opentodo_api, opentodo_api::Owner, search, tray_tasks, ActiveAccount,
-    AppState,
+    account, desktop, opentodo_api, opentodo_api::Owner, planner, search, tray_tasks,
+    ActiveAccount, AppState,
 };
 
 const MAX_LABELS: usize = 64;
@@ -253,7 +253,8 @@ fn edit_fields(edit: &TaskEdit, task: &Value, parsed_due: Option<&Value>) -> Res
     }
 }
 
-/// Only Quick Add, and only for a task it has opened or search lists.
+/// Only the floating window, and only for a task it has opened, or search or the
+/// Planner lists.
 pub fn require_open(window: &WebviewWindow, state: &AppState, task_id: &str) -> Result<(), String> {
     if window.label() != "capture" {
         return Err("Tasks can be viewed from Quick Add only.".into());
@@ -264,7 +265,10 @@ pub fn require_open(window: &WebviewWindow, state: &AppState, task_id: &str) -> 
         .require_created(&account, Owner::Task, task_id)
         .is_err()
     {
-        search::require_listed(window.app_handle(), &account.key(), task_id)?;
+        let app = window.app_handle();
+        search::require_listed(app, &account.key(), task_id).or_else(|problem| {
+            planner::require_listed(app, &account.key(), task_id).map_err(|_| problem)
+        })?;
     }
     Ok(())
 }

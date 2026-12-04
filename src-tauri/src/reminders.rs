@@ -542,7 +542,7 @@ pub async fn reminder_action(
 
 #[tauri::command]
 pub fn get_reminders_enabled(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
-    desktop::require_settings_window(&window)?;
+    desktop::require_capture_window(&window)?;
     Ok(enabled(&app))
 }
 
@@ -552,7 +552,7 @@ pub fn set_reminders_enabled(
     window: WebviewWindow,
     show: bool,
 ) -> Result<bool, String> {
-    desktop::require_settings_window(&window)?;
+    desktop::require_capture_window(&window)?;
     desktop::write_setting(&app, SETTING_FILE, if show { "on" } else { "off" })?;
     wake(&app);
     Ok(show)

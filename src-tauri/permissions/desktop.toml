@@ -1,22 +1,12 @@
 [[permission]]
-identifier = "allow-setup-commands"
-description = "Allow the account setup window to validate a server and save an API token."
-commands.allow = ["get_saved_server_url", "connect_account"]
-
-[[permission]]
-identifier = "allow-account-settings"
-description = "Allow desktop settings to view account metadata, open the PWA, and change accounts."
-commands.allow = ["get_account_status", "connect_account", "open_account_setup", "open_configured_pwa"]
-
-[[permission]]
 identifier = "allow-shortcut-settings"
-description = "Allow desktop settings to read and update global shortcut preferences."
+description = "Allow the settings page to read and update global shortcut preferences."
 commands.allow = ["get_capture_shortcut", "get_search_completed", "get_tray_refresh", "get_timer_in_tray", "get_reminders_enabled", "set_reminders_enabled", "set_timer_in_tray", "set_tray_refresh", "set_search_completed", "set_capture_shortcut", "get_show_main_shortcut", "set_show_main_shortcut"]
 
 [[permission]]
 identifier = "allow-capture-commands"
-description = "Allow the Quick Add window to preview and create tasks using OpenTodo."
-commands.allow = ["capture_window_ready", "capture_account_connected", "capture_suggestions", "preview_quick_add", "create_quick_add", "create_note", "upload_attachment", "read_dropped_file", "load_search_index", "search_tasks", "clear_search_index", "get_task", "task_timer", "capture_timer", "stop_capture_timer", "set_task_timer", "take_requested_task", "update_task", "add_task_link", "set_task_completed", "set_capture_dialog", "update_description", "set_capture_pinned", "open_account_setup", "open_configured_pwa", "open_task_in_pwa", "open_note_in_pwa", "dismiss_capture_window"]
+description = "Allow the floating window to connect the account and to capture, list, and change tasks."
+commands.allow = ["capture_window_ready", "capture_account_connected", "capture_suggestions", "preview_quick_add", "create_quick_add", "create_note", "upload_attachment", "read_dropped_file", "load_search_index", "search_tasks", "clear_search_index", "get_task", "task_timer", "capture_timer", "stop_capture_timer", "set_task_timer", "take_requested_task", "planner_load", "set_capture_page", "take_requested_page", "get_saved_server_url", "get_account_status", "connect_account", "update_task", "add_task_link", "set_task_completed", "set_capture_dialog", "update_description", "set_capture_pinned", "open_configured_pwa", "open_task_in_pwa", "open_note_in_pwa", "dismiss_capture_window"]
 
 [[permission]]
 identifier = "allow-tray-panel"

@@ -47,7 +47,7 @@ const shortcutCommands: Record<ShortcutTarget, string> = {
   "show-main": "set_show_main_shortcut",
 };
 
-export function DesktopPreferences() {
+export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () => void }) {
   const modifierHint = navigator.platform.includes("Mac") ? "Command, Control, or Option" : "Control or Alt";
   const [shortcuts, setShortcuts] = useState<ShortcutMap>({ "quick-add": "Loading…", "show-main": "Loading…" });
   const [account, setAccount] = useState<AccountStatus | null>(null);
@@ -210,7 +210,7 @@ export function DesktopPreferences() {
           </div>
           <div className="settings-actions">
             <button type="button" onClick={() => void invoke("open_configured_pwa")}>Open OpenTodo</button>
-            <button type="button" onClick={() => void invoke("open_account_setup")}>Change account</button>
+            <button type="button" onClick={onChangeAccount}>{account ? "Change account" : "Connect account"}</button>
           </div>
         </section>
 

@@ -284,7 +284,7 @@ pub async fn set_task_timer(
 
 #[tauri::command]
 pub fn get_timer_in_tray(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
-    desktop::require_settings_window(&window)?;
+    desktop::require_capture_window(&window)?;
     Ok(shows_in_tray(&app))
 }
 
@@ -294,7 +294,7 @@ pub fn set_timer_in_tray(
     window: WebviewWindow,
     show: bool,
 ) -> Result<bool, String> {
-    desktop::require_settings_window(&window)?;
+    desktop::require_capture_window(&window)?;
     desktop::write_setting(&app, HIDDEN_FILE, if show { "show" } else { "hide" })?;
     refresh_tray_label(&app);
     Ok(show)

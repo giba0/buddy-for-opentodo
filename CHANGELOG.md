@@ -6,6 +6,8 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- Account setup and settings moved into the floating window, which grows out of the Quick Add bar and can be dragged. Escape returns from the Planner to the bar.
+- A Planner with Today, Upcoming, and Inbox: complete, reschedule, time, and open tasks, or move overdue ones to today. Open it from the tray or with `>p`.
 - A reminder card for time reminders that come due while the companion runs, with Done, Start timer, snooze, and Dismiss. It can be turned off in Settings.
 - Quick Add commands, opened by typing `>`.
 - Task search with `>f`, which fetches tasks on demand, ignores accents, and shows the chosen task inside Quick Add, where its title, description, date, priority, labels, project, and deadline can be changed, files and links added, and the task completed, reopened, or opened in the browser. Completed tasks are hidden unless enabled in Settings.

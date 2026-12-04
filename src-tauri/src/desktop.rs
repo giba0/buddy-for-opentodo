@@ -9,15 +9,17 @@ use std::{
     },
 };
 
-use crate::{reminders, search, timer, tray_panel, tray_tasks};
+use crate::{planner, reminders, search, timer, tray_panel, tray_tasks};
 use opentodo_core::ServerOrigin;
 use reqwest::Url;
+use serde::{Deserialize, Serialize};
 #[cfg(not(target_os = "linux"))]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
-    AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, LogicalSize, Manager, PhysicalPosition, State, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder,
 };
 #[cfg(target_os = "macos")]
 use tauri_nspanel::{
@@ -37,13 +39,13 @@ tauri_nspanel::tauri_panel! {
     })
 }
 
-const SETUP_WINDOW: &str = "main";
-const SETTINGS_WINDOW: &str = "desktop-settings";
 const CAPTURE_WINDOW: &str = "capture";
 const CAPTURE_WIDTH: f64 = 760.0;
 // Tall enough for the note editor. The window never resizes; the card animates inside
 // it and the unused area stays transparent.
 const CAPTURE_HEIGHT: f64 = 520.0;
+/// The size of the Planner, settings, and account pages.
+const PAGE_LIMIT: (f64, f64) = (1120.0, 760.0);
 const SERVER_ORIGIN_FILE: &str = "server-origin.txt";
 const CAPTURE_SHORTCUT_FILE: &str = "quick-capture-shortcut.txt";
 const SHOW_MAIN_SHORTCUT_FILE: &str = "show-main-window-shortcut.txt";
@@ -55,6 +57,10 @@ pub struct DesktopState {
     server_origin: Mutex<Option<Url>>,
     capture_ready: AtomicBool,
     capture_requested: AtomicBool,
+    /// What the floating window shows, and what it was asked to show next.
+    page: Mutex<Page>,
+    anchor: Mutex<Anchor>,
+    requested_page: Mutex<Option<Page>>,
     // Either keeps Quick Add open when it loses focus: the user's pin or a system dialog.
     capture_pinned: AtomicBool,
     capture_dialog: AtomicBool,
@@ -71,6 +77,9 @@ impl Default for DesktopState {
             server_origin: Mutex::new(None),
             capture_ready: AtomicBool::new(false),
             capture_requested: AtomicBool::new(false),
+            page: Mutex::new(Page::Capture),
+            anchor: Mutex::new(Anchor::default()),
+            requested_page: Mutex::new(None),
             capture_pinned: AtomicBool::new(false),
             capture_dialog: AtomicBool::new(false),
             #[cfg(target_os = "macos")]
@@ -87,7 +96,7 @@ pub fn get_capture_shortcut(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
 ) -> Result<String, String> {
-    ensure_settings_window(&window)?;
+    require_capture_window(&window)?;
     current_shortcut_text(&state.capture_shortcut)
 }
 
@@ -98,7 +107,7 @@ pub fn set_capture_shortcut(
     state: State<'_, DesktopState>,
     shortcut: String,
 ) -> Result<String, String> {
-    ensure_settings_window(&window)?;
+    require_capture_window(&window)?;
     replace_shortcut(
         &app,
         &state.capture_shortcut,
@@ -113,7 +122,7 @@ pub fn get_show_main_shortcut(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
 ) -> Result<String, String> {
-    ensure_settings_window(&window)?;
+    require_capture_window(&window)?;
     current_shortcut_text(&state.show_main_shortcut)
 }
 
@@ -124,7 +133,7 @@ pub fn set_show_main_shortcut(
     state: State<'_, DesktopState>,
     shortcut: String,
 ) -> Result<String, String> {
-    ensure_settings_window(&window)?;
+    require_capture_window(&window)?;
     replace_shortcut(
         &app,
         &state.show_main_shortcut,
@@ -139,17 +148,8 @@ pub fn get_saved_server_url(
     app: AppHandle,
     window: WebviewWindow,
 ) -> Result<Option<String>, String> {
-    ensure_connection_window(&window)?;
+    require_capture_window(&window)?;
     Ok(read_server_origin(&app).map(|origin| origin.to_string()))
-}
-
-#[tauri::command]
-pub fn open_account_setup(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
-    if !matches!(window.label(), SETTINGS_WINDOW | CAPTURE_WINDOW) {
-        return Err("Account setup can be opened only from desktop settings or Quick Add.".into());
-    }
-    show_setup_window(&app);
-    Ok(())
 }
 
 #[tauri::command]
@@ -157,12 +157,7 @@ pub fn open_configured_pwa(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
 ) -> Result<(), String> {
-    if !matches!(
-        window.label(),
-        CAPTURE_WINDOW | SETTINGS_WINDOW | SETUP_WINDOW
-    ) {
-        return Err("OpenTodo can be opened only from a desktop window.".into());
-    }
+    require_capture_window(&window)?;
     open_pwa_home(&state)
 }
 
@@ -284,6 +279,7 @@ pub fn dismiss_capture_window(
     state.capture_pinned.store(false, Ordering::Release);
     state.capture_dialog.store(false, Ordering::Release);
     search::clear(window.app_handle());
+    planner::release(window.app_handle());
     window
         .hide()
         .map_err(|_| "Could not dismiss Quick Add".to_owned())
@@ -300,6 +296,7 @@ pub fn dismiss_capture_window_from_native(
         .capture_requested
         .store(false, Ordering::Release);
     search::clear(app);
+    planner::release(app);
     window
         .hide()
         .map_err(|_| "Could not dismiss Quick Add".to_owned())
@@ -320,25 +317,7 @@ pub fn set_server_origin(
     Ok(url.to_string())
 }
 
-pub fn complete_account_setup(app: &AppHandle, source_window: &str) {
-    if source_window == SETUP_WINDOW {
-        if let Some(window) = app.get_webview_window(SETUP_WINDOW) {
-            let _ = window.hide();
-        }
-        if app.get_webview_window(CAPTURE_WINDOW).is_some() {
-            show_capture_window(app);
-            if let Some(window) = app.get_webview_window(CAPTURE_WINDOW) {
-                let _ = window
-                    .eval("window.dispatchEvent(new Event('opentodo-desktop-account-connected'));");
-            }
-        }
-    }
-}
-
-pub fn initialize(
-    app: &mut tauri::App,
-    has_saved_account: bool,
-) -> Result<(), Box<dyn std::error::Error>> {
+pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let state = app.state::<DesktopState>();
     let stored_shortcut = read_capture_shortcut(app.handle())
         .and_then(|value| {
@@ -367,13 +346,6 @@ pub fn initialize(
     save_shortcut(app.handle(), CAPTURE_SHORTCUT_FILE, &stored_shortcut)?;
     save_shortcut(app.handle(), SHOW_MAIN_SHORTCUT_FILE, &show_main_shortcut)?;
 
-    if !has_saved_account {
-        if let Some(setup_window) = app.get_webview_window(SETUP_WINDOW) {
-            let _ = setup_window.show();
-            let _ = setup_window.set_focus();
-        }
-    }
-
     let capture_item = MenuItem::with_id(
         app,
         "quick-capture",
@@ -387,6 +359,7 @@ pub fn initialize(
         .map_err(|_| std::io::Error::other("Could not initialize the tray shortcut label"))? =
         Some(capture_item.clone());
     let tasks_item = MenuItem::with_id(app, "tray-tasks", "Show Tasks", true, None::<&str>)?;
+    let planner_item = MenuItem::with_id(app, "planner", "Open Planner", true, None::<&str>)?;
     let before_open = PredefinedMenuItem::separator(app)?;
     let before_settings = PredefinedMenuItem::separator(app)?;
     let before_quit = PredefinedMenuItem::separator(app)?;
@@ -399,6 +372,7 @@ pub fn initialize(
         &[
             &capture_item,
             &tasks_item,
+            &planner_item,
             &before_open,
             &open_item,
             &before_settings,
@@ -444,9 +418,10 @@ pub fn initialize(
     tray.on_menu_event(|app, event| match event.id().as_ref() {
         "quick-capture" => show_capture_window(app),
         "open-pwa" => open_pwa_home_from_tray(app),
-        "desktop-settings" => open_desktop_settings(app),
+        "desktop-settings" => show_page(app, Page::Settings),
         "quit" => app.exit(0),
         "tray-tasks" => tray_panel::show(app),
+        "planner" => show_page(app, Page::Planner),
         _ => {}
     })
     .build(app)?;
@@ -463,9 +438,11 @@ pub fn initialize(
         tauri_plugin_global_shortcut::Builder::new()
             .with_handler(|app, shortcut, event| {
                 let state = app.state::<DesktopState>();
-                if app
-                    .get_webview_window(SETTINGS_WINDOW)
-                    .is_some_and(|window| window.is_focused().unwrap_or(false))
+                // Settings in front receive the keys, so that a shortcut can be recorded.
+                if current_page(&state) == Page::Settings
+                    && app
+                        .get_webview_window(CAPTURE_WINDOW)
+                        .is_some_and(|window| window.is_focused().unwrap_or(false))
                 {
                     return;
                 }
@@ -490,12 +467,162 @@ pub fn initialize(
     Ok(())
 }
 
-pub fn show_setup_window(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window(SETUP_WINDOW) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Page {
+    Capture,
+    Planner,
+    Settings,
+    Account,
+}
+
+impl Page {
+    fn size(self) -> (f64, f64) {
+        match self {
+            Page::Capture => (CAPTURE_WIDTH, CAPTURE_HEIGHT),
+            // One size for every page, so that moving between them keeps the window still.
+            Page::Planner | Page::Settings | Page::Account => PAGE_LIMIT,
+        }
     }
+}
+
+fn current_page(state: &DesktopState) -> Page {
+    state.page.lock().map_or(Page::Capture, |page| *page)
+}
+
+/// Opens the floating window on one of its pages.
+pub(crate) fn show_page(app: &AppHandle, page: Page) {
+    if let Ok(mut requested) = app.state::<DesktopState>().requested_page.lock() {
+        *requested = Some(page);
+    }
+    show_capture_window(app);
+}
+
+/// Where the floating window sits: the spot the user chose by dragging it, and
+/// the one it was last given, to tell the two apart. Both are the horizontal
+/// center and the top edge, in physical pixels.
+#[derive(Clone, Copy, Debug, Default)]
+struct Anchor {
+    chosen: Option<(i32, i32)>,
+    placed: Option<(i32, i32)>,
+}
+
+/// How far the window's top center moved, in logical pixels, so that the page can
+/// animate from where the previous one was on screen.
+#[derive(Debug, Default, Serialize)]
+pub struct Shift {
+    dx: f64,
+    dy: f64,
+}
+
+/// The top-left corner for a window of `size` whose top center should be at
+/// `chosen`, kept inside the work area. Without a choice, every page shares the
+/// top edge that centers the largest one, so that pages grow downward in place.
+fn place(
+    chosen: Option<(i32, i32)>,
+    size: (i32, i32),
+    largest_height: i32,
+    area: (i32, i32, i32, i32),
+) -> (i32, i32) {
+    let (left, top, width, height) = area;
+    let (center, wanted_top) = chosen.unwrap_or((
+        left + width / 2,
+        top + (height - largest_height.min(height)) / 2,
+    ));
+    (
+        (center - size.0 / 2).min(left + width - size.0).max(left),
+        wanted_top.min(top + height - size.1).max(top),
+    )
+}
+
+/// Sizes the floating window for a page, within the screen it is on, and places it.
+fn fit_page(window: &WebviewWindow, page: Page) -> Shift {
+    let state = window.state::<DesktopState>();
+    if let Ok(mut current) = state.page.lock() {
+        *current = page;
+    }
+    let (mut width, mut height) = page.size();
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else {
+        let _ = window.set_size(LogicalSize::new(width, height));
+        return Shift::default();
+    };
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    let logical = area.size.to_logical::<f64>(scale);
+    width = width.min(logical.width - 24.0);
+    height = height.min(logical.height - 24.0);
+    let physical = |value: f64| (value * scale).round() as i32;
+    let before = window
+        .outer_position()
+        .ok()
+        .zip(window.outer_size().ok())
+        .map(|(position, size)| (position.x + size.width as i32 / 2, position.y));
+    let Ok(mut anchor) = state.anchor.lock() else {
+        return Shift::default();
+    };
+    // A window that is no longer where it was put has been dragged.
+    if let (Some(now), Some(placed)) = (before, anchor.placed) {
+        if (now.0 - placed.0).abs() > 4 || (now.1 - placed.1).abs() > 4 {
+            anchor.chosen = Some(now);
+        }
+    }
+    let size = (physical(width), physical(height));
+    let (x, y) = place(
+        anchor.chosen,
+        size,
+        physical(PAGE_LIMIT.1.min(logical.height - 24.0)),
+        (
+            area.position.x,
+            area.position.y,
+            area.size.width as i32,
+            area.size.height as i32,
+        ),
+    );
+    let after = (x + size.0 / 2, y);
+    anchor.placed = Some(after);
+    drop(anchor);
+    let _ = window.set_size(LogicalSize::new(width, height));
+    let _ = window.set_position(PhysicalPosition::new(x, y));
+    before.map_or_else(Shift::default, |before| Shift {
+        dx: f64::from(before.0 - after.0) / scale,
+        dy: f64::from(before.1 - after.1) / scale,
+    })
+}
+
+/// Fits the window to what it was asked to show, before it appears. The page
+/// corrects this if it keeps what it had.
+fn fit_requested(window: &WebviewWindow) {
+    let requested = window
+        .state::<DesktopState>()
+        .requested_page
+        .lock()
+        .ok()
+        .and_then(|page| *page);
+    fit_page(window, requested.unwrap_or(Page::Capture));
+}
+
+#[tauri::command]
+pub fn set_capture_page(window: WebviewWindow, page: Page) -> Result<Shift, String> {
+    require_capture_window(&window)?;
+    Ok(fit_page(&window, page))
+}
+
+#[tauri::command]
+pub fn take_requested_page(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+) -> Result<Option<Page>, String> {
+    require_capture_window(&window)?;
+    Ok(state
+        .requested_page
+        .lock()
+        .map_err(|_| "Could not read the requested page")?
+        .take())
 }
 
 pub fn show_capture_window(app: &AppHandle) {
@@ -521,8 +648,9 @@ pub fn show_capture_window(app: &AppHandle) {
             .title("OpenTodo Quick Add")
             .inner_size(CAPTURE_WIDTH, CAPTURE_HEIGHT)
             .min_inner_size(680.0, 220.0)
-            .max_inner_size(920.0, 520.0)
+            .max_inner_size(PAGE_LIMIT.0, PAGE_LIMIT.1)
             .resizable(false)
+            .maximizable(false)
             .decorations(false)
             .transparent(true)
             .always_on_top(true)
@@ -557,25 +685,6 @@ fn open_pwa_home(state: &DesktopState) -> Result<(), String> {
     open_external_url(&origin)
 }
 
-pub(crate) fn open_desktop_settings(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window(SETTINGS_WINDOW) {
-        let _ = window.show();
-        let _ = window.set_focus();
-        return;
-    }
-    let window =
-        WebviewWindowBuilder::new(app, SETTINGS_WINDOW, WebviewUrl::App("index.html".into()))
-            .title("OpenTodo Companion Settings")
-            .inner_size(840.0, 720.0)
-            .min_inner_size(700.0, 480.0)
-            .resizable(true)
-            .initialization_script("window.__OPEN_TODO_DESKTOP_SETTINGS__ = true;")
-            .build();
-    if let Err(error) = window {
-        eprintln!("Could not open desktop settings: {error}");
-    }
-}
-
 fn show_capture_panel_window(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     {
@@ -584,7 +693,6 @@ fn show_capture_panel_window(app: &AppHandle, window: &WebviewWindow) -> Result<
         let window = window.clone();
         dispatcher
             .run_on_main_thread(move || {
-                let _ = window.center();
                 reveal_capture_panel_if_requested(&app, &window);
             })
             .map_err(|_| "Could not schedule Quick Add on the main thread")?;
@@ -596,9 +704,9 @@ fn show_capture_panel_window(app: &AppHandle, window: &WebviewWindow) -> Result<
         app.state::<DesktopState>()
             .capture_requested
             .store(false, Ordering::Release);
+        fit_requested(window);
         window
-            .center()
-            .and_then(|_| window.set_always_on_top(true))
+            .set_always_on_top(true)
             .and_then(|_| window.show())
             .and_then(|_| window.set_focus())
             .map_err(|_| "Could not show and focus Quick Add".to_owned())?;
@@ -679,6 +787,7 @@ fn reveal_capture_panel_if_requested(app: &AppHandle, window: &WebviewWindow) {
             return;
         }
     };
+    fit_requested(window);
     panel.show_and_make_key();
     if let Err(error) = window.eval(CAPTURE_ACTIVATION_SCRIPT) {
         eprintln!("Could not focus Quick Add: {error}");
@@ -758,22 +867,6 @@ fn current_server_origin(state: &DesktopState) -> Result<Url, String> {
         .ok_or_else(|| "Connect an OpenTodo account before opening the PWA.".into())
 }
 
-fn ensure_settings_window(window: &WebviewWindow) -> Result<(), String> {
-    if window.label() == SETTINGS_WINDOW {
-        Ok(())
-    } else {
-        Err("Shortcut settings are available only in the desktop settings window.".into())
-    }
-}
-
-fn ensure_connection_window(window: &WebviewWindow) -> Result<(), String> {
-    if matches!(window.label(), SETUP_WINDOW | SETTINGS_WINDOW) {
-        Ok(())
-    } else {
-        Err("Account settings are available only in a desktop settings window.".into())
-    }
-}
-
 fn normalize_server_origin(input: &str) -> Result<Url, String> {
     let origin = ServerOrigin::parse(input.trim()).map_err(str::to_owned)?;
     Url::parse(origin.as_str()).map_err(|_| "Enter a valid server URL.".to_owned())
@@ -811,7 +904,7 @@ pub fn shows_completed_in_search(app: &AppHandle) -> bool {
 
 #[tauri::command]
 pub fn get_search_completed(app: AppHandle, window: WebviewWindow) -> Result<bool, String> {
-    require_settings_window(&window)?;
+    require_capture_window(&window)?;
     Ok(shows_completed_in_search(&app))
 }
 
@@ -821,18 +914,19 @@ pub fn set_search_completed(
     window: WebviewWindow,
     show: bool,
 ) -> Result<bool, String> {
-    require_settings_window(&window)?;
+    require_capture_window(&window)?;
     let path = settings_path(&app, SEARCH_COMPLETED_FILE)?;
     let value = if show { "show" } else { "hide" };
     write_atomic(&path, value, "Could not save the search setting")?;
     Ok(show)
 }
 
-pub(crate) fn require_settings_window(window: &WebviewWindow) -> Result<(), String> {
-    if window.label() == "desktop-settings" {
+/// Account and preferences are pages of the floating window.
+pub(crate) fn require_capture_window(window: &WebviewWindow) -> Result<(), String> {
+    if window.label() == CAPTURE_WINDOW {
         Ok(())
     } else {
-        Err("This setting is available only in desktop settings.".into())
+        Err("This is available only in the OpenTodo window.".into())
     }
 }
 
@@ -1089,5 +1183,19 @@ mod capture_window_tests {
         );
         assert_eq!(result, Err("could not persist".into()));
         assert_eq!(*registered.borrow(), HashSet::from([previous]));
+    }
+}
+
+#[cfg(test)]
+mod placement_tests {
+    #[test]
+    fn pages_share_a_top_edge_and_stay_on_screen() {
+        let area = (0, 40, 2000, 1000);
+        assert_eq!(super::place(None, (760, 520), 760, area), (620, 160));
+        assert_eq!(super::place(None, (1120, 760), 760, area), (440, 160));
+        // A dragged window keeps its spot until the page would leave the screen.
+        let dragged = Some((1800, 600));
+        assert_eq!(super::place(dragged, (400, 200), 760, area), (1600, 600));
+        assert_eq!(super::place(dragged, (1120, 760), 760, area), (880, 280));
     }
 }

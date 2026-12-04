@@ -14,8 +14,8 @@ use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tokio::sync::Notify;
 
 use crate::{
-    account, desktop, opentodo_api, opentodo_api::Owner, search, task_view, timer, tray_panel,
-    ActiveAccount, AppState,
+    account, desktop, opentodo_api, opentodo_api::Owner, planner, search, task_view, timer,
+    tray_panel, ActiveAccount, AppState,
 };
 
 const REFRESH_FILE: &str = "tray-refresh.txt";
@@ -100,6 +100,7 @@ pub enum TrayAction {
     StartTimer { id: String },
     StopTimer { id: String },
     Refresh,
+    Planner,
     QuickAdd,
     OpenApp,
     Settings,
@@ -339,6 +340,7 @@ fn render(app: &AppHandle) {
 
 pub fn notify_panel(app: &AppHandle) {
     tray_panel::notify(app);
+    planner::notify(app);
 }
 
 /// The listed task, if it belongs to the connected account.
@@ -519,6 +521,10 @@ pub async fn tray_panel_action(
             tray_panel::hide(&app);
             open(&app, &id)?;
         }
+        TrayAction::Planner => {
+            tray_panel::hide(&app);
+            desktop::show_page(&app, desktop::Page::Planner);
+        }
         TrayAction::QuickAdd => {
             tray_panel::hide(&app);
             desktop::show_capture_window(&app);
@@ -529,7 +535,7 @@ pub async fn tray_panel_action(
         }
         TrayAction::Settings => {
             tray_panel::hide(&app);
-            desktop::open_desktop_settings(&app);
+            desktop::show_page(&app, desktop::Page::Settings);
         }
         TrayAction::Quit => app.exit(0),
     }
@@ -553,7 +559,7 @@ pub fn take_requested_task(
 
 #[tauri::command]
 pub fn get_tray_refresh(app: AppHandle, window: WebviewWindow) -> Result<u32, String> {
-    desktop::require_settings_window(&window)?;
+    desktop::require_capture_window(&window)?;
     Ok(refresh_minutes(&app))
 }
 
@@ -563,7 +569,7 @@ pub fn set_tray_refresh(
     window: WebviewWindow,
     minutes: u32,
 ) -> Result<u32, String> {
-    desktop::require_settings_window(&window)?;
+    desktop::require_capture_window(&window)?;
     if !REFRESH_CHOICES.contains(&minutes) {
         return Err("Choose one of the listed intervals.".into());
     }

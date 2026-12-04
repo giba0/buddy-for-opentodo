@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AttachmentChips, AttachmentControls } from "./AttachmentControls";
 import {
@@ -13,6 +14,8 @@ import { hasToken, setDue, setPriority, setProject, toggleToken } from "./lineTo
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { imageEmbed, referencedAttachmentIds, resolveEmbeds } from "./noteAttachments";
 import { NoteComposer } from "./NoteComposer";
+import { barInset, grow, type Shift, shrink } from "./pageMotion";
+import { Planner } from "./Planner";
 import { MOD_KEY } from "./platform";
 import { createPreviewBudget } from "./previewBudget";
 import { rebaseQuickAddChips, retainPreviewChips, type QuickAddChip } from "./quickAddChips";
@@ -21,6 +24,7 @@ import { TIMER_MATCHES_ID, TimerMatches, useTimerMatches } from "./TimerMatches"
 import { duration } from "./timerText";
 import { QuickToolbar, type DueChange, type ToolbarMenu } from "./QuickToolbar";
 import { SearchPanel } from "./SearchPanel";
+import { SettingsPage } from "./SettingsPage";
 import { TaskView } from "./TaskView";
 import { SuggestionList } from "./SuggestionList";
 import { useAttachments } from "./useAttachments";
@@ -194,6 +198,8 @@ declare global {
   }
 }
 
+type Page = "planner" | "settings" | "account";
+
 export function QuickAddPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
   const tintTextRef = useRef<HTMLSpanElement>(null);
@@ -220,6 +226,10 @@ export function QuickAddPalette() {
   const [searchStart, setSearchStart] = useState<string | null>(null);
   // A task chosen in the tray panel, shown without going through search.
   const [trayTask, setTrayTask] = useState<string | null>(null);
+  // The larger pages that take the place of the palette in the same window.
+  const [page, setPage] = useState<Page | null>(null);
+  const pageRef = useRef(page);
+  pageRef.current = page;
   const unsavedTaskRef = useRef(false);
   const noteOpenRef = useRef(false);
   noteOpenRef.current = noteTitle !== null;
@@ -234,6 +244,8 @@ export function QuickAddPalette() {
   const [selectedLabels, setSelectedLabels] = useState<SelectedCaptureLabel[]>([]);
 
   const [pinned, setPinned] = useState(false);
+  const pinnedRef = useRef(pinned);
+  pinnedRef.current = pinned;
   // Set once the task exists on the server while some attachments are still missing.
   const [savedTask, setSavedTask] = useState<CreatedTask | null>(null);
   // Null while the description is closed.
@@ -241,7 +253,7 @@ export function QuickAddPalette() {
   const [menu, setMenu] = useState<ToolbarMenu | null>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
   const { attachments, addFiles, remove, clear, upload } = useAttachments({
-    active: noteTitle === null && searchStart === null && trayTask === null && !submitting && savedTask === null,
+    active: page === null && noteTitle === null && searchStart === null && trayTask === null && !submitting && savedTask === null,
     count: (held) => held.length,
     onAdded: (added) => {
       setStatus("");
@@ -343,12 +355,57 @@ export function QuickAddPalette() {
       await invoke("dismiss_capture_window");
       // Dismissing releases the pin on the native side as well.
       setPinned(false);
+      // The next opening starts on Quick Add, without showing the page left behind.
+      setPage(null);
       return true;
     } catch (error) {
       setStatus(typeof error === "string" ? error : "Could not close Quick Add.");
       return false;
     }
   }, []);
+
+  /** Shows a page and sizes the window for it. */
+  const showPage = useCallback((next: Page | null) => {
+    setPage(next);
+    void invoke("set_capture_page", { page: next ?? "capture" }).catch(() => undefined);
+  }, []);
+
+  const cardRef = useRef<HTMLElement>(null);
+  const barSize = useRef({ width: 732, height: 148 });
+  const growFrom = useRef<string | null>(null);
+  const moving = useRef(false);
+
+  /** Moves between pages, growing out of the bar and shrinking back into it. */
+  const goPage = useCallback((next: Page | null) => {
+    if (moving.current) return;
+    refocusAfterNote.current = true;
+    setStatus("");
+    // The larger pages share one size.
+    if ((pageRef.current === null) === (next === null)) {
+      showPage(next);
+      return;
+    }
+    moving.current = true;
+    void (async () => {
+      const card = cardRef.current;
+      if (next === null) {
+        if (card) await shrink(card, barInset(barSize.current));
+        showPage(null);
+      } else {
+        if (card) barSize.current = { width: card.offsetWidth, height: card.offsetHeight };
+        const shift = await invoke<Shift | null>("set_capture_page", { page: next }).catch(() => null);
+        growFrom.current = barInset(barSize.current, shift ?? undefined);
+        setPage(next);
+      }
+    })().finally(() => {
+      moving.current = false;
+    });
+  }, [showPage]);
+
+  useLayoutEffect(() => {
+    if (page !== null && growFrom.current && cardRef.current) grow(cardRef.current, growFrom.current);
+    growFrom.current = null;
+  }, [page]);
 
   useLayoutEffect(() => {
     document.documentElement.classList.add("capture-mode");
@@ -365,16 +422,13 @@ export function QuickAddPalette() {
       void checkAccount();
       requestAnimationFrame(() => inputRef.current?.focus());
     };
-    const accountConnectedEvent = () => void checkAccount(true);
     window.addEventListener("opentodo-desktop-activate-capture", activate);
-    window.addEventListener("opentodo-desktop-account-connected", accountConnectedEvent);
     void checkAccount(true);
     void invoke("capture_window_ready").catch(() => {
       setStatus("Quick Add could not finish starting. Try opening it again from the tray.");
     });
     return () => {
       window.removeEventListener("opentodo-desktop-activate-capture", activate);
-      window.removeEventListener("opentodo-desktop-account-connected", accountConnectedEvent);
     };
   }, [checkAccount]);
 
@@ -624,6 +678,7 @@ export function QuickAddPalette() {
     if (command.id === "note") setNoteTitle(rest);
     else if (command.id === "find") setSearchStart(rest);
     else if (command.id === "stop") void stopTimer();
+    else if (command.id === "planner") goPage("planner");
     else if (rest) applyLine(rest);
   }
 
@@ -637,33 +692,49 @@ export function QuickAddPalette() {
   // The task input exists only after the other mode has left the document, so
   // focus it once that render is committed rather than on the next frame.
   useEffect(() => {
-    if (noteTitle !== null || searchStart !== null || trayTask !== null || !refocusAfterNote.current) return;
+    if (page !== null || noteTitle !== null || searchStart !== null || trayTask !== null || !refocusAfterNote.current) return;
     refocusAfterNote.current = false;
     inputRef.current?.focus();
-  }, [noteTitle, searchStart, trayTask]);
+  }, [noteTitle, page, searchStart, trayTask]);
 
-  // Quick Add reopens ready for a new task, or on the task chosen in the tray.
-  // Unsaved text and a note being written are left in place.
+  useEffect(() => {
+    if (page !== "account") return;
+    void invoke("set_capture_pinned", { pinned: true }).catch(() => undefined);
+    return () => {
+      void invoke("set_capture_pinned", { pinned: pinnedRef.current }).catch(() => undefined);
+    };
+  }, [page]);
+
+  // The window reopens ready for a new task, or on the page or task chosen in
+  // the tray. Unsaved text and a note being written are left in place.
   useEffect(() => {
     const open = () => {
-      if (unsavedTaskRef.current) return;
-      setTrayTask(null);
-      void invoke<string | null>("take_requested_task")
-        .then((taskId) => {
-          if (!taskId || noteOpenRef.current || unsavedTaskRef.current) return;
+      void (async () => {
+        const requested = await invoke<Page | "capture" | null>("take_requested_page");
+        const taskId = await invoke<string | null>("take_requested_task");
+        if (unsavedTaskRef.current || (noteOpenRef.current && requested === null)) {
+          showPage(pageRef.current);
+          return;
+        }
+        const next = requested === "capture" ? null : requested;
+        if (noteOpenRef.current) {
+          showPage(null);
+          return;
+        }
+        setTrayTask(taskId);
+        if (taskId || next) {
           refocusAfterNote.current = true;
           setSearchStart(null);
-          setTrayTask(taskId);
-        })
-        .catch(() => undefined);
+        }
+        showPage(next);
+      })().catch(() => undefined);
     };
-    open();
     window.addEventListener("opentodo-desktop-activate-capture", open);
     return () => window.removeEventListener("opentodo-desktop-activate-capture", open);
   }, []);
 
   useEffect(() => {
-    if (noteTitle !== null || searchStart !== null || trayTask !== null) return;
+    if (page !== null || noteTitle !== null || searchStart !== null || trayTask !== null) return;
     const handleWindowKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
       event.preventDefault();
@@ -686,7 +757,7 @@ export function QuickAddPalette() {
 
     window.addEventListener("keydown", handleWindowKeyDown, true);
     return () => window.removeEventListener("keydown", handleWindowKeyDown, true);
-  }, [commandsOpen, dismiss, menu, noteTitle, searchStart, suggestionsOpen, tokenAtCaret, trayTask, visibleSuggestions.length]);
+  }, [commandsOpen, dismiss, menu, noteTitle, page, searchStart, suggestionsOpen, tokenAtCaret, trayTask, visibleSuggestions.length]);
 
   useEffect(() => {
     if (!isCommandLine(line) && suggestionsClosedAt !== null && tokenAtCaret?.start !== suggestionsClosedAt) {
@@ -798,6 +869,46 @@ export function QuickAddPalette() {
     if (input && tintText) tintText.style.transform = `translateX(-${input.scrollLeft}px)`;
   }, [line, preview, previewLine]);
 
+  if (page !== null) {
+    return (
+      <main
+        className="capture-root"
+        data-page={page}
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget) void dismiss();
+        }}
+      >
+        <section className="floating-page" key="page" ref={cardRef} aria-label="OpenTodo companion">
+          {page === "planner" ? (
+            <Planner
+              pinned={pinned}
+              onTogglePin={() => changePin(!pinned)}
+              onUnsaved={reportUnsaved}
+              onQuickAdd={() => goPage(null)}
+              onSettings={() => goPage("settings")}
+              onClose={() => void dismiss()}
+            />
+          ) : (
+            <SettingsPage
+              account={page === "account"}
+              connected={accountConnected === true}
+              pinned={pinned}
+              onTogglePin={() => changePin(!pinned)}
+              onChangeAccount={() => goPage("account")}
+              onConnected={() => {
+                void checkAccount(true);
+                goPage(null);
+                setStatus("Account connected.");
+              }}
+              onBack={() => goPage(page === "account" && accountConnected === true ? "settings" : null)}
+              onClose={() => void dismiss()}
+            />
+          )}
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main
       className="capture-root"
@@ -810,11 +921,19 @@ export function QuickAddPalette() {
     >
       <section
         className="capture-card"
+        key="bar"
+        ref={cardRef}
         aria-label="Quick Add task"
         onMouseDown={(event) => {
           // A click on the card's own background must not take focus from the field being edited.
           const target = event.target as Element;
-          if (!target.closest("input, button, a, .cm-editor, [role=listbox], .toolbar-popover")) event.preventDefault();
+          if (!target.closest("input, textarea, select, label, button, a, .cm-editor, [role=listbox], .toolbar-popover")) {
+            event.preventDefault();
+            // The bar is moved by its background; a scrollbar is left to scroll.
+            if (event.button === 0 && !menu && target.scrollHeight <= target.clientHeight) {
+              void getCurrentWindow().startDragging().catch(() => undefined);
+            }
+          }
           if (menu && !target.closest(".quick-toolbar")) setMenu(null);
         }}
       >
@@ -824,9 +943,7 @@ export function QuickAddPalette() {
             <button
               type="button"
               onClick={() => {
-                void invoke("open_account_setup").catch(() => {
-                  setStatus("Could not open account settings.");
-                });
+                goPage("account");
               }}
             >
               Connect account

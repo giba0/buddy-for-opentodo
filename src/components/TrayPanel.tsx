@@ -32,7 +32,7 @@ type PanelData = {
 
 type Action =
   | { type: "open" | "complete" | "reopen" | "startTimer" | "stopTimer"; id: string }
-  | { type: "refresh" | "quickAdd" | "openApp" | "settings" | "hide" | "quit" };
+  | { type: "refresh" | "planner" | "quickAdd" | "openApp" | "settings" | "hide" | "quit" };
 
 type Toast = { text: string; undo: string | null; failed?: boolean };
 
@@ -286,6 +286,7 @@ export function TrayPanel() {
         )}
 
         <footer className="tray-footer">
+          <button type="button" onClick={() => perform({ type: "planner" })}>Planner</button>
           <button type="button" onClick={() => perform({ type: "openApp" })}>Open OpenTodo</button>
           <span className="tray-updated" data-failed={data?.failed || undefined}>
             {data?.updated ? (data.failed ? `Offline · ${data.updated}` : `Updated ${data.updated}`) : ""}

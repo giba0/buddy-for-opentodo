@@ -2,6 +2,7 @@ mod account;
 mod desktop;
 mod file_drop;
 mod opentodo_api;
+mod planner;
 mod pointer;
 mod reminders;
 mod search;
@@ -126,9 +127,7 @@ fn get_account_status(
     window: WebviewWindow,
     state: State<'_, AppState>,
 ) -> Result<Option<AccountStatus>, String> {
-    if window.label() != "desktop-settings" {
-        return Err("Account information is available only in desktop settings.".into());
-    }
+    desktop::require_capture_window(&window)?;
     let account = state
         .active_account
         .lock()
@@ -150,10 +149,7 @@ async fn connect_account(
     state: State<'_, AppState>,
     desktop_state: State<'_, desktop::DesktopState>,
 ) -> Result<account::ConnectionResult, String> {
-    if !matches!(window.label(), "main" | "desktop-settings") {
-        return Err("Account connection is available only in setup and settings.".into());
-    }
-    let source_window = window.label().to_owned();
+    desktop::require_capture_window(&window)?;
     let account = account::connect(&url, &token).await?;
     desktop::set_server_origin(&app, &desktop_state, &account.server_url)?;
     state.set_active_account(Some(ActiveAccount {
@@ -162,7 +158,6 @@ async fn connect_account(
         scope: account.scope.clone(),
         encrypted: account.encrypted,
     }))?;
-    desktop::complete_account_setup(&app, &source_window);
     tray_tasks::wake(&app);
     timer::wake(&app);
     reminders::wake(&app);
@@ -355,7 +350,8 @@ pub fn run() {
         .manage(tray_tasks::TrayTasks::default())
         .manage(tray_panel::TrayPanel::default())
         .manage(timer::Timer::default())
-        .manage(reminders::Reminders::default());
+        .manage(reminders::Reminders::default())
+        .manage(planner::Planner::default());
 
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_nspanel::init());
@@ -376,10 +372,7 @@ pub fn run() {
                 file_drop::handle_drag_event(window, drag);
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if matches!(
-                    window.label(),
-                    "main" | "desktop-settings" | "capture" | "tray-panel" | "reminder"
-                ) {
+                if matches!(window.label(), "capture" | "tray-panel" | "reminder") {
                     api.prevent_close();
                     let _ = window.hide();
                 }
@@ -404,7 +397,10 @@ pub fn run() {
                 desktop::set_server_origin(app.handle(), &desktop_state, &account.server_url)
                     .map_err(std::io::Error::other)?;
             }
-            desktop::initialize(app, has_saved_account)?;
+            desktop::initialize(app)?;
+            if !has_saved_account {
+                desktop::show_page(app.handle(), desktop::Page::Account);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -425,6 +421,9 @@ pub fn run() {
             search::search_tasks,
             search::clear_search_index,
             tray_tasks::take_requested_task,
+            planner::planner_load,
+            desktop::set_capture_page,
+            desktop::take_requested_page,
             reminders::reminder_data,
             reminders::reminder_action,
             reminders::reminder_resize,
@@ -447,7 +446,6 @@ pub fn run() {
             task_view::set_task_completed,
             desktop::open_note_in_pwa,
             desktop::open_configured_pwa,
-            desktop::open_account_setup,
             desktop::open_task_in_pwa,
             desktop::dismiss_capture_window,
             desktop::capture_window_ready,
