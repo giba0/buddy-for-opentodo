@@ -347,7 +347,6 @@ pub fn run() {
             create_quick_add,
             create_note,
             desktop::open_note_in_pwa,
-            desktop::set_capture_expanded,
             desktop::open_configured_pwa,
             desktop::open_account_setup,
             desktop::open_task_in_pwa,

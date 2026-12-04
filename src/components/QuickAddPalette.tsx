@@ -529,7 +529,13 @@ export function QuickAddPalette() {
   }, [line, preview, previewLine]);
 
   return (
-    <main className="capture-root">
+    <main
+      className="capture-root"
+      onMouseDown={(event) => {
+        // The window is taller than the card; its empty area counts as outside.
+        if (event.target === event.currentTarget) void dismiss();
+      }}
+    >
       <section className="capture-card" aria-label="Quick Add task">
         {accountConnected === false && (
           <div className="capture-account-prompt" role="status">

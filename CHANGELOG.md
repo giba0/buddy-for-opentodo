@@ -7,7 +7,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 ### Added
 
 - Quick Add commands, opened by typing `>`.
-- Note capture with `>n`: a one-line title, an optional Markdown editor opened with `Shift+Enter`, and projects and labels chosen from suggestions. An unsaved note stays while the companion is running.
+- Note capture with `>n`: a one-line title, an optional Markdown editor with live preview opened with `Shift+Enter`, and projects and labels chosen from suggestions. An unsaved note stays while the companion is running.
 
 ### Changed
 

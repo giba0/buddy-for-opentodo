@@ -76,7 +76,7 @@ button:disabled { cursor: wait; opacity: .58; }
 [data-hue="violet"] { --hue: oklch(0.5413 0.2466 293.01); }
 [data-hue="pink"] { --hue: oklch(0.5916 0.218 0.58); }
 
-.capture-root { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; height: 100vh; place-items: center; padding: 14px; background: transparent; color: var(--text); }
+.capture-root { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; height: 100vh; align-content: start; justify-items: center; padding: 14px; background: transparent; color: var(--text); }
 .capture-card { position: relative; width: 100%; max-height: 100%; overflow: visible; border: 1px solid var(--border); border-radius: 14px; background: #fff; box-shadow: 0 6px 16px -2px oklch(0.2126 0.03 265 / 0.18), 0 1px 4px oklch(0.2126 0.03 265 / 0.08); }
 /* The card cannot clip (the suggestion list overflows it), so its edge rows round themselves. */
 .capture-card > :first-child { border-top-left-radius: 13px; border-top-right-radius: 13px; }
@@ -93,7 +93,7 @@ button:disabled { cursor: wait; opacity: .58; }
 .capture-tint { position: absolute; z-index: 0; inset: 0; display: flex; align-items: center; overflow: hidden; pointer-events: none; white-space: pre; }
 .capture-tint-text { display: inline-block; min-width: 100%; color: transparent; font-size: 18px; font-weight: 450; letter-spacing: -.01em; white-space: pre; }
 .capture-tint mark { border-radius: 3px; background: var(--hue-soft); color: transparent; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.capture-suggestions-popover { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: min(380px, calc(100vw - 120px)); max-height: 128px; overflow: auto; overscroll-behavior: contain; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: #fff; box-shadow: 0 8px 20px -4px oklch(0.2126 0.03 265 / 0.2), 0 1px 4px oklch(0.2126 0.03 265 / 0.08); }
+.capture-suggestions-popover { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: min(380px, calc(100vw - 120px)); max-height: 240px; overflow: auto; overscroll-behavior: contain; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: #fff; box-shadow: 0 8px 20px -4px oklch(0.2126 0.03 265 / 0.2), 0 1px 4px oklch(0.2126 0.03 265 / 0.08); }
 .capture-suggestions-list { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none; }
 .capture-suggestion-option { display: flex; width: 100%; min-height: 29px; align-items: center; gap: 10px; padding: 4px 9px; border: 0; border-radius: 7px; background: transparent; color: var(--text); text-align: left; }
 .capture-suggestion-option:hover, .capture-suggestion-option[aria-selected="true"] { background: var(--sunken); }
@@ -123,18 +123,21 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .capture-suggestion-option kbd { min-width: 28px; }
 .capture-mode-badge { flex: 0 0 auto; padding: 3px 9px; border-radius: 999px; background: color-mix(in oklab, var(--accent) 12%, white); color: var(--accent); font-size: 12px; font-weight: 650; }
 .note-composer { display: flex; min-height: 0; flex-direction: column; }
-.capture-card:has(.note-composer[data-expanded="true"]) { display: flex; height: 100%; flex-direction: column; }
-.note-composer[data-expanded="true"] { flex: 1; }
-/* Without a bounded row a long note would push the footer out of the window. */
-.capture-root:has(.note-composer[data-expanded="true"]) { grid-template-rows: minmax(0, 1fr); }
-.note-editor { flex: 1; min-height: 0; border-top: 1px solid var(--border); }
+/* 342px fills the 520px window below the title row and above the footer. */
+.note-editor-slot { height: 342px; overflow: hidden; border-top: 1px solid var(--border); animation: note-editor-open 220ms cubic-bezier(.2, .8, .2, 1); }
+@keyframes note-editor-open { from { height: 0; opacity: 0; } }
+.note-editor { height: 100%; }
 .note-editor .cm-editor { height: 100%; background: transparent; color: var(--text); font-size: 14px; }
 .note-editor .cm-editor.cm-focused { outline: 0; }
 .note-editor .cm-scroller { overflow: auto; font-family: inherit; line-height: 1.6; }
 .note-editor .cm-content { padding: 12px 18px; caret-color: var(--accent); }
 .note-editor .cm-line { padding: 0; }
 .note-editor .cm-placeholder { color: var(--faint); }
-.note-composer[data-expanded="true"] .capture-preview { flex: 0 0 auto; border-top: 1px solid var(--border); padding-top: 6px; padding-left: 18px; }
+.note-composer[data-expanded="true"] .capture-preview { border-top: 1px solid var(--border); padding-top: 6px; padding-left: 18px; }
+.cm-preview-bullet { color: var(--muted); }
+.cm-preview-rule { display: inline-block; width: 100%; border-top: 1px solid var(--border); vertical-align: middle; }
+.cm-preview-task { width: 14px; height: 14px; margin: 0 8px 0 0; accent-color: var(--accent); vertical-align: -2px; }
+.cm-preview-quote { border-left: 3px solid var(--border); padding-left: 10px !important; color: var(--muted); }
 
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
 

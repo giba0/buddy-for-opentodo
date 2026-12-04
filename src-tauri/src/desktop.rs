@@ -16,7 +16,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
-    AppHandle, LogicalSize, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 #[cfg(target_os = "macos")]
 use tauri_nspanel::{
@@ -40,8 +40,9 @@ const SETUP_WINDOW: &str = "main";
 const SETTINGS_WINDOW: &str = "desktop-settings";
 const CAPTURE_WINDOW: &str = "capture";
 const CAPTURE_WIDTH: f64 = 760.0;
-const CAPTURE_HEIGHT: f64 = 240.0;
-const CAPTURE_EXPANDED_HEIGHT: f64 = 520.0;
+// Tall enough for the note editor. The window never resizes; the card animates inside
+// it and the unused area stays transparent.
+const CAPTURE_HEIGHT: f64 = 520.0;
 const SERVER_ORIGIN_FILE: &str = "server-origin.txt";
 const CAPTURE_SHORTCUT_FILE: &str = "quick-capture-shortcut.txt";
 const SHOW_MAIN_SHORTCUT_FILE: &str = "show-main-window-shortcut.txt";
@@ -200,23 +201,6 @@ pub fn open_note_in_pwa(
     let mut url = current_server_origin(&state)?;
     url.set_path(&format!("/notes/{note_id}"));
     open_external_url(&url)
-}
-
-/// Makes room for the note editor, or returns to the compact palette.
-#[tauri::command]
-pub fn set_capture_expanded(window: WebviewWindow, expanded: bool) -> Result<(), String> {
-    if window.label() != CAPTURE_WINDOW {
-        return Err("Only Quick Add can resize its window.".into());
-    }
-    let height = if expanded {
-        CAPTURE_EXPANDED_HEIGHT
-    } else {
-        CAPTURE_HEIGHT
-    };
-    window
-        .set_size(LogicalSize::new(CAPTURE_WIDTH, height))
-        .and_then(|_| window.center())
-        .map_err(|_| "Could not resize Quick Add".to_owned())
 }
 
 #[tauri::command]

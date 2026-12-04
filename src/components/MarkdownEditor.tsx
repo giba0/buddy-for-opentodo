@@ -5,6 +5,7 @@ import { Compartment, EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { useEffect, useRef } from "react";
+import { livePreview } from "./livePreview";
 
 const highlightStyle = HighlightStyle.define([
   { tag: tags.heading1, fontSize: "1.35em", fontWeight: "700" },
@@ -54,6 +55,7 @@ export default function MarkdownEditor({ value, readOnly, onChange, onSave }: Ma
           // The language alone leaves out the HTML, CSS and JavaScript grammars that markdown() bundles.
           new LanguageSupport(markdownLanguage),
           syntaxHighlighting(highlightStyle),
+          livePreview,
           EditorView.lineWrapping,
           placeholder("Write in Markdown…"),
           EditorView.contentAttributes.of({ "aria-label": "Note body", spellcheck: "true" }),

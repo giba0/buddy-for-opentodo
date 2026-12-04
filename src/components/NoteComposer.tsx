@@ -5,7 +5,8 @@ import { removeToken } from "./commands";
 import { MOD_KEY } from "./platform";
 import { SuggestionList } from "./SuggestionList";
 
-const MarkdownEditor = lazy(() => import("./MarkdownEditor"));
+const loadEditor = () => import("./MarkdownEditor");
+const MarkdownEditor = lazy(loadEditor);
 
 const MAX_BODY_CHARACTERS = 20_000;
 const MAX_LABELS = 8;
@@ -37,6 +38,10 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
   const matches = token && token.start !== closedAt && suggestions ? suggestionsForToken(token, suggestions) : [];
   const activeMatch = Math.min(activeIndex, matches.length - 1);
   const tooLong = body.length > MAX_BODY_CHARACTERS;
+  const hasDetails = Boolean(status || tooLong || project || labels.length > 0);
+
+  // Fetch the editor ahead of time so opening it does not stall the animation.
+  useEffect(() => void loadEditor(), []);
 
   function changed() {
     // A different note needs a different idempotency key.
@@ -53,12 +58,6 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
     // Expanding hands focus to the editor instead.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  useEffect(() => {
-    if (!expanded) return;
-    void invoke("set_capture_expanded", { expanded: true }).catch(() => undefined);
-    return () => void invoke("set_capture_expanded", { expanded: false }).catch(() => undefined);
-  }, [expanded]);
 
   useEffect(() => {
     const handleEscape = (event: globalThis.KeyboardEvent) => {
@@ -219,11 +218,14 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
       </div>
 
       {expanded && (
-        <Suspense fallback={<div className="note-editor" />}>
-          <MarkdownEditor value={body} readOnly={saving} onChange={(next) => { changed(); setBody(next); }} onSave={(open) => void save(open)} />
-        </Suspense>
+        <div className="note-editor-slot">
+          <Suspense fallback={null}>
+            <MarkdownEditor value={body} readOnly={saving} onChange={(next) => { changed(); setBody(next); }} onSave={(open) => void save(open)} />
+          </Suspense>
+        </div>
       )}
 
+      {(!expanded || hasDetails) && (
       <div className="capture-preview" aria-live="polite">
         {status || tooLong ? (
           <p className="capture-inline-error">
@@ -236,6 +238,7 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
           </div>
         )}
       </div>
+      )}
 
       <footer className="capture-footer">
         {expanded ? (
