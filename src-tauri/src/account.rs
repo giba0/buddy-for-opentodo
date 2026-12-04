@@ -33,6 +33,10 @@ pub enum AccountRestoreResult {
 struct AccountLocator {
     server_url: String,
     user_id: String,
+    #[serde(default)]
+    scope: Option<String>,
+    #[serde(default)]
+    encrypted: Option<bool>,
 }
 
 #[cfg(target_os = "macos")]
@@ -80,10 +84,22 @@ pub async fn connect(input: &str, token: &str) -> Result<ConnectionResult, Strin
         ));
     }
     let account = AccountInfo::from_json(&body).map_err(str::to_owned)?;
+    if account.encryption.enabled {
+        return Err(
+            "End-to-end encrypted accounts are not supported by this companion yet. Use the OpenTodo PWA.".into(),
+        );
+    }
+    if account.auth.scope != "full" {
+        return Err(
+            "This companion needs an API token with full access. Create one in OpenTodo settings and try again.".into(),
+        );
+    }
     save_token(origin.as_str(), &account.user.id, token)?;
     let locator = AccountLocator {
         server_url: origin.as_str().to_owned(),
         user_id: account.user.id.clone(),
+        scope: Some(account.auth.scope.clone()),
+        encrypted: Some(account.encryption.enabled),
     };
     save_locator(&locator)?;
     Ok(ConnectionResult {
@@ -94,7 +110,7 @@ pub async fn connect(input: &str, token: &str) -> Result<ConnectionResult, Strin
     })
 }
 
-pub async fn restore_account() -> AccountRestoreResult {
+pub fn restore_account() -> AccountRestoreResult {
     let locator = match load_locator() {
         Ok(Some(locator)) => locator,
         Ok(None) => return AccountRestoreResult::NoSavedAccount,
@@ -123,7 +139,7 @@ pub async fn restore_account() -> AccountRestoreResult {
             };
         }
     };
-    let token = match String::from_utf8(token) {
+    let _token = match String::from_utf8(token) {
         Ok(token) => token,
         Err(_) => {
             return AccountRestoreResult::NeedsReconnect {
@@ -132,86 +148,41 @@ pub async fn restore_account() -> AccountRestoreResult {
             };
         }
     };
-    let client = reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(10))
-        .build();
-    let client = match client {
-        Ok(client) => client,
-        Err(_) => {
-            return AccountRestoreResult::Unavailable {
-                server_url: Some(origin.as_str().to_owned()),
-                message: "Could not initialize the secure connection".into(),
+    let (scope, encrypted) = match (locator.scope, locator.encrypted) {
+        (Some(scope), Some(encrypted)) => (scope, encrypted),
+        _ => {
+            return AccountRestoreResult::NeedsReconnect {
+                server_url: origin.as_str().to_owned(),
+                message: "Reconnect this account once to upgrade its secure account settings."
+                    .into(),
             };
         }
     };
-    let response = match account_request(&client, &origin, &token).send().await {
-        Ok(response) => response,
-        Err(error) => {
-            return AccountRestoreResult::Unavailable {
-                server_url: Some(origin.as_str().to_owned()),
-                message: describe_transport_error(error, &token),
-            };
-        }
-    };
-    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
-        return reconnect_after_unauthorized(origin.as_str());
-    }
-    if !response.status().is_success() {
-        return AccountRestoreResult::Unavailable {
-            server_url: Some(origin.as_str().to_owned()),
-            message: "Could not restore the saved OpenTodo account".into(),
+    if scope != "full" || encrypted {
+        return AccountRestoreResult::NeedsReconnect {
+            server_url: origin.as_str().to_owned(),
+            message: if encrypted {
+                "This companion does not support end-to-end encrypted accounts yet. Use the OpenTodo PWA.".into()
+            } else {
+                "This companion needs a full-access API token. Reconnect with a full-access token."
+                    .into()
+            },
         };
-    }
-    let body = match read_account_response(response).await {
-        Ok(body) => body,
-        Err(message) => {
-            return AccountRestoreResult::Unavailable {
-                server_url: Some(origin.as_str().to_owned()),
-                message,
-            };
-        }
-    };
-    let account = match AccountInfo::from_json(&body) {
-        Ok(account) => account,
-        Err(message) => {
-            return AccountRestoreResult::Unavailable {
-                server_url: Some(origin.as_str().to_owned()),
-                message: message.into(),
-            };
-        }
-    };
-    if account.user.id != locator.user_id {
-        return reconnect_after_identity_mismatch(origin.as_str());
     }
     AccountRestoreResult::Restored {
         account: ConnectionResult {
             server_url: origin.as_str().to_owned(),
-            account_id: account.user.id,
-            scope: account.auth.scope,
-            encrypted: account.encryption.enabled,
+            account_id: locator.user_id,
+            scope,
+            encrypted,
         },
     }
 }
 
-pub fn token_for_sync(origin: &str, user_id: &str) -> Result<String, String> {
+pub fn token_for_api(origin: &str, user_id: &str) -> Result<String, String> {
     let token = load_token(origin, user_id)?;
     String::from_utf8(token)
         .map_err(|_| "The saved credential is invalid. Reconnect this account.".into())
-}
-
-fn reconnect_after_unauthorized(server_url: &str) -> AccountRestoreResult {
-    AccountRestoreResult::NeedsReconnect {
-        server_url: server_url.to_owned(),
-        message: "The saved API token is no longer accepted. Enter it again to reconnect; the saved account identity was preserved.".into(),
-    }
-}
-
-fn reconnect_after_identity_mismatch(server_url: &str) -> AccountRestoreResult {
-    AccountRestoreResult::NeedsReconnect {
-        server_url: server_url.to_owned(),
-        message: "The saved credential resolved to a different account. Reconnect before using this account.".into(),
-    }
 }
 
 fn describe_transport_error(error: reqwest::Error, token: &str) -> String {
@@ -438,6 +409,8 @@ mod tests {
         let locator = AccountLocator {
             server_url: "https://example.test".into(),
             user_id: "user-123".into(),
+            scope: Some("full".into()),
+            encrypted: Some(false),
         };
         let encoded = serde_json::to_vec(&locator).unwrap();
         let decoded: AccountLocator = serde_json::from_slice(&encoded).unwrap();
@@ -459,31 +432,5 @@ mod tests {
             token_keychain_account("https://one.test", "user-a"),
             token_keychain_account("https://one.test", "user-b")
         );
-    }
-
-    #[test]
-    fn revoked_credentials_request_reconnection_and_preserve_saved_identity() {
-        let result = reconnect_after_unauthorized("https://example.test");
-        assert!(matches!(
-            result,
-            AccountRestoreResult::NeedsReconnect {
-                server_url,
-                message
-            } if server_url == "https://example.test"
-                && message.contains("saved account identity was preserved")
-        ));
-    }
-
-    #[test]
-    fn mismatched_identity_requests_reconnection_before_use() {
-        let result = reconnect_after_identity_mismatch("https://example.test");
-        assert!(matches!(
-            result,
-            AccountRestoreResult::NeedsReconnect {
-                server_url,
-                message
-            } if server_url == "https://example.test"
-                && message.contains("different account")
-        ));
     }
 }

@@ -1,46 +1,76 @@
 # OpenTodo Desktop
 
-[![Continuous integration](https://github.com/giba0/open-todo-desktop/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/giba0/open-todo-desktop/actions/workflows/ci.yml)
-[![Latest preview](https://img.shields.io/github/v/release/giba0/open-todo-desktop?include_prereleases&label=latest%20preview)](https://github.com/giba0/open-todo-desktop/releases)
+OpenTodo Desktop is an independent community companion for people who love OpenTodo. It keeps a native Quick Add palette, global shortcut, and system tray available while the full task workspace remains in the OpenTodo PWA.
 
-An independent desktop companion for OpenTodo, made by community members because we love the project.
+> **Unofficial community project.** OpenTodo Desktop is not made, maintained, sponsored, or endorsed by OpenTodo or its maintainers, and is not affiliated with them. We built it because we love OpenTodo.
 
-> **Unofficial community project.** OpenTodo Desktop is not made, maintained, sponsored, or endorsed by OpenTodo or its maintainers, and is not affiliated with them.
+## Project status
+
+The first companion preview is `v0.2.0-alpha.1`. The earlier `v0.1.0-alpha.9` installers contain the previous full-client architecture and do not include the companion described here.
+
+macOS is the primary runtime-validation platform. Windows and Linux remain targets, but a successful CI build does not prove runtime behavior on those systems. Linux X11 and Wayland also have separate window-manager behavior.
+
+## What the companion does
+
+- Opens a small floating Quick Add window from a configurable global shortcut or the system tray.
+- Sends the text to OpenTodo's official Quick Add parser, so dates, projects, labels, priorities, estimates, recurrence, and other supported syntax are interpreted by the server.
+- Creates the task through the OpenTodo HTTP API and can open that task in the configured OpenTodo address.
+- Keeps the API token in the operating system credential store.
+- Opens the full OpenTodo workspace in the user's default browser.
+
+The companion is not a desktop copy of the OpenTodo task interface. It does not currently store task data, synchronize a local task database, or queue captures while offline. The OpenTodo PWA remains the full workspace and owns its own offline and synchronization behavior. Native reminder delivery and the previous web-notification bridge are not part of this companion implementation.
+
+## Requirements
+
+- An OpenTodo server reachable over HTTPS with `GET /api/v1/me`, `POST /api/v1/quick-add/parse`, and `POST /api/v1/tasks`.
+- A full-access API token. Create it from OpenTodo's **Settings → Integrations → API tokens** screen.
+- An internet connection to preview and create tasks. The companion does not keep an offline task queue.
+
+End-to-end encrypted accounts are not supported by this companion. Use the OpenTodo PWA for those accounts.
+
+Opening a task launches its OpenTodo URL in the default browser. If the operating system or browser has the PWA installed and configured to handle that URL, it may open there; the companion does not detect or guarantee PWA installation.
+
+**Upgrade from alpha.9:** the previous build stored the complete OpenTodo web client and its local-first data in a WebView profile. This companion does not import that profile or recover unsynchronized changes. Before replacing or removing the old build, confirm its pending changes reached the server and keep the old application data until then.
 
 ## Download
 
-Download the latest preview from [GitHub Releases](https://github.com/giba0/open-todo-desktop/releases).
+Published installers are available from [GitHub Releases](https://github.com/giba0/open-todo-desktop/releases). The `0.2.0-alpha.1` release includes these assets:
 
-| Platform | Available packages |
+| Target | Release assets |
 | --- | --- |
-| macOS Apple silicon | DMG and app archive |
-| macOS Intel | DMG and app archive |
+| macOS Apple silicon and Intel | DMG and app archive |
 | Windows x64 | EXE and MSI |
 | Linux x64 | AppImage, DEB, and RPM |
 
-This is an early preview. macOS is the primary runtime validation platform. Windows and Linux packages are built by CI, but have not yet been runtime-validated by the project owner. macOS downloads use ad-hoc signing and are not notarized; Windows downloads are unsigned.
+macOS packages currently use ad-hoc signing and are not notarized. Windows packages are unsigned.
 
-**Storage notice for users upgrading from earlier desktop previews:** the bundled frontend uses a new, server-specific WebView origin and profile. You may need to sign in again. Unsynchronized local changes from earlier builds are not migrated automatically. Keep the previous app data intact until you have confirmed your changes reached your OpenTodo server.
+## Development
 
-## Features
+```sh
+npm ci
+npm run tauri -- dev
+```
 
-- The OpenTodo web client and its existing synchronization implementation.
-- A dedicated Quick Add window with a global shortcut and OpenTodo's natural-language parser.
-- System tray and menu-bar access.
-- Native desktop reminders.
-- OpenTodo workflows and keyboard shortcuts, including Vim conventions.
+Useful checks:
 
-The desktop app bundles a pinned OpenTodo frontend snapshot. Updating your server does not automatically update the desktop interface; desktop releases update it separately. The configured server provides API access and synchronization. This project does not claim complete feature parity or official support from OpenTodo.
+```sh
+npm run check
+npm run build
+cargo fmt --all -- --check
+cargo check --workspace
+```
+
+See [Contributing](CONTRIBUTING.md) and [Desktop Architecture](ARCHITECTURE.md) for engineering and platform details.
 
 ## Source and notices
 
-The bundled frontend is based on OpenTodo `v1.13.3`, commit [`3adf1696197f5f397c2428939b8702185e41f369`](https://github.com/OpenTodoApp/OpenTodo/tree/3adf1696197f5f397c2428939b8702185e41f369), and is licensed under AGPL-3.0-only. The corresponding source snapshot and desktop changes are included in [`upstream/opentodo/`](upstream/opentodo/); see its [license](upstream/opentodo/LICENSE) and [source notes](upstream/opentodo/README.md).
+This repository still contains the OpenTodo v1.13.3 source snapshot used by the earlier alpha.9 architecture. It is retained as a historical source archive and is not compiled, loaded, or packaged by the companion. Its AGPL-3.0-only license and upstream notices remain with it; see [Third-party notices](THIRD_PARTY_NOTICES.md).
 
-The original desktop-shell code does not yet have a project-wide license. See [third-party notices](THIRD_PARTY_NOTICES.md) for the bundled frontend and icon notices. OpenTodo's name and visual identity identify the service this client connects to; they do not imply a partnership or endorsement. The OpenTodo-derived application icon has a separate notice in [`src-tauri/icons/LICENSE-OpenTodo.txt`](src-tauri/icons/LICENSE-OpenTodo.txt).
+The OpenTodo-derived application icon has a separate notice in [`src-tauri/icons/LICENSE-OpenTodo.txt`](src-tauri/icons/LICENSE-OpenTodo.txt). A project-wide license for original desktop-shell code has not yet been selected. Do not infer one from the archived frontend license.
 
 ## Contributing
 
-Ideas, bug reports, and contributions are welcome. Please include your operating system, app version, and steps to reproduce an issue. Remove API tokens and personal task content from screenshots and logs before sharing them.
+Ideas, bug reports, and contributions are welcome. Include the operating system, app version, and steps to reproduce an issue. Remove API tokens and personal task content from screenshots and logs before sharing them.
 
 - [Contribution guide](CONTRIBUTING.md)
 - [Desktop architecture and platform notes](ARCHITECTURE.md)

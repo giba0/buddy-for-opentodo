@@ -10,17 +10,14 @@ All authored artifacts, commit messages, PR titles, and descriptions must be in 
 
 ## Local development
 
-Install both locked frontend dependency trees from a clean checkout, then start the native Tauri app:
+Install the companion's locked frontend dependency tree from a clean checkout, then start the native Tauri app:
 
 ```sh
 npm ci
-npm ci --prefix upstream/opentodo/web
 npm run tauri -- dev
 ```
 
-The upstream web package has its own lockfile and is not installed by the root `npm ci`.
-
-The OpenTodo frontend source is pinned in `upstream/opentodo/`. Keep its upstream license and notices with the source. Never commit `node_modules`, generated build output, credentials, or personal task data. The `web/src/generated/` files are part of the build input and must remain available to a clean checkout; do not ignore or remove them unless the required upstream generation steps are added to CI.
+The OpenTodo v1.13.3 source under `upstream/opentodo/` is a historical archive from the earlier architecture. It is not built by the companion. Preserve its license and notices if changing that archive. Never commit `node_modules`, generated build output, credentials, API tokens, or personal task data.
 
 ## Commits
 
@@ -53,9 +50,9 @@ Use an imperative, specific English description. Mark incompatible public-contra
 
 A PR describes the problem, resulting behavior, validation, compatibility effects, and known limitations. Include screenshots or interaction evidence for visible UI changes. Name each tested OS; identify unavailable platform checks.
 
-GitHub Actions runs frontend checks and builds, Rust formatting, Clippy, workspace tests, and Tauri compilation on macOS, Windows, and Linux. Tagged releases build platform installers; see [Desktop Architecture](ARCHITECTURE.md) for the matrix and validation limits. A passing package build does not prove runtime behavior on that operating system. Report the exact checks you ran and their results.
+GitHub Actions runs companion frontend checks and builds, Rust formatting, Clippy, workspace tests, and Tauri compilation on macOS, Windows, and Linux. Tagged releases build platform installers; see [Desktop Architecture](ARCHITECTURE.md) for the matrix and validation limits. A passing package build does not prove runtime behavior on that operating system. Report the exact checks you ran and their results.
 
-Never commit secrets, customer data, generated build output, or ignored planning documents. Commit lockfiles once dependency manifests exist. Public code reuse requires a license and attribution review of the exact source revision.
+Never commit secrets, customer data, generated build output, or ignored planning documents. Commit lockfiles once dependency manifests exist. Public code reuse requires a license and attribution review of the exact source revision. Do not copy upstream UI source into the active companion without a separate license and architecture review.
 
 ## Completion
 

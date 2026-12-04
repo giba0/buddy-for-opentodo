@@ -1,21 +1,32 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 export function ServerConnection() {
   const [serverUrl, setServerUrl] = useState("");
+  const [token, setToken] = useState("");
   const [message, setMessage] = useState("");
   const [connecting, setConnecting] = useState(false);
+
+  useEffect(() => {
+    void invoke<string | null>("get_saved_server_url")
+      .then((savedUrl) => {
+        if (savedUrl) setServerUrl(savedUrl);
+      })
+      .catch(() => setMessage("Could not load the saved server address."));
+  }, []);
 
   async function connect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (connecting) return;
 
     setConnecting(true);
-    setMessage("Opening your OpenTodo server…");
+    setMessage("Verifying your API token…");
     try {
-      await invoke("connect_server", { url: serverUrl });
+      await invoke("connect_account", { url: serverUrl, token });
+      setToken("");
+      setMessage("Connected. Quick Add is available from the system tray and global shortcut.");
     } catch (error) {
-      setMessage(typeof error === "string" ? error : "Could not open this OpenTodo server.");
+      setMessage(typeof error === "string" ? error : "Could not connect this OpenTodo account.");
     } finally {
       setConnecting(false);
     }
@@ -25,16 +36,16 @@ export function ServerConnection() {
     <main className="setup-shell">
       <section className="setup-card" aria-labelledby="setup-title">
         <div className="setup-brand">
-          <span className="setup-mark" aria-hidden="true">O</span>
-          <span>OPENTODO DESKTOP</span>
+          <span className="setup-mark" aria-hidden="true">✓</span>
+          <span>OPENTODO COMPANION</span>
           <span className="setup-unofficial">UNOFFICIAL</span>
         </div>
         <header className="page-header">
-          <h1 id="setup-title">Connect to your OpenTodo server</h1>
-          <p>Use your own server to open the full OpenTodo experience in a native desktop window.</p>
+          <h1 id="setup-title">Connect your OpenTodo account</h1>
+          <p>Keep OpenTodo in your menu bar and capture tasks from anywhere. Your full task workspace stays in the OpenTodo PWA.</p>
         </header>
         <form className="setup-form" onSubmit={connect}>
-          <label htmlFor="server-url">Server address</label>
+          <label htmlFor="server-url">OpenTodo server</label>
           <input
             id="server-url"
             type="url"
@@ -45,13 +56,24 @@ export function ServerConnection() {
             spellCheck={false}
             required
           />
-          <p className="setup-hint">Enter the HTTPS server address only. Sign-in, tasks, and synchronization stay on your OpenTodo server.</p>
-          <button type="submit" disabled={connecting}>
-            {connecting ? "Connecting…" : "Continue to OpenTodo"}
+          <label htmlFor="api-token">Full-access API token</label>
+          <input
+            id="api-token"
+            type="password"
+            placeholder="ot_…"
+            value={token}
+            onChange={(event) => setToken(event.currentTarget.value)}
+            autoComplete="off"
+            spellCheck={false}
+            required
+          />
+          <p className="setup-hint">Create a full-access token in OpenTodo under Settings → Integrations → API tokens. The token is stored in your system credential manager and is never sent to the webview after connection.</p>
+          <button type="submit" disabled={connecting || !token.trim()}>
+            {connecting ? "Connecting…" : "Verify and connect"}
           </button>
         </form>
         <p className="setup-status" role="status" aria-live="polite">{message}</p>
-        <footer className="setup-footer">An independent community project built because its owner loves OpenTodo. Not affiliated with or endorsed by OpenTodo.</footer>
+        <footer className="setup-footer">An independent community project made because we love OpenTodo. Not affiliated with or endorsed by OpenTodo.</footer>
       </section>
     </main>
   );

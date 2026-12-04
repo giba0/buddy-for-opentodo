@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "desktop-settings",
+  "description": "Capability for desktop account and shortcut settings.",
+  "windows": ["desktop-settings"],
+  "permissions": [
+    "allow-account-settings",
+    "allow-shortcut-settings",
+    "core:default"
+  ]
+}

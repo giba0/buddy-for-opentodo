@@ -1,42 +1,68 @@
 # Desktop Architecture
 
-OpenTodo Desktop is an independent Tauri 2 application. Its Rust host owns native windows, global shortcuts, the tray, and a loopback web server. The task interface is a bundled OpenTodo frontend snapshot, not a remote page or a second desktop-only task implementation.
+OpenTodo Desktop is an independent Tauri 2 companion for macOS, Windows, and Linux. It provides a native floating capture surface and desktop shortcuts; the configured OpenTodo server remains the source of truth for tasks and synchronization. The full task workspace opens in the user's browser or installed PWA.
 
-## Bundled OpenTodo frontend
+## Runtime shape
 
-The repository includes the OpenTodo web source from release `v1.13.3`, upstream commit [`3adf1696197f5f397c2428939b8702185e41f369`](https://github.com/OpenTodoApp/OpenTodo/tree/3adf1696197f5f397c2428939b8702185e41f369). The source is in `upstream/opentodo/` and its license and notices must remain with it. Desktop-specific changes are made in this copy and are visible in this repository's history.
+```mermaid
+flowchart LR
+  TRAY[System tray] --> SHELL[Rust and Tauri shell]
+  HOTKEY[Global shortcuts] --> SHELL
+  SHELL --> PALETTE[Local Quick Add palette]
+  PALETTE --> IPC[Typed Tauri commands]
+  IPC --> RUST[OpenTodo API client in Rust]
+  RUST --> API[Configured OpenTodo HTTPS API]
+  API --> DATA[Server task state and synchronization]
+  SHELL --> BROWSER[Default browser or installed PWA]
+  BROWSER --> WORKSPACE[Full OpenTodo workspace]
+```
 
-The frontend is pinned in the desktop repository. Updating the OpenTodo server does not replace these files or automatically update the desktop interface. To take an upstream frontend update, refresh the snapshot, review upstream changes, reapply or adapt the desktop-specific changes, and run the desktop validation before shipping. The upstream frontend currently uses AGPL-3.0-only; see [`upstream/opentodo/LICENSE`](upstream/opentodo/LICENSE).
+The root React/TypeScript/Vite application contains only account setup, desktop settings, and the capture palette. It is packaged as local Tauri assets. The companion does not load an OpenTodo website in its WebView, run a loopback proxy, bundle the upstream frontend, or embed the full task workspace.
 
-The desktop build runs the upstream frontend build and then packages its generated web assets as a Tauri resource. In development, the Rust host serves the generated assets from the checkout. The root Vite application is retained for first-run server setup and desktop settings.
+Rust owns native windows, the system tray, global shortcuts, credential access, and direct HTTPS requests to the configured OpenTodo API. TypeScript handles the compact palette and settings UI. The UI never receives the stored API token after account connection.
 
-## Local web origin and server access
+## Quick Add and API flow
 
-After server setup, the main window and Quick Add use a stable, server-specific `http://127.0.0.1:<port>` origin. Rust serves the bundled frontend there and proxies its `/api` and `/healthz` requests to the configured HTTPS server. The proxy binds to loopback, checks the local `Host` and browser `Origin`, keeps upstream credentials in the WebView cookie store, and rewrites cookie domains and same-server redirects for the local origin. It removes the cookie `Secure` attribute only on the loopback response because WebKit does not accept secure cookies from HTTP loopback origins on every supported macOS version; the Rust proxy still sends those cookies only to the configured HTTPS server. `HttpOnly`, `SameSite`, path, expiry, and other cookie attributes are preserved.
+1. A tray action or registered global shortcut shows the dedicated floating capture window. The main setup/settings window is not shown as part of this action.
+2. The palette loads active projects and labels through authenticated `GET /api/v1/projects` and `GET /api/v1/labels` requests. Rust returns only the names, IDs, colors, and project parent IDs needed for suggestions; the bearer token and other project data stay in Rust. Typing `#` or `@` at a word boundary opens a filtered list once matching data is ready; the palette shows no loading or empty-results panel. Arrow keys, Enter, Tab, and mouse selection insert OpenTodo's token syntax. For an explicitly selected label, Rust retains its server-validated ID so labels with spaces keep their identity; all other task interpretation stays with the OpenTodo parser.
+3. The palette sends the current line to `POST /api/v1/quick-add/parse`. It supplies the device's local date and time, renders the server's title and chips, and tints recognized text using the response's UTF-16 source ranges. The API currently returns a date chip whose range excludes a recognized time when both are combined; when the server also returns a due time, the palette aligns the server-produced title against the source line and tints a single unrepresented deletion only when the mapping is unambiguous. It does not interpret dates or times locally. While a new response is pending, stale chips and tints are hidden without a loading message or animation; the preview row stays fixed so the footer does not shift. The palette does not implement a competing natural-language parser.
+4. On submission, Rust parses the exact submitted text again, then creates the task with the returned task fields and an `Idempotency-Key`. The capture field remains focused and read-only during the request, and the submit control keeps its normal icon without a loading indicator.
+5. OpenTodo's parser returns some secondary actions separately. Rust creates new labels before assigning them, then applies reminders, elapsed-time entries, recognized links, and origin metadata through the documented API routes. If the task succeeds but an optional follow-up action fails, the palette reports a warning instead of pretending the whole operation succeeded.
+6. “Add and open” opens the task URL in the default browser. An installed PWA may handle that URL according to the user's operating-system and browser settings.
 
-Each server origin gets a distinct local port. This keeps browser storage, cookies, IndexedDB, and the upstream local-first task queue isolated by server. The new origin has a separate WebView storage profile from older desktop builds that loaded the HTTPS server directly; this implementation does not migrate unsent local work from that older profile. Those previous app data files are left untouched.
+The parser endpoint has a per-account request limit. Preview requests are debounced and stale responses are discarded. API requests use HTTPS, do not follow redirects, have bounded timeouts and response sizes, and redact credentials from displayed errors.
 
-Tauri grants the bundled main window only native notification permissions. The Quick Add window receives only the capture commands and window-hiding permission it needs. These remote-origin capabilities are registered at runtime for the exact loopback origin; there is no wildcard permission for arbitrary HTTPS sites.
+The API is the only task-write path in the companion. There is no local task database, replica, outbox, background sync loop, or offline capture queue. The OpenTodo PWA remains responsible for task viewing, full editing, notes, its own local-first storage, and its own synchronization behavior.
 
-## Quick Add
+## Account and security boundaries
 
-Quick Add is a dedicated, hidden-until-ready native window. A tray action or global shortcut reveals that window without navigating or showing the main application window. macOS uses a floating panel configured to join Spaces and support full-screen auxiliary use. Windows and Linux use a separate always-on-top, taskbar-hidden window; Linux X11 and Wayland compositors may apply different focus and stacking rules.
+- Account setup verifies the API token with `GET /api/v1/me` and requires a full-access token.
+- The companion rejects end-to-end encrypted accounts because its REST parser and direct task-write path cannot safely handle encrypted task data.
+- The token is saved in the platform credential manager (macOS Keychain; Windows and Linux use the configured keyring backend). The server origin and non-secret settings are stored in the application configuration directory.
+- Rust reads the token only when making API requests. Typed IPC returns account metadata but never returns the token or task lists.
+- Tauri capabilities are assigned by window label. Setup, settings, and capture each receive only their required commands. There is no arbitrary shell, filesystem, SQL, or network proxy command exposed to the WebView.
+- Server text and parser responses are untrusted. Task IDs and external URLs are validated before constructing a deep link or opening a browser URL.
 
-The capture screen mounts OpenTodo's upstream `AddPanel` and natural-language parser. Task creation uses OpenTodo's existing local-first operations and outbox, so capture does not implement a second parser or task API. The main window remains responsible for regular account sync. Capture waits for the main window's sign-in and account state; encrypted accounts must be unlocked in the main window first.
+The companion needs a network connection to preview and create tasks. The PWA may provide its own offline behavior when already installed and initialized, but the companion does not proxy captures to that local cache. API scope discovery and the minimum OpenTodo server version remain release-compatibility items.
 
-## Notifications
+## Windows and lifecycle
 
-The desktop host forwards supported OpenTodo notifications to the operating system where a native integration is available. Reminder scheduling and task data remain owned by OpenTodo. Native delivery, actions, and full-screen behavior depend on each operating system and require runtime validation on that platform.
+The hidden setup window appears on first connection. Settings and capture windows are created only when requested. The Quick Add window is a separate, borderless, always-on-top Tauri window. On macOS, the native panel joins Spaces and can appear as a full-screen auxiliary panel; AppKit operations run on the main thread. Windows and Linux use the platform WebView window behavior and require separate runtime validation. Linux X11 and Wayland may differ.
 
-## Synchronization and legacy code
+Closing a companion window hides it while the tray remains active. The tray exposes Quick Add, Open OpenTodo, Settings, and Quit. Global shortcuts are user-configurable and persisted separately. If the process exits, no local tasks or pending captures need recovery because the companion does not queue task writes.
 
-The active desktop interface uses the synchronization implementation bundled with the OpenTodo frontend. Rust-backed storage and synchronization code from an earlier prototype remains in the repository as historical fallback code; it is not the selected active synchronization path and must not be presented as complete or interoperable.
+## Current scope and known omissions
 
-## Build and platform status
+- Native reminder delivery is not included in the companion implementation. The prior native reminder bridge depended on the bundled OpenTodo frontend; it cannot intercept notifications from an external browser. A future native reminder feature must use a supported API or push integration and be designed separately.
+- The companion does not currently list or edit tasks, show dashboards, capture notes, or expose the full OpenTodo keyboard/Vim map. Those remain candidates for small companion tools that open the corresponding PWA destination.
+- Automatic detection of whether a server is installed as a PWA is not reliable across browsers and operating systems. The app opens a normal HTTPS URL and lets the system choose its handler.
+- The Rust synchronization prototype in `crates/sync` and its domain/storage crates remains historical fallback code. It is not included in the active desktop runtime and must not be extended as part of this REST-only companion.
 
-GitHub Actions runs frontend and Rust checks on macOS, Windows, and Linux. Tagged releases build these packages:
+The repository retains an AGPL-3.0-only OpenTodo v1.13.3 source snapshot from the previous architecture. It is not compiled or packaged. See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and [the OpenTodo source license](upstream/opentodo/LICENSE).
 
-From a clean checkout, install the root and bundled frontend dependency trees separately with `npm ci` and `npm ci --prefix upstream/opentodo/web`. Run the desktop app with `npm run tauri -- dev`.
+## Builds and platform validation
+
+GitHub Actions builds these targets:
 
 | Platform | Architectures | Release packages |
 | --- | --- | --- |
@@ -44,12 +70,8 @@ From a clean checkout, install the root and bundled frontend dependency trees se
 | Windows | x64 | EXE and MSI |
 | Linux | x64 | AppImage, DEB, and RPM |
 
-macOS is the primary runtime validation target. A successful CI build confirms compilation and packaging, not native runtime behavior. Windows and Linux require separate runtime validation; Linux X11 and Wayland are separate targets. macOS packages use ad-hoc signing and are not notarized; Windows packages are unsigned.
-
-## Version conversion for Windows installers
-
-The public app version follows SemVer. Windows MSI requires a four-part numeric version, so the release workflow maps prerelease channels to a numeric build component: alpha `0–19999`, beta `20000–39999`, release candidate `40000–59999`, and stable `65535`. A prerelease sequence must be between 1 and 19999. The public SemVer version remains unchanged in app metadata and release tags.
+macOS is the primary runtime-validation target. Windows and Linux build success is not runtime validation. macOS packages use ad-hoc signing and are not notarized; Windows packages are unsigned. The companion's low resource use is an objective, not a measured performance claim. Any benchmark must include the complete process tree and disclose hardware, OS, scenarios, and sample size.
 
 ## Licensing and branding
 
-OpenTodo Desktop is an unofficial community project and is not affiliated with or endorsed by OpenTodo or its maintainers. The bundled frontend is AGPL-3.0-only. The OpenTodo-derived application icon has its own license notice in [`src-tauri/icons/LICENSE-OpenTodo.txt`](src-tauri/icons/LICENSE-OpenTodo.txt). This repository does not yet publish a project-wide license for the desktop shell.
+OpenTodo Desktop is an unofficial community project and is not affiliated with or endorsed by OpenTodo or its maintainers. The archived OpenTodo frontend remains under AGPL-3.0-only, but it is not a runtime dependency. The OpenTodo-derived application icon has its own notice in [`src-tauri/icons/LICENSE-OpenTodo.txt`](src-tauri/icons/LICENSE-OpenTodo.txt). The project-wide license for original desktop-shell code remains undecided.

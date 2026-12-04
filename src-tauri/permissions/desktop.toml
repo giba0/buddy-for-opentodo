@@ -1,14 +1,19 @@
 [[permission]]
-identifier = "allow-local-commands"
-description = "Allow desktop commands in the local application windows."
-commands.allow = ["application_status", "get_capture_shortcut", "set_capture_shortcut", "get_show_main_shortcut", "set_show_main_shortcut", "connect_server", "check_server", "connect_account", "restore_account", "get_sync_status", "sync_now", "retry_blocked_sync", "list_inbox_tasks", "create_inbox_task", "update_inbox_task", "set_inbox_task_completed", "move_inbox_task_to_trash", "restore_inbox_task"]
+identifier = "allow-setup-commands"
+description = "Allow the account setup window to validate a server and save an API token."
+commands.allow = ["get_saved_server_url", "connect_account"]
 
 [[permission]]
-identifier = "allow-capture-window-commands"
-description = "Allow the capture window to report readiness, open OpenTodo, and open a newly created task."
-commands.allow = ["capture_window_ready", "show_main_window_from_capture", "open_task_in_main"]
+identifier = "allow-account-settings"
+description = "Allow desktop settings to view account metadata, open the PWA, and change accounts."
+commands.allow = ["get_account_status", "connect_account", "open_account_setup", "open_configured_pwa"]
 
 [[permission]]
-identifier = "allow-native-notifications"
-description = "Allow the main OpenTodo window to request native system notifications."
-commands.allow = ["show_native_notification"]
+identifier = "allow-shortcut-settings"
+description = "Allow desktop settings to read and update global shortcut preferences."
+commands.allow = ["get_capture_shortcut", "set_capture_shortcut", "get_show_main_shortcut", "set_show_main_shortcut"]
+
+[[permission]]
+identifier = "allow-capture-commands"
+description = "Allow the Quick Add window to preview and create tasks using OpenTodo."
+commands.allow = ["capture_window_ready", "capture_account_connected", "capture_suggestions", "preview_quick_add", "create_quick_add", "open_account_setup", "open_configured_pwa", "open_task_in_pwa", "dismiss_capture_window"]

@@ -18,38 +18,13 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            upstream/opentodo/web/package-lock.json
+          cache-dependency-path: package-lock.json
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.94.0
           components: rustfmt, clippy
       - run: npm ci
-      - run: npm ci --prefix upstream/opentodo/web
-      - name: Validate bundled OpenTodo source revision and notices
-        shell: bash
-        run: |
-          node --input-type=module <<'NODE'
-          import { readFileSync } from 'node:fs';
-
-          const revision = readFileSync('upstream/opentodo/SOURCE_REVISION', 'utf8');
-          const upstreamVersion = JSON.parse(readFileSync('upstream/opentodo/web/package.json', 'utf8')).version;
-          const upstreamLicense = readFileSync('upstream/opentodo/LICENSE', 'utf8');
-          const notices = readFileSync('THIRD_PARTY_NOTICES.md', 'utf8');
-
-          if (!/^Release: v\d+\.\d+\.\d+\nCommit: [a-f0-9]{40}\n$/.test(revision)) {
-            throw new Error('The bundled OpenTodo source revision metadata is malformed');
-          }
-          if (!revision.startsWith(`Release: v${upstreamVersion}\n`)) {
-            throw new Error(`Bundled source release does not match package version ${upstreamVersion}`);
-          }
-          if (!upstreamLicense.includes('GNU AFFERO GENERAL PUBLIC LICENSE') || !notices.includes('AGPL-3.0-only')) {
-            throw new Error('The bundled frontend license or third-party notices are missing');
-          }
-          NODE
       - run: npm run check
-      - run: npm --prefix upstream/opentodo/web test -- src/app/DesktopQuickCapture.test.tsx src/app/shortcuts/listeners.test.ts src/app/welcomeDialog.test.tsx
       - run: npm run build
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -88,9 +63,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            upstream/opentodo/web/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
@@ -106,9 +79,7 @@ jobs:
           targets: ${{ startsWith(matrix.platform, 'macos-') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - name: Install frontend dependencies
-        run: |
-          npm ci
-          npm ci --prefix upstream/opentodo/web
+        run: npm ci
 
       - name: Validate release tag and package versions
         env:
@@ -168,13 +139,15 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: OpenTodo Desktop ${{ github.ref_name }}
           releaseBody: |
-            This is an early preview of an unofficial OpenTodo Desktop client. It is not affiliated with or endorsed by OpenTodo.
+            This is an early preview of an unofficial OpenTodo Desktop companion. We built it because we love OpenTodo; it is not affiliated with or endorsed by OpenTodo or its maintainers.
 
-            This release bundles the modified OpenTodo web client v1.13.3 under AGPL-3.0-only. The corresponding source and desktop changes are available in the repository at this release tag, under `upstream/opentodo/`; third-party notices are in `THIRD_PARTY_NOTICES.md`. The license of the separate desktop shell has not yet been decided.
+            This companion uses OpenTodo's official Quick Add parser and REST API. It does not bundle the OpenTodo web frontend; the full task workspace remains in the OpenTodo PWA. The repository retains the v1.13.3 frontend source archive under AGPL-3.0-only, but it is not part of this binary. See `THIRD_PARTY_NOTICES.md` for source and icon notices. The project-wide license for original desktop-shell code has not yet been decided.
+
+            **Requirements:** an OpenTodo server with the required `/api/v1` routes, a full-access API token, and an internet connection to preview and create tasks. The token is stored in the operating-system credential store. End-to-end encrypted accounts are not supported by this companion. Task links open through the system's default browser handler.
 
             Download the installer for your operating system and architecture from the assets below. macOS builds use ad-hoc signing and are not notarized; Windows builds are unsigned. Linux and Windows packages are provided for community testing and have not been runtime-validated by the project owner.
 
-            **Upgrade note:** this release uses a new server-specific local WebView origin and profile. You may need to sign in again. Unsynchronized local changes from earlier desktop previews are not migrated automatically. Keep the previous application data intact until you have confirmed all changes reached your OpenTodo server.
+            **Upgrade note:** this release does not import unsynchronized task changes or browser storage from alpha.9, which used a bundled full-client architecture. Confirm all earlier changes reached your OpenTodo server before replacing or removing the old build.
           releaseDraft: false
           prerelease: ${{ contains(github.ref_name, '-') }}
           args: ${{ matrix.args }}

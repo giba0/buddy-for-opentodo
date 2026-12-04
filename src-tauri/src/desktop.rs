@@ -9,11 +9,11 @@ use std::{
     },
 };
 
+use opentodo_core::ServerOrigin;
 use reqwest::Url;
 #[cfg(target_os = "macos")]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
 use tauri::{
-    ipc::CapabilityBuilder,
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::TrayIconBuilder,
     AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
@@ -24,7 +24,6 @@ use tauri_nspanel::{
     WebviewWindowExt as PanelWindowExt,
 };
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
-use tauri_plugin_notification::NotificationExt;
 
 #[cfg(target_os = "macos")]
 tauri_nspanel::tauri_panel! {
@@ -37,7 +36,8 @@ tauri_nspanel::tauri_panel! {
     })
 }
 
-const MAIN_WINDOW: &str = "server-main";
+const SETUP_WINDOW: &str = "main";
+const SETTINGS_WINDOW: &str = "desktop-settings";
 const CAPTURE_WINDOW: &str = "capture";
 const SERVER_ORIGIN_FILE: &str = "server-origin.txt";
 const CAPTURE_SHORTCUT_FILE: &str = "quick-capture-shortcut.txt";
@@ -45,106 +45,8 @@ const SHOW_MAIN_SHORTCUT_FILE: &str = "show-main-window-shortcut.txt";
 const CAPTURE_ACTIVATION_SCRIPT: &str =
     "window.dispatchEvent(new Event('opentodo-desktop-activate-capture'));";
 
-const NOTIFICATION_BRIDGE_SCRIPT: &str = r#"
-(() => {
-  if (window.__openTodoNativeNotificationBridge) return;
-  window.__openTodoNativeNotificationBridge = true;
-
-  const existingShell = window.opentodoShell;
-  const existingCapabilities = Array.isArray(existingShell?.capabilities)
-    ? existingShell.capabilities
-    : [];
-  const nativeNotification = async (json) => {
-    let payload;
-    try {
-      payload = JSON.parse(json);
-    } catch {
-      return false;
-    }
-    if (!payload || typeof payload.title !== 'string' || typeof payload.body !== 'string') return false;
-    const invoke = window.__TAURI__?.core?.invoke;
-    if (typeof invoke !== 'function') {
-      console.error('The native OpenTodo notification command is unavailable.');
-      return false;
-    }
-    try {
-      await invoke('show_native_notification', { title: payload.title, body: payload.body });
-      return true;
-    } catch (error) {
-      console.error('Could not forward the OpenTodo reminder to a system notification.', error);
-      return false;
-    }
-  };
-  window.opentodoShell = {
-    ...existingShell,
-    bridge: 1,
-    platform: 'desktop',
-    app: '__APP_VERSION__',
-    capabilities: [...new Set([...existingCapabilities, 'native-notifications'])],
-    nativeNotification,
-  };
-
-  const seen = new Set();
-  let initialized = false;
-  const sendNativeNotification = async (title, body) => {
-    const bridge = window.opentodoShell?.nativeNotification;
-    if (typeof bridge !== 'function') return false;
-    return (await bridge(JSON.stringify({ title, body }))) === true;
-  };
-  const notifyServerNotification = async (kind) => {
-    const body = kind === 'assigned'
-      ? 'A task was assigned to you.'
-      : 'You have a new OpenTodo notification.';
-    await sendNativeNotification('OpenTodo', body);
-  };
-
-  const originalFetch = window.fetch.bind(window);
-  window.fetch = async (...args) => {
-    const response = await originalFetch(...args);
-    try {
-      const request = args[0] instanceof Request
-        ? args[0]
-        : new Request(args[0], args[1]);
-      const url = new URL(request.url, window.location.href);
-      if (request.method.toUpperCase() !== 'GET'
-        || url.pathname !== '/api/v1/notifications'
-        || !response.ok) return response;
-
-      const payload = await response.clone().json();
-      const notifications = Array.isArray(payload.notifications) ? payload.notifications : [];
-      if (!initialized) {
-        for (const notification of notifications) {
-          if (typeof notification.id === 'string') seen.add(notification.id);
-        }
-        initialized = true;
-        return response;
-      }
-
-      for (const notification of notifications) {
-        if (typeof notification.id !== 'string'
-          || notification.readAt != null
-          || seen.has(notification.id)) continue;
-        seen.add(notification.id);
-        await notifyServerNotification(notification.kind);
-      }
-      while (seen.size > 500) seen.delete(seen.values().next().value);
-    } catch {
-      // Notification forwarding must never change the upstream request result.
-    }
-    return response;
-  };
-})();
-"#;
-
-fn notification_bridge_script() -> String {
-    NOTIFICATION_BRIDGE_SCRIPT.replace("__APP_VERSION__", env!("CARGO_PKG_VERSION"))
-}
-
 pub struct DesktopState {
     server_origin: Mutex<Option<Url>>,
-    local_web_origin: Mutex<Option<Url>>,
-    local_web_server_origin: Mutex<Option<Url>>,
-    local_web_task: Mutex<Option<tauri::async_runtime::JoinHandle<()>>>,
     capture_ready: AtomicBool,
     capture_requested: AtomicBool,
     #[cfg(target_os = "macos")]
@@ -158,9 +60,6 @@ impl Default for DesktopState {
     fn default() -> Self {
         Self {
             server_origin: Mutex::new(None),
-            local_web_origin: Mutex::new(None),
-            local_web_server_origin: Mutex::new(None),
-            local_web_task: Mutex::new(None),
             capture_ready: AtomicBool::new(false),
             capture_requested: AtomicBool::new(false),
             #[cfg(target_os = "macos")]
@@ -177,106 +76,8 @@ pub fn get_capture_shortcut(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
 ) -> Result<String, String> {
-    if window.label() != "desktop-settings" {
-        return Err("Shortcut settings are available only in the desktop settings window.".into());
-    }
-    current_capture_shortcut_text(&state)
-}
-
-#[tauri::command]
-pub fn capture_window_ready(
-    app: AppHandle,
-    window: WebviewWindow,
-    state: State<'_, DesktopState>,
-) -> Result<(), String> {
-    if window.label() != CAPTURE_WINDOW {
-        return Err("Capture readiness can be reported only by the capture window.".into());
-    }
-    state.capture_ready.store(true, Ordering::Release);
-    if state.capture_requested.load(Ordering::Acquire) {
-        show_capture_panel_window(&app, &window)?;
-    }
-    Ok(())
-}
-
-#[tauri::command]
-pub fn show_main_window_from_capture(window: WebviewWindow, app: AppHandle) -> Result<(), String> {
-    if window.label() != CAPTURE_WINDOW {
-        return Err("The main window can be opened from the capture window only.".into());
-    }
-    show_main_window(&app);
-    Ok(())
-}
-
-#[tauri::command]
-pub fn open_task_in_main(
-    app: AppHandle,
-    window: WebviewWindow,
-    task_id: String,
-) -> Result<(), String> {
-    if window.label() != CAPTURE_WINDOW {
-        return Err("A task can be opened from the capture window only.".into());
-    }
-    let origin = current_local_web_origin(&app.state::<DesktopState>())?;
-    let task_id = task_id.trim();
-    if task_id.is_empty() || task_id.len() > 256 || task_id.chars().any(char::is_control) {
-        return Err("The task identifier is invalid.".into());
-    }
-    let mut url = origin.clone();
-    url.path_segments_mut()
-        .map_err(|_| "Could not prepare the OpenTodo task address")?
-        .pop_if_empty()
-        .push("task")
-        .push(task_id);
-
-    if let Some(main) = app.get_webview_window(MAIN_WINDOW) {
-        main.navigate(url)
-            .and_then(|_| main.show())
-            .and_then(|_| main.unminimize())
-            .and_then(|_| main.set_focus())
-            .map_err(|_| "Could not open the task in OpenTodo")?;
-    } else {
-        let main = build_local_window(&app, MAIN_WINDOW, url, &origin, false)?;
-        main.show()
-            .and_then(|_| main.set_focus())
-            .map_err(|_| "Could not open the task in OpenTodo")?;
-    }
-    Ok(())
-}
-
-#[tauri::command]
-pub fn show_native_notification(
-    app: AppHandle,
-    window: WebviewWindow,
-    title: String,
-    body: String,
-) -> Result<(), String> {
-    if window.label() != MAIN_WINDOW {
-        return Err("Native notifications are available only in the main OpenTodo window.".into());
-    }
-
-    let title: String = title.trim().chars().take(256).collect();
-    let body: String = body.trim().chars().take(1024).collect();
-    let title = if title.is_empty() {
-        "OpenTodo reminder".to_string()
-    } else {
-        title
-    };
-    let body = if body.is_empty() {
-        "An OpenTodo reminder is due.".to_string()
-    } else {
-        body
-    };
-
-    app.notification()
-        .builder()
-        .title(title)
-        .body(body)
-        .show()
-        .map_err(|error| {
-            eprintln!("Could not show a native OpenTodo notification: {error}");
-            "Could not show a native OpenTodo notification.".to_string()
-        })
+    ensure_settings_window(&window)?;
+    current_shortcut_text(&state.capture_shortcut)
 }
 
 #[tauri::command]
@@ -286,10 +87,7 @@ pub fn set_capture_shortcut(
     state: State<'_, DesktopState>,
     shortcut: String,
 ) -> Result<String, String> {
-    if window.label() != "desktop-settings" {
-        return Err("Shortcut settings are available only in the desktop settings window.".into());
-    }
-
+    ensure_settings_window(&window)?;
     replace_shortcut(
         &app,
         &state.capture_shortcut,
@@ -304,9 +102,7 @@ pub fn get_show_main_shortcut(
     window: WebviewWindow,
     state: State<'_, DesktopState>,
 ) -> Result<String, String> {
-    if window.label() != "desktop-settings" {
-        return Err("Shortcut settings are available only in the desktop settings window.".into());
-    }
+    ensure_settings_window(&window)?;
     current_shortcut_text(&state.show_main_shortcut)
 }
 
@@ -317,9 +113,7 @@ pub fn set_show_main_shortcut(
     state: State<'_, DesktopState>,
     shortcut: String,
 ) -> Result<String, String> {
-    if window.label() != "desktop-settings" {
-        return Err("Shortcut settings are available only in the desktop settings window.".into());
-    }
+    ensure_settings_window(&window)?;
     replace_shortcut(
         &app,
         &state.show_main_shortcut,
@@ -330,29 +124,138 @@ pub fn set_show_main_shortcut(
 }
 
 #[tauri::command]
-pub async fn connect_server(
+pub fn get_saved_server_url(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<Option<String>, String> {
+    ensure_connection_window(&window)?;
+    Ok(read_server_origin(&app).map(|origin| origin.to_string()))
+}
+
+#[tauri::command]
+pub fn open_account_setup(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+    if !matches!(window.label(), SETTINGS_WINDOW | CAPTURE_WINDOW) {
+        return Err("Account setup can be opened only from desktop settings or Quick Add.".into());
+    }
+    show_setup_window(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn open_configured_pwa(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+) -> Result<(), String> {
+    if !matches!(
+        window.label(),
+        CAPTURE_WINDOW | SETTINGS_WINDOW | SETUP_WINDOW
+    ) {
+        return Err("OpenTodo can be opened only from a desktop window.".into());
+    }
+    open_pwa_home(&state)
+}
+
+#[tauri::command]
+pub fn open_task_in_pwa(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    task_id: String,
+) -> Result<(), String> {
+    if window.label() != CAPTURE_WINDOW {
+        return Err("A task can be opened from Quick Add only.".into());
+    }
+    if task_id.is_empty()
+        || task_id.len() > 256
+        || !task_id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+    {
+        return Err("The task identifier is invalid.".into());
+    }
+    let mut url = current_server_origin(&state)?;
+    url.query_pairs_mut().append_pair("task", &task_id);
+    open_external_url(&url)
+}
+
+#[tauri::command]
+pub fn capture_window_ready(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, DesktopState>,
-    url: String,
 ) -> Result<(), String> {
-    if window.label() != "main" {
-        return Err("Server configuration is available only in the local setup window.".into());
+    if window.label() != CAPTURE_WINDOW {
+        return Err("Capture readiness can be reported only by Quick Add.".into());
     }
-
-    let origin = normalize_server_origin(&url)?;
-    let local_origin = ensure_local_web(&app, &state, origin.clone()).await?;
-    save_server_origin(&app, &origin)?;
-    set_server_origin(&state, origin.clone())?;
-
-    open_main_window(&app, &local_origin)?;
-    prepare_capture_window(&app, &local_origin)?;
-    window
-        .destroy()
-        .map_err(|_| "Could not close the setup window".to_string())
+    state.capture_ready.store(true, Ordering::Release);
+    if state.capture_requested.load(Ordering::Acquire) {
+        show_capture_panel_window(&app, &window)?;
+    }
+    Ok(())
 }
 
-pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+#[tauri::command]
+pub fn dismiss_capture_window(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+) -> Result<(), String> {
+    if window.label() != CAPTURE_WINDOW {
+        return Err("Only Quick Add can dismiss its window.".into());
+    }
+    state.capture_requested.store(false, Ordering::Release);
+    window
+        .hide()
+        .map_err(|_| "Could not dismiss Quick Add".to_owned())
+}
+
+pub fn dismiss_capture_window_from_native(
+    app: &AppHandle,
+    window: &WebviewWindow,
+) -> Result<(), String> {
+    if window.label() != CAPTURE_WINDOW {
+        return Err("Only Quick Add can be dismissed this way.".into());
+    }
+    app.state::<DesktopState>()
+        .capture_requested
+        .store(false, Ordering::Release);
+    window
+        .hide()
+        .map_err(|_| "Could not dismiss Quick Add".to_owned())
+}
+
+pub fn set_server_origin(
+    app: &AppHandle,
+    state: &DesktopState,
+    input: &str,
+) -> Result<String, String> {
+    let origin = ServerOrigin::parse(input).map_err(str::to_owned)?;
+    let url = Url::parse(origin.as_str()).map_err(|_| "The server URL is invalid.")?;
+    save_server_origin(app, &url)?;
+    *state
+        .server_origin
+        .lock()
+        .map_err(|_| "Could not update the configured server")? = Some(url.clone());
+    Ok(url.to_string())
+}
+
+pub fn complete_account_setup(app: &AppHandle, source_window: &str) {
+    if source_window == SETUP_WINDOW {
+        if let Some(window) = app.get_webview_window(SETUP_WINDOW) {
+            let _ = window.hide();
+        }
+        if app.get_webview_window(CAPTURE_WINDOW).is_some() {
+            show_capture_window(app);
+            if let Some(window) = app.get_webview_window(CAPTURE_WINDOW) {
+                let _ = window
+                    .eval("window.dispatchEvent(new Event('opentodo-desktop-account-connected'));");
+            }
+        }
+    }
+}
+
+pub fn initialize(
+    app: &mut tauri::App,
+    has_saved_account: bool,
+) -> Result<(), Box<dyn std::error::Error>> {
     let state = app.state::<DesktopState>();
     let stored_shortcut = read_capture_shortcut(app.handle())
         .and_then(|value| {
@@ -378,51 +281,20 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         .lock()
         .map_err(|_| std::io::Error::other("Could not initialize window shortcut settings"))? =
         Some(show_main_shortcut.clone());
-    if read_capture_shortcut(app.handle()).as_deref() != Some(stored_shortcut.as_str()) {
-        save_capture_shortcut(app.handle(), &stored_shortcut)?;
-    }
-    if read_shortcut(app.handle(), SHOW_MAIN_SHORTCUT_FILE).as_deref()
-        != Some(show_main_shortcut.as_str())
-    {
-        save_shortcut(app.handle(), SHOW_MAIN_SHORTCUT_FILE, &show_main_shortcut)?;
-    }
+    save_shortcut(app.handle(), CAPTURE_SHORTCUT_FILE, &stored_shortcut)?;
+    save_shortcut(app.handle(), SHOW_MAIN_SHORTCUT_FILE, &show_main_shortcut)?;
 
-    if let Some(origin) = read_server_origin(app.handle()) {
-        set_server_origin(&state, origin.clone()).map_err(std::io::Error::other)?;
-        let app_handle = app.handle().clone();
-        tauri::async_runtime::spawn(async move {
-            let state = app_handle.state::<DesktopState>();
-            match ensure_local_web(&app_handle, &state, origin).await {
-                Ok(local_origin) => {
-                    if let Err(error) = open_main_window(&app_handle, &local_origin) {
-                        eprintln!("Could not open the OpenTodo window: {error}");
-                        return;
-                    }
-                    if let Err(error) = prepare_capture_window(&app_handle, &local_origin) {
-                        eprintln!("Could not prepare quick capture: {error}");
-                    }
-                    if let Some(setup_window) = app_handle.get_webview_window("main") {
-                        let _ = setup_window.destroy();
-                    }
-                }
-                Err(error) => {
-                    eprintln!("Could not start the local OpenTodo interface: {error}");
-                    if let Some(setup_window) = app_handle.get_webview_window("main") {
-                        let _ = setup_window.show();
-                        let _ = setup_window.set_focus();
-                    }
-                }
-            }
-        });
-    } else if let Some(setup_window) = app.get_webview_window("main") {
-        let _ = setup_window.show();
-        let _ = setup_window.set_focus();
+    if !has_saved_account {
+        if let Some(setup_window) = app.get_webview_window(SETUP_WINDOW) {
+            let _ = setup_window.show();
+            let _ = setup_window.set_focus();
+        }
     }
 
     let capture_item = MenuItem::with_id(
         app,
         "quick-capture",
-        "Add Task",
+        "Quick Add",
         true,
         Some(stored_shortcut.as_str()),
     )?;
@@ -431,32 +303,19 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         .lock()
         .map_err(|_| std::io::Error::other("Could not initialize the tray shortcut label"))? =
         Some(capture_item.clone());
-    let before_navigation = PredefinedMenuItem::separator(app)?;
+    let before_open = PredefinedMenuItem::separator(app)?;
     let before_settings = PredefinedMenuItem::separator(app)?;
     let before_quit = PredefinedMenuItem::separator(app)?;
-    let show_item = MenuItem::with_id(app, "show-main", "Show OpenTodo", true, None::<&str>)?;
-    let inbox_item = MenuItem::with_id(app, "view-inbox", "Inbox", true, None::<&str>)?;
-    let today_item = MenuItem::with_id(app, "view-today", "Today", true, None::<&str>)?;
-    let upcoming_item = MenuItem::with_id(app, "view-upcoming", "Upcoming", true, None::<&str>)?;
-    let calendar_item = MenuItem::with_id(app, "view-calendar", "Calendar", true, None::<&str>)?;
-    let settings_item = MenuItem::with_id(
-        app,
-        "desktop-settings",
-        "Keyboard Shortcut Settings…",
-        true,
-        None::<&str>,
-    )?;
-    let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let open_item = MenuItem::with_id(app, "open-pwa", "Open OpenTodo", true, None::<&str>)?;
+    let settings_item =
+        MenuItem::with_id(app, "desktop-settings", "Settings…", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", "Quit OpenTodo Desktop", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
         &[
             &capture_item,
-            &before_navigation,
-            &show_item,
-            &inbox_item,
-            &today_item,
-            &upcoming_item,
-            &calendar_item,
+            &before_open,
+            &open_item,
             &before_settings,
             &settings_item,
             &before_quit,
@@ -465,7 +324,7 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     )?;
 
     let tray = TrayIconBuilder::with_id("main-tray")
-        .tooltip("OpenTodo Desktop (Unofficial)")
+        .tooltip("OpenTodo Companion (Unofficial)")
         .menu(&menu);
 
     #[cfg(target_os = "macos")]
@@ -499,314 +358,163 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     );
 
     tray.on_menu_event(|app, event| match event.id().as_ref() {
-        "show-main" => show_main_window(app),
         "quick-capture" => show_capture_window(app),
-        "view-inbox" => navigate_main_to(app, ""),
-        "view-today" => navigate_main_to(app, "today"),
-        "view-upcoming" => navigate_main_to(app, "upcoming"),
-        "view-calendar" => navigate_main_to(app, "calendar"),
+        "open-pwa" => open_pwa_home_from_tray(app),
         "desktop-settings" => open_desktop_settings(app),
         "quit" => app.exit(0),
         _ => {}
     })
     .build(app)?;
 
-    let shortcut = Shortcut::from_str(&stored_shortcut)?;
+    let capture_shortcut = Shortcut::from_str(&stored_shortcut)?;
     let show_main_shortcut = Shortcut::from_str(&show_main_shortcut)?;
     app.handle().plugin(
         tauri_plugin_global_shortcut::Builder::new()
             .with_handler(|app, shortcut, event| {
                 let state = app.state::<DesktopState>();
                 if app
-                    .get_webview_window("desktop-settings")
+                    .get_webview_window(SETTINGS_WINDOW)
                     .is_some_and(|window| window.is_focused().unwrap_or(false))
                 {
                     return;
                 }
-                let registered_shortcut = current_capture_shortcut(&state);
-                if event.state() == ShortcutState::Pressed {
-                    if registered_shortcut.as_ref() == Some(shortcut) {
-                        show_capture_window(app);
-                    } else if current_show_main_shortcut(&state).as_ref() == Some(shortcut) {
-                        show_main_window(app);
-                    }
+                if event.state() != ShortcutState::Pressed {
+                    return;
+                }
+                if current_capture_shortcut(&state).as_ref() == Some(shortcut) {
+                    show_capture_window(app);
+                } else if current_show_main_shortcut(&state).as_ref() == Some(shortcut) {
+                    open_pwa_home_from_tray(app);
                 }
             })
             .build(),
     )?;
-    if let Err(error) = app.global_shortcut().register(shortcut) {
-        eprintln!("Could not register the quick-capture shortcut: {error}");
+    if let Err(error) = app.global_shortcut().register(capture_shortcut) {
+        eprintln!("Could not register the Quick Add shortcut: {error}");
     }
     if let Err(error) = app.global_shortcut().register(show_main_shortcut) {
-        eprintln!("Could not register the show-OpenTodo shortcut: {error}");
+        eprintln!("Could not register the OpenTodo shortcut: {error}");
     }
 
     Ok(())
 }
 
-fn show_main_window(app: &AppHandle) {
-    let state = app.state::<DesktopState>();
-    let Ok(origin) = current_local_web_origin(&state) else {
-        if let Some(window) = app.get_webview_window("main") {
-            let _ = window.show();
-            let _ = window.set_focus();
-        }
-        return;
-    };
-
-    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+pub fn show_setup_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(SETUP_WINDOW) {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
-    } else if let Err(error) = open_main_window(app, &origin) {
-        eprintln!("Could not open the OpenTodo window: {error}");
     }
 }
 
-fn navigate_main_to(app: &AppHandle, route: &str) {
+pub fn show_capture_window(app: &AppHandle) {
     let state = app.state::<DesktopState>();
-    let Ok(origin) = current_local_web_origin(&state) else {
-        show_main_window(app);
-        return;
-    };
-    let Ok(url) = origin.join(route) else {
-        return;
-    };
-
-    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-        let _ = window.navigate(url);
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-    } else if open_main_window(app, &origin).is_ok() {
-        if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-            let _ = window.navigate(url);
-            let _ = window.set_focus();
-        }
-    }
-}
-
-fn open_desktop_settings(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("desktop-settings") {
-        let _ = window.show();
-        let _ = window.set_focus();
-        return;
-    }
-
-    let window = WebviewWindowBuilder::new(
-        app,
-        "desktop-settings",
-        WebviewUrl::App("index.html".into()),
-    )
-    .title("OpenTodo Desktop Settings")
-    .inner_size(840.0, 500.0)
-    .min_inner_size(840.0, 500.0)
-    .resizable(false)
-    .initialization_script("window.__OPEN_TODO_DESKTOP_SETTINGS__ = true;")
-    .build();
-
-    if let Err(error) = window {
-        eprintln!("Could not open desktop settings: {error}");
-    }
-}
-
-fn show_capture_window(app: &AppHandle) {
-    let state = app.state::<DesktopState>();
-    let origin = match current_local_web_origin(&state) {
-        Ok(origin) => origin,
-        Err(_) => {
-            let server_is_configured = state
-                .server_origin
-                .lock()
-                .ok()
-                .is_some_and(|origin| origin.is_some());
-            if server_is_configured {
-                // Startup is still preparing the loopback frontend. Keep the
-                // request pending so readiness reveals only the capture window.
-                state.capture_requested.store(true, Ordering::Release);
-                return;
-            }
-            show_main_window(app);
-            return;
-        }
-    };
-
+    state.capture_requested.store(true, Ordering::Release);
     if let Some(window) = app.get_webview_window(CAPTURE_WINDOW) {
-        state.capture_requested.store(true, Ordering::Release);
         if state.capture_ready.load(Ordering::Acquire) {
             if let Err(error) = show_capture_panel_window(app, &window) {
-                eprintln!("Could not show quick capture: {error}");
-                return;
+                eprintln!("Could not show Quick Add: {error}");
             }
         }
         return;
     }
 
     state.capture_ready.store(false, Ordering::Release);
-    state.capture_requested.store(true, Ordering::Release);
-    if let Err(error) = build_local_window(app, CAPTURE_WINDOW, capture_url(&origin), &origin, true)
-    {
-        eprintln!("Could not open quick capture: {error}");
-    }
-}
+    #[cfg(target_os = "macos")]
+    state
+        .capture_panel_configured
+        .store(false, Ordering::Release);
 
-fn open_main_window(app: &AppHandle, origin: &Url) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
-        window
-            .navigate(origin.clone())
-            .and_then(|_| window.show())
-            .and_then(|_| window.unminimize())
-            .and_then(|_| window.set_focus())
-            .map_err(|_| "Could not focus the OpenTodo window")?;
-        return Ok(());
-    }
-
-    let window = build_local_window(app, MAIN_WINDOW, origin.clone(), origin, false)?;
-    window
-        .show()
-        .and_then(|_| window.unminimize())
-        .and_then(|_| window.set_focus())
-        .map_err(|_| "Could not focus the OpenTodo window".to_string())
-}
-
-fn prepare_capture_window(app: &AppHandle, origin: &Url) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window(CAPTURE_WINDOW) {
-        let state = app.state::<DesktopState>();
-        state.capture_ready.store(false, Ordering::Release);
-        window
-            .navigate(capture_url(origin))
-            .map_err(|_| "Could not prepare quick capture")?;
-        return Ok(());
-    }
-    let state = app.state::<DesktopState>();
-    state.capture_ready.store(false, Ordering::Release);
-    build_local_window(app, CAPTURE_WINDOW, capture_url(origin), origin, true)?;
-    Ok(())
-}
-
-fn build_local_window(
-    app: &AppHandle,
-    label: &str,
-    url: Url,
-    origin: &Url,
-    capture: bool,
-) -> Result<WebviewWindow, String> {
-    let allowed_origin = origin.origin();
-    let mut builder = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url))
-        .title(if capture { "Quick Capture" } else { "OpenTodo" })
-        .on_navigation(move |next| {
-            if next.origin() == allowed_origin {
-                return true;
-            }
-            open_external_url(next);
-            false
-        })
-        .on_new_window(|next, _features| {
-            open_external_url(&next);
-            tauri::webview::NewWindowResponse::Deny
-        });
-
-    if !capture {
-        builder = builder.initialization_script(notification_bridge_script());
-    }
-
-    if capture {
-        builder = builder
-            .inner_size(760.0, 300.0)
-            .min_inner_size(680.0, 300.0)
-            .max_inner_size(920.0, 620.0)
+    let result =
+        WebviewWindowBuilder::new(app, CAPTURE_WINDOW, WebviewUrl::App("index.html".into()))
+            .title("OpenTodo Quick Add")
+            .inner_size(760.0, 240.0)
+            .min_inner_size(680.0, 220.0)
+            .max_inner_size(920.0, 520.0)
             .resizable(false)
             .decorations(false)
             .transparent(true)
             .always_on_top(true)
             .skip_taskbar(true)
             .visible(false)
-            .center();
-    } else {
-        builder = builder
-            .inner_size(1360.0, 900.0)
-            .min_inner_size(900.0, 600.0);
-    }
+            .center()
+            .initialization_script("window.__OPEN_TODO_DESKTOP_CAPTURE__ = true;")
+            .build();
 
-    let window = builder
-        .build()
-        .map_err(|_| "Could not create an OpenTodo window")?;
-    if capture {
-        configure_capture_panel(app, &window)?;
-    } else {
-        #[cfg(target_os = "windows")]
-        install_windows_web_notification_handler(&window)?;
+    match result {
+        Ok(window) => {
+            if let Err(error) = configure_capture_panel(app, &window) {
+                eprintln!("Could not configure Quick Add: {error}");
+            }
+        }
+        Err(error) => {
+            state.capture_requested.store(false, Ordering::Release);
+            eprintln!("Could not create Quick Add: {error}");
+        }
     }
-    Ok(window)
 }
 
-#[cfg(target_os = "windows")]
-fn install_windows_web_notification_handler(window: &WebviewWindow) -> Result<(), String> {
-    use webview2_com::{
-        CoTaskMemPWSTR, Microsoft::Web::WebView2::Win32::ICoreWebView2_24,
-        NotificationReceivedEventHandler,
-    };
-    use windows::core::Interface;
+fn open_pwa_home_from_tray(app: &AppHandle) {
+    let state = app.state::<DesktopState>();
+    if let Err(error) = open_pwa_home(&state) {
+        eprintln!("Could not open OpenTodo: {error}");
+    }
+}
 
-    let app = window.app_handle().clone();
-    let registration_result = std::sync::Arc::new(Mutex::new(None));
-    let result_for_callback = std::sync::Arc::clone(&registration_result);
-    window
-        .with_webview(move |webview| {
-            let result = unsafe {
-                let core = webview.controller().CoreWebView2();
-                core.and_then(|core| core.cast::<ICoreWebView2_24>())
-                    .and_then(|core| {
-                        let app = app.clone();
-                        let handler = NotificationReceivedEventHandler::create(Box::new(
-                            move |_webview, args| {
-                                if let Some(args) = args {
-                                    let notification = args.Notification()?;
-                                    let mut title = Default::default();
-                                    let mut body = Default::default();
-                                    notification.Title(&mut title)?;
-                                    notification.Body(&mut body)?;
-                                    let title = CoTaskMemPWSTR::from(title).to_string();
-                                    let body = CoTaskMemPWSTR::from(body).to_string();
+fn open_pwa_home(state: &DesktopState) -> Result<(), String> {
+    let origin = current_server_origin(state)?;
+    open_external_url(&origin)
+}
 
-                                    let native = app
-                                        .notification()
-                                        .builder()
-                                        .title(if title.trim().is_empty() {
-                                            "OpenTodo reminder".to_string()
-                                        } else {
-                                            title
-                                        })
-                                        .body(body);
-                                    if let Err(error) = native.show() {
-                                        eprintln!(
-                                            "Could not forward a WebView2 notification natively: {error}"
-                                        );
-                                        return Ok(());
-                                    }
+fn open_desktop_settings(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(SETTINGS_WINDOW) {
+        let _ = window.show();
+        let _ = window.set_focus();
+        return;
+    }
+    let window =
+        WebviewWindowBuilder::new(app, SETTINGS_WINDOW, WebviewUrl::App("index.html".into()))
+            .title("OpenTodo Companion Settings")
+            .inner_size(840.0, 620.0)
+            .min_inner_size(700.0, 480.0)
+            .resizable(true)
+            .initialization_script("window.__OPEN_TODO_DESKTOP_SETTINGS__ = true;")
+            .build();
+    if let Err(error) = window {
+        eprintln!("Could not open desktop settings: {error}");
+    }
+}
 
-                                    // Mark the WebView notification as handled only after the native
-                                    // notification payload has been accepted by Tauri.
-                                    args.SetHandled(true)?;
-                                }
-                                Ok(())
-                            },
-                        ));
-                        let mut token = 0;
-                        core.add_NotificationReceived(&handler, &mut token)
-                    })
-            }
-            .map_err(|error| format!("Could not install the WebView2 notification interceptor: {error}"));
-            *result_for_callback.lock().unwrap() = Some(result);
-        })
-        .map_err(|error| format!("Could not access the Windows webview: {error}"))?;
+fn show_capture_panel_window(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        let dispatcher = app.clone();
+        let app = app.clone();
+        let window = window.clone();
+        dispatcher
+            .run_on_main_thread(move || {
+                let _ = window.center();
+                reveal_capture_panel_if_requested(&app, &window);
+            })
+            .map_err(|_| "Could not schedule Quick Add on the main thread")?;
+        Ok(())
+    }
 
-    let result = registration_result
-        .lock()
-        .unwrap()
-        .take()
-        .unwrap_or_else(|| Err("The WebView2 notification interceptor did not initialize".into()));
-    result
+    #[cfg(not(target_os = "macos"))]
+    {
+        app.state::<DesktopState>()
+            .capture_requested
+            .store(false, Ordering::Release);
+        window
+            .center()
+            .and_then(|_| window.set_always_on_top(true))
+            .and_then(|_| window.show())
+            .and_then(|_| window.set_focus())
+            .map_err(|_| "Could not show and focus Quick Add".to_owned())?;
+        window
+            .eval(CAPTURE_ACTIVATION_SCRIPT)
+            .map_err(|_| "Could not focus Quick Add".to_string())
+    }
 }
 
 fn configure_capture_panel(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
@@ -818,7 +526,7 @@ fn configure_capture_panel(app: &AppHandle, window: &WebviewWindow) -> Result<()
         dispatcher
             .run_on_main_thread(move || {
                 if let Err(error) = configure_capture_panel_on_main_thread(&window) {
-                    eprintln!("Could not configure the native quick-capture panel: {error}");
+                    eprintln!("Could not configure the native Quick Add panel: {error}");
                     return;
                 }
                 app.state::<DesktopState>()
@@ -826,9 +534,7 @@ fn configure_capture_panel(app: &AppHandle, window: &WebviewWindow) -> Result<()
                     .store(true, Ordering::Release);
                 reveal_capture_panel_if_requested(&app, &window);
             })
-            .map_err(|_| {
-                "Could not schedule native quick-capture configuration on the main thread"
-            })?;
+            .map_err(|_| "Could not schedule native Quick Add configuration on the main thread")?;
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -840,17 +546,14 @@ fn configure_capture_panel(app: &AppHandle, window: &WebviewWindow) -> Result<()
 #[cfg(target_os = "macos")]
 fn configure_capture_panel_on_main_thread(window: &WebviewWindow) -> Result<(), String> {
     let _main_thread = tauri_nspanel::objc2_foundation::MainThreadMarker::new()
-        .ok_or("Native quick-capture panel configuration requires the main thread")?;
+        .ok_or("Native Quick Add configuration requires the main thread")?;
     let panel = window
         .to_panel::<QuickCapturePanel>()
-        .map_err(|_| "Could not create the native quick-capture panel")?;
+        .map_err(|_| "Could not create the native Quick Add panel")?;
     panel
         .set_style_mask(StyleMask::empty().borderless().nonactivating_panel().into())
-        .map_err(|_| "Could not configure the native quick-capture panel")?;
-    // Keep the native window clear; the composer itself paints its own solid surface.
+        .map_err(|_| "Could not configure the native Quick Add panel")?;
     panel.set_transparent(true);
-    // The composer has its own shadow. A native panel shadow would outline the full
-    // transparent window and make the capture look like a large rectangular sheet.
     panel.set_has_shadow(false);
     panel.set_collection_behavior(
         CollectionBehavior::new()
@@ -864,38 +567,11 @@ fn configure_capture_panel_on_main_thread(window: &WebviewWindow) -> Result<(), 
     Ok(())
 }
 
-fn show_capture_panel_window(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
-    #[cfg(target_os = "macos")]
-    {
-        let dispatcher = app.clone();
-        let app = app.clone();
-        let window = window.clone();
-        dispatcher
-            .run_on_main_thread(move || reveal_capture_panel_if_requested(&app, &window))
-            .map_err(|_| "Could not schedule quick capture on the main thread")?;
-        Ok(())
-    }
-
-    #[cfg(not(target_os = "macos"))]
-    {
-        app.state::<DesktopState>()
-            .capture_requested
-            .store(false, Ordering::Release);
-        window
-            .show()
-            .and_then(|_| window.set_focus())
-            .map_err(|_| "Could not show and focus quick capture".to_string())?;
-        window
-            .eval(CAPTURE_ACTIVATION_SCRIPT)
-            .map_err(|_| "Could not focus quick capture".to_string())
-    }
-}
-
 #[cfg(target_os = "macos")]
 fn reveal_capture_panel_if_requested(app: &AppHandle, window: &WebviewWindow) {
     let state = app.state::<DesktopState>();
     if tauri_nspanel::objc2_foundation::MainThreadMarker::new().is_none() {
-        eprintln!("Native quick capture can only be shown from the main thread");
+        eprintln!("Native Quick Add can only be shown from the main thread");
         return;
     }
     if !state.capture_ready.load(Ordering::Acquire)
@@ -904,161 +580,66 @@ fn reveal_capture_panel_if_requested(app: &AppHandle, window: &WebviewWindow) {
     {
         return;
     }
-
     let panel = match app.get_webview_panel(CAPTURE_WINDOW) {
         Ok(panel) => panel,
         Err(_) => {
             state.capture_requested.store(true, Ordering::Release);
-            eprintln!("The native quick-capture panel is not ready");
+            eprintln!("The native Quick Add panel is not ready");
             return;
         }
     };
     panel.show_and_make_key();
     if let Err(error) = window.eval(CAPTURE_ACTIVATION_SCRIPT) {
-        eprintln!("Could not focus quick capture: {error}");
+        eprintln!("Could not focus Quick Add: {error}");
     }
 }
 
-fn open_external_url(url: &Url) {
-    if matches!(url.scheme(), "https" | "http")
-        && url.host_str().is_some()
-        && url.username().is_empty()
-        && url.password().is_none()
+#[cfg(not(target_os = "macos"))]
+fn reveal_capture_panel_if_requested(_app: &AppHandle, _window: &WebviewWindow) {}
+
+fn open_external_url(url: &Url) -> Result<(), String> {
+    if !matches!(url.scheme(), "https" | "http")
+        || url.host_str().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
     {
-        if let Err(error) = tauri_plugin_opener::open_url(url.as_str(), None::<&str>) {
-            eprintln!("Could not open an external link: {error}");
-        }
+        return Err("Only a valid OpenTodo web address can be opened.".into());
     }
+    tauri_plugin_opener::open_url(url.as_str(), None::<&str>)
+        .map_err(|_| "Could not open the OpenTodo web page.".to_owned())
 }
 
-fn capture_url(origin: &Url) -> Url {
-    let mut url = origin.clone();
-    url.query_pairs_mut().append_pair("desktopCapture", "1");
-    url
-}
-
-async fn ensure_local_web(
-    app: &AppHandle,
-    state: &DesktopState,
-    server_origin: Url,
-) -> Result<Url, String> {
-    let current_server = state
-        .local_web_server_origin
-        .lock()
-        .map_err(|_| "Could not read the active OpenTodo server")?
-        .clone();
-    if current_server.as_ref() == Some(&server_origin) {
-        if let Some(origin) = state
-            .local_web_origin
-            .lock()
-            .map_err(|_| "Could not read the local OpenTodo address")?
-            .clone()
-        {
-            return Ok(origin);
-        }
-    }
-
-    if let Some(task) = state
-        .local_web_task
-        .lock()
-        .map_err(|_| "Could not update the local OpenTodo connection")?
-        .take()
-    {
-        task.abort();
-    }
-    for label in [MAIN_WINDOW, CAPTURE_WINDOW] {
-        if let Some(window) = app.get_webview_window(label) {
-            let _ = window.destroy();
-        }
-    }
-    state.capture_ready.store(false, Ordering::Release);
-    state.capture_requested.store(false, Ordering::Release);
-    #[cfg(target_os = "macos")]
+fn current_server_origin(state: &DesktopState) -> Result<Url, String> {
     state
-        .capture_panel_configured
-        .store(false, Ordering::Release);
-
-    let instance = crate::local_web::start(app, server_origin.clone()).await?;
-    let local_origin = instance.origin.clone();
-    let remote_origin = local_origin.origin().ascii_serialization();
-    let capability_id = local_origin.port().unwrap_or_default();
-    let main_capability = CapabilityBuilder::new(format!("opentodo-main-web-{capability_id}"))
-        .local(false)
-        .remote(remote_origin.clone())
-        .window(MAIN_WINDOW)
-        .permission("allow-native-notifications");
-    if let Err(error) = app.add_capability(main_capability) {
-        instance.task.abort();
-        return Err(format!(
-            "Could not authorize the bundled OpenTodo interface: {error}"
-        ));
-    }
-    let capture_capability =
-        CapabilityBuilder::new(format!("opentodo-capture-web-{capability_id}"))
-            .local(false)
-            .remote(remote_origin)
-            .window(CAPTURE_WINDOW)
-            .permission("allow-capture-window-commands")
-            .permission("core:window:allow-hide");
-    if let Err(error) = app.add_capability(capture_capability) {
-        instance.task.abort();
-        return Err(format!(
-            "Could not authorize the bundled OpenTodo interface: {error}"
-        ));
-    }
-
-    *state
-        .local_web_origin
+        .server_origin
         .lock()
-        .map_err(|_| "Could not save the local OpenTodo address")? = Some(local_origin.clone());
-    *state
-        .local_web_server_origin
-        .lock()
-        .map_err(|_| "Could not save the configured OpenTodo server")? = Some(server_origin);
-    *state
-        .local_web_task
-        .lock()
-        .map_err(|_| "Could not keep the local OpenTodo connection running")? = Some(instance.task);
-    Ok(local_origin)
-}
-
-fn current_local_web_origin(state: &DesktopState) -> Result<Url, String> {
-    state
-        .local_web_origin
-        .lock()
-        .map_err(|_| "Could not read the local OpenTodo address")?
+        .map_err(|_| "Could not read the configured OpenTodo server")?
         .clone()
-        .ok_or_else(|| "Configure an OpenTodo server first.".into())
+        .ok_or_else(|| "Connect an OpenTodo account before opening the PWA.".into())
+}
+
+fn ensure_settings_window(window: &WebviewWindow) -> Result<(), String> {
+    if window.label() == SETTINGS_WINDOW {
+        Ok(())
+    } else {
+        Err("Shortcut settings are available only in the desktop settings window.".into())
+    }
+}
+
+fn ensure_connection_window(window: &WebviewWindow) -> Result<(), String> {
+    if matches!(window.label(), SETUP_WINDOW | SETTINGS_WINDOW) {
+        Ok(())
+    } else {
+        Err("Account settings are available only in a desktop settings window.".into())
+    }
 }
 
 fn normalize_server_origin(input: &str) -> Result<Url, String> {
-    let mut url = Url::parse(input.trim()).map_err(|_| "Enter a valid server URL.")?;
-    if url.scheme() != "https" {
-        return Err("The server URL must use HTTPS.".into());
-    }
-    if url.host_str().is_none() || !url.username().is_empty() || url.password().is_some() {
-        return Err("The server URL must contain a host and no embedded credentials.".into());
-    }
-    if (url.path() != "/" && !url.path().is_empty())
-        || url.query().is_some()
-        || url.fragment().is_some()
-    {
-        return Err("Enter the server origin only, without a path, query, or fragment.".into());
-    }
-    url.set_path("/");
-    Ok(url)
+    let origin = ServerOrigin::parse(input.trim()).map_err(str::to_owned)?;
+    Url::parse(origin.as_str()).map_err(|_| "Enter a valid server URL.".to_owned())
 }
 
-fn server_origin_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let directory = app
-        .path()
-        .app_config_dir()
-        .map_err(|_| "Could not locate application settings storage")?;
-    fs::create_dir_all(&directory).map_err(|_| "Could not prepare application settings storage")?;
-    Ok(directory.join(SERVER_ORIGIN_FILE))
-}
-
-fn shortcut_path(app: &AppHandle, file_name: &str) -> Result<PathBuf, String> {
+fn settings_path(app: &AppHandle, file_name: &str) -> Result<PathBuf, String> {
     let directory = app
         .path()
         .app_config_dir()
@@ -1067,18 +648,29 @@ fn shortcut_path(app: &AppHandle, file_name: &str) -> Result<PathBuf, String> {
     Ok(directory.join(file_name))
 }
 
-fn save_capture_shortcut(app: &AppHandle, shortcut: &str) -> Result<(), String> {
-    save_shortcut(app, CAPTURE_SHORTCUT_FILE, shortcut)
+fn save_server_origin(app: &AppHandle, origin: &Url) -> Result<(), String> {
+    let path = settings_path(app, SERVER_ORIGIN_FILE)?;
+    write_atomic(&path, origin.as_str(), "Could not save the server address")
+}
+
+fn read_server_origin(app: &AppHandle) -> Option<Url> {
+    let path = settings_path(app, SERVER_ORIGIN_FILE).ok()?;
+    let value = fs::read_to_string(path).ok()?;
+    normalize_server_origin(&value).ok()
 }
 
 fn save_shortcut(app: &AppHandle, file_name: &str, shortcut: &str) -> Result<(), String> {
-    let path = shortcut_path(app, file_name)?;
+    let path = settings_path(app, file_name)?;
+    write_atomic(&path, shortcut, "Could not save the shortcut")
+}
+
+fn write_atomic(path: &PathBuf, value: &str, error: &'static str) -> Result<(), String> {
     let temporary_path = path.with_extension("tmp");
-    let mut file = File::create(&temporary_path).map_err(|_| "Could not save the shortcut")?;
-    file.write_all(shortcut.as_bytes())
+    let mut file = File::create(&temporary_path).map_err(|_| error)?;
+    file.write_all(value.as_bytes())
         .and_then(|_| file.sync_all())
-        .map_err(|_| "Could not save the shortcut")?;
-    fs::rename(temporary_path, path).map_err(|_| "Could not save the shortcut".into())
+        .map_err(|_| error)?;
+    fs::rename(temporary_path, path).map_err(|_| error.to_owned())
 }
 
 fn read_capture_shortcut(app: &AppHandle) -> Option<String> {
@@ -1086,39 +678,10 @@ fn read_capture_shortcut(app: &AppHandle) -> Option<String> {
 }
 
 fn read_shortcut(app: &AppHandle, file_name: &str) -> Option<String> {
-    let path = shortcut_path(app, file_name).ok()?;
+    let path = settings_path(app, file_name).ok()?;
     let value = fs::read_to_string(path).ok()?;
     let value = value.trim();
     (!value.is_empty()).then(|| value.to_owned())
-}
-
-fn save_server_origin(app: &AppHandle, origin: &Url) -> Result<(), String> {
-    let path = server_origin_path(app)?;
-    let temporary_path = path.with_extension("tmp");
-    let mut file =
-        File::create(&temporary_path).map_err(|_| "Could not save the server address")?;
-    file.write_all(origin.as_str().as_bytes())
-        .and_then(|_| file.sync_all())
-        .map_err(|_| "Could not save the server address")?;
-    fs::rename(temporary_path, path).map_err(|_| "Could not save the server address".into())
-}
-
-fn read_server_origin(app: &AppHandle) -> Option<Url> {
-    let path = server_origin_path(app).ok()?;
-    let saved = fs::read_to_string(path).ok()?;
-    normalize_server_origin(&saved).ok()
-}
-
-fn set_server_origin(state: &DesktopState, origin: Url) -> Result<(), String> {
-    *state
-        .server_origin
-        .lock()
-        .map_err(|_| "Could not update the configured server")? = Some(origin);
-    Ok(())
-}
-
-fn current_capture_shortcut_text(state: &DesktopState) -> Result<String, String> {
-    current_shortcut_text(&state.capture_shortcut)
 }
 
 fn current_shortcut_text(shortcut: &Mutex<Option<String>>) -> Result<String, String> {
@@ -1144,7 +707,6 @@ fn default_capture_shortcut_text() -> String {
     let shortcut = Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::Space);
     #[cfg(not(target_os = "macos"))]
     let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
-
     shortcut.to_string()
 }
 
@@ -1153,7 +715,6 @@ fn default_show_main_shortcut_text() -> String {
     let shortcut = Shortcut::new(Some(Modifiers::SUPER | Modifiers::ALT), Code::KeyO);
     #[cfg(not(target_os = "macos"))]
     let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyO);
-
     shortcut.to_string()
 }
 
@@ -1170,7 +731,6 @@ fn replace_shortcut(
     if !parsed.mods.intersects(required_modifiers) {
         return Err("Use at least one of Command, Control, or Option with a key.".into());
     }
-
     let normalized = parsed.to_string();
     let previous_text = current_shortcut_text(current)?;
     let previous = Shortcut::from_str(&previous_text)
@@ -1178,7 +738,6 @@ fn replace_shortcut(
     if parsed == previous {
         return Ok(normalized);
     }
-
     if current_shortcut_text(other)
         .ok()
         .and_then(|value| Shortcut::from_str(&value).ok())
@@ -1210,8 +769,8 @@ fn replace_shortcut(
         .lock()
         .map_err(|_| "Could not update the saved shortcut")? = Some(normalized.clone());
     if file_name == CAPTURE_SHORTCUT_FILE {
-        let state = app.state::<DesktopState>();
-        let item = state
+        let item = app
+            .state::<DesktopState>()
             .capture_menu_item
             .lock()
             .ok()
@@ -1236,7 +795,6 @@ fn replace_shortcut_registration(
     if previous_was_registered {
         unregister(previous)?;
     }
-
     if let Err(error) = register(replacement) {
         if previous_was_registered {
             if let Err(rollback_error) = register(previous) {
@@ -1247,7 +805,6 @@ fn replace_shortcut_registration(
         }
         return Err(error);
     }
-
     if let Err(error) = persist() {
         let unregister_error = unregister(replacement).err();
         let restore_error = previous_was_registered
@@ -1260,7 +817,6 @@ fn replace_shortcut_registration(
         }
         return Err(error);
     }
-
     Ok(())
 }
 
@@ -1270,17 +826,7 @@ mod capture_window_tests {
 
     use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
 
-    use super::{capture_url, replace_shortcut_registration, Url};
-
-    #[test]
-    fn capture_window_uses_the_bundled_local_origin() {
-        let origin = Url::parse("http://127.0.0.1:41234/").unwrap();
-        let expected = capture_url(&origin);
-
-        assert_eq!(expected.origin(), origin.origin());
-        assert_eq!(expected.path(), "/");
-        assert_eq!(expected.query(), Some("desktopCapture=1"));
-    }
+    use super::replace_shortcut_registration;
 
     #[test]
     fn shortcut_can_be_replaced_repeatedly() {
@@ -1290,7 +836,6 @@ mod capture_window_tests {
             Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::KeyC),
         ];
         let registered = RefCell::new(HashSet::from([shortcuts[0]]));
-
         for pair in shortcuts.windows(2) {
             let previous_was_registered = registered.borrow().contains(&pair[0]);
             replace_shortcut_registration(
@@ -1311,7 +856,6 @@ mod capture_window_tests {
             )
             .unwrap();
         }
-
         assert_eq!(*registered.borrow(), HashSet::from([shortcuts[2]]));
     }
 
@@ -1320,7 +864,6 @@ mod capture_window_tests {
         let previous = Shortcut::new(Some(Modifiers::CONTROL), Code::KeyA);
         let replacement = Shortcut::new(Some(Modifiers::CONTROL), Code::KeyB);
         let registered = RefCell::new(HashSet::from([previous]));
-
         let result = replace_shortcut_registration(
             previous,
             replacement,
@@ -1338,7 +881,6 @@ mod capture_window_tests {
             },
             || Ok(()),
         );
-
         assert_eq!(result, Err("shortcut unavailable".into()));
         assert_eq!(*registered.borrow(), HashSet::from([previous]));
     }
@@ -1348,7 +890,6 @@ mod capture_window_tests {
         let previous = Shortcut::new(Some(Modifiers::CONTROL), Code::KeyA);
         let replacement = Shortcut::new(Some(Modifiers::CONTROL), Code::KeyB);
         let registered = RefCell::new(HashSet::from([previous]));
-
         let result = replace_shortcut_registration(
             previous,
             replacement,
@@ -1365,7 +906,6 @@ mod capture_window_tests {
             },
             || Err("could not persist".into()),
         );
-
         assert_eq!(result, Err("could not persist".into()));
         assert_eq!(*registered.borrow(), HashSet::from([previous]));
     }

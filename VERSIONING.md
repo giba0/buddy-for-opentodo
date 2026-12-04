@@ -22,7 +22,7 @@ Use prereleases such as `0.1.0-alpha.1`, `0.1.0-beta.1`, and `1.0.0-rc.1`. Build
 
 ## Version authority
 
-At scaffolding, use the root Cargo workspace package version as the canonical product version. Internal crates inherit it. Validate synchronization with the Tauri bundle version and frontend package metadata during CI. Decide and test platform-specific version conversion before packaging: store build numbers and platform version restrictions do not directly accept every SemVer string. Maintain monotonic store build numbers separately from the public product version.
+Use the root Cargo workspace package version as the canonical product version. Internal crates inherit it. Validate synchronization with the Tauri bundle version and companion package metadata during CI. The archived upstream frontend version is not part of the active product version contract. Decide and test platform-specific version conversion before packaging: store build numbers and platform version restrictions do not directly accept every SemVer string. Maintain monotonic store build numbers separately from the public product version.
 
 Database schema versions, upstream API versions, and sync checkpoints are independent of the product version. Document supported upgrade paths, backup/recovery behavior, and whether downgrade is safe. Never imply that an executable rollback reverses a database migration.
 
@@ -32,8 +32,8 @@ Database schema versions, upstream API versions, and sync checkpoints are indepe
 2. Update canonical and mirrored versions; validate their agreement.
 3. Update `CHANGELOG.md` with user-visible changes, migration notes, and known platform limitations.
 4. Pass CI and run platform smoke tests for supported platforms; report any platform that has only been build-validated.
-5. Ensure the pinned frontend source, desktop modifications, and applicable license notices are present in the tagged source tree. Produce signed artifacts, checksums, and provenance when the required signing and release credentials are configured. State clearly when builds are unsigned or unnotarized.
+5. Ensure the companion source and applicable dependency/icon notices are present in the tagged source tree. The archived upstream frontend is not a binary dependency. Produce signed artifacts, checksums, and provenance when the required signing and release credentials are configured. State clearly when builds are unsigned or unnotarized.
 6. Create an immutable `vX.Y.Z` tag, including prerelease suffix when applicable, only in an authorized release task.
-7. The release workflow publishes prerelease assets from that tag. Verify the full build matrix and the expected assets; test installation and upgrades before claiming update support.
+7. The release workflow publishes prerelease assets from that tag. Verify the full build matrix and the expected assets; test installation and upgrades before claiming update support. For upgrades from alpha.9, disclose that the companion does not import unsynchronized WebView data from the earlier full-client build.
 
 Use Conventional Commit history as input, but review the resulting notes and version. GitHub Actions builds prerelease packages when a matching `v*` tag is pushed. A successful package build is not runtime validation; confirm the platform validation status before publishing a stable release.

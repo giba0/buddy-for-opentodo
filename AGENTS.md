@@ -2,9 +2,9 @@
 
 ## Purpose and current state
 
-Build an independent community OpenTodo desktop client for macOS, Linux, and Windows with Tauri 2. Bundle a pinned, modified OpenTodo web frontend and serve it from a per-server loopback origin. Rust proxies the required API and health requests to the configured HTTPS server. The bundled frontend owns the OpenTodo interface, local-first task data, and synchronization. Rust provides the native desktop shell and integrations, including global quick capture, the system tray, notifications, and window lifecycle. Todoist is a usability benchmark for desktop conveniences, not a screen template. Android and iOS are a second phase.
+Build an independent community OpenTodo desktop companion for macOS, Linux, and Windows with Tauri 2. A small local React/TypeScript interface provides account setup, preferences, and a floating Quick Add palette. Rust owns native window lifecycle, the system tray, global shortcuts, secure credential access, and direct HTTPS API calls. The official OpenTodo server parses and stores tasks; the full task workspace remains in the user's browser or installed PWA. Android and iOS are a separate future phase.
 
-The repository contains an initial application scaffold. Product features, releases and cross-platform validation remain in progress. Do not describe planned behavior as implemented. The repository directory is `open-notes-desktop`; the public product name and application identifier are undecided. Do not imply official OpenTodo affiliation.
+The owner approved this REST-only companion direction on 2026-12-04. The current published alpha.9 assets still represent the earlier full-client architecture; do not describe them as containing the companion implementation. This code change is not a release. The public product name and project-wide license for original shell code remain undecided. Never imply official OpenTodo affiliation.
 
 ## Language
 
@@ -18,46 +18,45 @@ The repository contains an initial application scaffold. Product features, relea
 1. Inspect the actual checkout and `git status`; preserve unrelated work.
 2. Read this file, `CONTRIBUTING.md`, and `VERSIONING.md`.
 3. When available, read `docs/README.md`, `docs/product-spec.md`, `docs/architecture.md`, `docs/roadmap.md`, and the relevant plan and ADRs.
-4. Planning documents under `docs/` are intentionally ignored by Git for now. Never force-add them. A fresh clone will not contain them; report this gap and use the tracked instructions without fabricating missing decisions.
+4. Planning documents under `docs/` are intentionally ignored by Git for now. Never force-add them. A fresh clone will not contain them; report this gap and use tracked instructions without fabricating missing decisions.
 5. Update the local backlog and relevant decision records as work progresses. Missing local docs must not make routine fixes impossible; recover the required scope from the owner when it cannot be established.
 
 ## Decision authority
 
-- Accepted: Tauri 2, Rust core, three desktop platforms first, mobile second, English artifacts, MADR, SemVer, Conventional Commits, temporarily ignored documentation.
-- Owner-authorized architecture: bundle the OpenTodo web frontend from release `v1.13.3`, upstream commit `3adf1696197f5f397c2428939b8702185e41f369`, with desktop-specific source changes. The configured HTTPS server supplies API access and synchronization; it does not serve the desktop UI.
-- Treat the bundled frontend as a maintained source snapshot. Preserve its AGPL-3.0-only license and upstream notices, publish the corresponding modified source with each release, and disclose that this is an unofficial client. The project-wide license for original desktop-shell code remains undecided; do not claim the entire repository is AGPL-licensed.
-- Updating an OpenTodo server does not update the desktop frontend. Every upstream refresh requires a pinned-source review, adaptation of desktop patches, clean-checkout build validation, and a release that identifies the new frontend version.
-- Rust is responsible for Tauri composition, system tray, global shortcuts, notifications, window lifecycle, and narrowly scoped native APIs. It is not the active source of task persistence or synchronization.
-- The existing Rust synchronization prototype is preserved as a fallback and historical implementation. Do not extend it or add new changes to commits while upstream synchronization is the selected runtime. Do not rewrite Git history; its existing committed source remains recoverable from prior commits.
-- Global quick capture is a dedicated, polished floating window that can appear above other applications while the main app remains available in the system tray. Reuse OpenTodo's task creation and quick-add behavior; do not create a second parser or sync path.
-- The capture window must mount OpenTodo's native QuickAdd in Add mode from the bundled frontend and preserve its natural-language parser. Do not add a separate parser or task-write path.
-- Release automation builds and publishes prereleases when an authorized SemVer tag is pushed. macOS remains the primary runtime validation platform; a Windows or Linux build is not runtime validation.
-- Proposed: exact native plugin set, numerical performance budgets, signing identity, project-wide license for original desktop-shell code, and public product name.
-- Do not silently convert a proposal into an accepted decision. Resolve it with evidence and record its status and rationale. Do not reopen Tauri without new material evidence.
-- Use sequential MADR records in `docs/adr/`; preserve accepted history and supersede decisions explicitly.
+- Accepted: Tauri 2; native Rust shell; local React/TypeScript/Vite companion UI; REST-only task operations; OpenTodo's official Quick Add parser; macOS, Linux, and Windows desktop targets; mobile later; English artifacts; MADR; SemVer; Conventional Commits; temporarily ignored planning documentation.
+- The companion does not bundle, load, or proxy the OpenTodo web frontend. OpenTodo owns server-side task state and synchronization. The user's browser/PWA remains the full task workspace.
+- The Quick Add palette must call `POST /api/v1/quick-add/parse`; never create a second natural-language parser. Rust must parse the submitted line again and create the task through the OpenTodo REST API with an idempotency key.
+- Keep the API token in the operating-system credential store. Never return it to the WebView, persist it in plaintext, log it, or put it in a URL. Require HTTPS and a full-access API token for the current REST write flow. Reject end-to-end encrypted accounts until there is a safe supported path.
+- The companion has no task database, replica, outbox, or offline capture queue. Do not imply that it works offline for task creation. The OpenTodo PWA retains its own local-first and sync behavior.
+- Open the configured OpenTodo URL or task URL through the system's default browser handler. PWA installation cannot be assumed or reliably detected across platforms.
+- The previous alpha.9 release bundled OpenTodo v1.13.3 source under AGPL-3.0-only. That snapshot remains archived in this repository with its license and notices, but is no longer built or packaged. Do not delete or alter it without a separate scope decision.
+- The existing Rust synchronization prototype and its storage/core crates remain preserved as historical fallback code. Do not extend or activate that path while the REST-only companion is selected. Do not rewrite Git history.
+- Native reminder delivery and the previous web-notification bridge are not part of the current companion runtime. Do not claim that external-browser notifications can be intercepted by the companion.
+- Global Quick Add is a dedicated floating Tauri window. A tray action or registered shortcut must not reveal the setup/settings window as an intermediate step. macOS AppKit operations run on the main thread. Windows, Linux X11, and Wayland behavior require platform-specific validation.
+- Release automation builds and publishes prereleases only when an authorized SemVer tag is pushed. macOS remains the primary runtime-validation platform; Windows/Linux builds do not prove their runtime behavior.
+- Proposed: project-wide license for original desktop-shell code, public product name, minimum supported OpenTodo server version, exact native plugin set, numerical performance budgets, and signing identity. Do not silently convert a proposal into an accepted decision.
+- Use sequential MADR records in `docs/`; preserve accepted history and supersede decisions explicitly. Do not reopen Tauri without new material evidence.
 
 ## Engineering boundaries
 
-- Keep the reusable Rust domain and historical synchronization prototype independent of Tauri and UI libraries. The prototype is not the selected active sync path; do not extend it while OpenTodo's frontend client is active.
-- Let the bundled OpenTodo frontend own task persistence, account state, and synchronization. Rust owns native integrations and the narrowly scoped loopback HTTP/API proxy. Keep IPC typed and limited to native features.
-- Use typed, narrow IPC commands with scoped Tauri capabilities. Do not expose arbitrary SQL, shell execution, arbitrary filesystem access, or host-held credentials through WebView bridges. Preserve the upstream client's own authentication/session behavior.
-- Serve local frontend windows only from the validated loopback origin. Proxy only required API/health paths to the configured HTTPS server. Restrict native capabilities to the intended window labels and commands; validate navigation and send external links to the system browser. Treat server responses, task/note content, Markdown, attachment previews, and deep links as untrusted input.
-- Preserve the upstream local-first storage, outbox, conflict, account, and synchronization semantics. Do not introduce a parallel task database or replay queue in Rust.
-- Keep the app resident only when the owner has chosen tray behavior; distinguish hiding a window from quitting the process. Do not assume Linux X11 and Wayland global shortcuts behave identically.
-- Keep the local WebView origin stable per normalized server identity. Proxy cookies only between that local origin and its configured HTTPS server. Redact logs and never commit credentials or use production accounts for automated tests.
-- Preserve upstream encryption behavior. Verify encrypted-account flows inside Tauri before claiming support; never bypass upstream safeguards for a server/account the loaded client cannot safely handle.
-- Route keyboard, menu, tray, and palette actions through a shared command model. Preserve text editing, input composition, focus, and accessibility.
-- Treat Linux X11 and Wayland as separate integration targets. Never claim cross-platform behavior from a macOS-only test.
-- Avoid tight polling loops, unbounded collections, unnecessary background windows, and broad task-data IPC payloads. The quick-capture window must use the shared upstream client state and lifecycle.
+- Keep the historical Rust domain and synchronization prototype independent of Tauri and UI libraries. They are not active runtime dependencies.
+- Keep Tauri IPC typed, narrow, and scoped by window label. Do not expose arbitrary SQL, shell execution, arbitrary filesystem access, arbitrary URLs, task lists, or host-held credentials through WebView bridges.
+- Make API calls from Rust over HTTPS, disable authenticated redirects, validate identifiers and links, bound response sizes and timeouts, redact secrets, and handle errors without logging task content.
+- Preserve OpenTodo's API contract. Ignore unknown response fields, use the official parser result, and do not invent task fields, timestamps, recurrence rules, or sync semantics.
+- Use `Idempotency-Key` for task creation and surface partial failures for secondary actions such as labels, reminders, elapsed-time entries, and links.
+- Keep the tray/process behavior explicit: hiding a window is distinct from quitting the process. Do not assume Linux X11 and Wayland global shortcuts or stacking behave identically.
+- Route menu, tray, and keyboard actions through the native desktop command model. Preserve text editing, input composition, focus, and accessibility.
+- Treat API text and parser responses as untrusted input. Validate task IDs before building deep links and permit only safe HTTP(S) URLs without embedded credentials.
+- Avoid tight polling loops, unbounded collections, unnecessary background windows, and broad task-data IPC payloads.
 
 ## Quality and delivery
 
 - Keep changes focused. Add tests for substantive behavior and regression risks; documentation-only edits need document validation, not application tests.
-- Once scaffolding exists, define reproducible format, lint, type-check, unit, integration, and packaging commands in the repository. Do not cite planned commands as currently runnable.
-- Test real Tauri UI flows for UI work. Browser previews alone do not verify native integrations.
-- Measure release builds and the full process tree for performance claims; record hardware, OS, data size, and scenarios.
+- Define reproducible format, lint, type-check, unit, integration, and packaging commands in the repository. Do not cite planned commands as currently runnable.
+- Test real Tauri UI flows for UI work. Browser previews alone do not verify native integrations. If real platform validation is unavailable, state that plainly.
+- Measure release builds and the full process tree for performance claims; record hardware, OS, scenarios, and sample size.
 - Distinguish passed, failed, unrun, and blocked checks. Never mark a task complete without its acceptance evidence.
-- Keep source and build provenance visible: the pinned upstream commit, modifications, and applicable license notices must ship with the frontend snapshot. Do not stage generated dependencies or build output.
+- Do not build, package, or run the archived upstream frontend as part of the companion's normal workflow. Do not stage generated dependencies or build output.
 - Use Conventional Commits 1.0.0 and SemVer 2.0.0 as defined in the tracked policies. Do not create releases, publish store submissions, or push without authorization.
 - Do not scaffold product code during a planning-only task.
 

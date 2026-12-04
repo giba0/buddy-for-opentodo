@@ -1,0 +1,819 @@
+use std::{collections::HashMap, time::Duration};
+
+use chrono::{Local, LocalResult, NaiveDate, NaiveTime, TimeZone};
+use opentodo_core::ServerOrigin;
+use reqwest::{redirect::Policy, Client, Response, StatusCode, Url};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
+
+const MAX_RESPONSE_BYTES: usize = 512 * 1024;
+const MAX_SUGGESTION_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+const TASK_FIELDS: &[&str] = &[
+    "due",
+    "deadline",
+    "start",
+    "evening",
+    "day_part",
+    "energy",
+    "project_id",
+    "priority",
+    "estimate_minutes",
+    "recurrence",
+];
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatedTask {
+    pub id: String,
+    pub title: String,
+    pub warnings: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureSuggestions {
+    pub projects: Vec<CaptureProjectSuggestion>,
+    pub labels: Vec<CaptureLabelSuggestion>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureProjectSuggestion {
+    pub id: String,
+    pub name: String,
+    pub parent_id: Option<String>,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CaptureLabelSuggestion {
+    pub id: String,
+    pub name: String,
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SelectedCaptureLabel {
+    pub id: String,
+    pub name: String,
+    pub token: String,
+}
+
+pub async fn list_capture_suggestions(
+    server_origin: &str,
+    token: &str,
+) -> Result<CaptureSuggestions, String> {
+    let client = build_client()?;
+    let projects_request = client
+        .get(endpoint(server_origin, "/projects")?)
+        .bearer_auth(token);
+    let labels_request = client
+        .get(endpoint(server_origin, "/labels")?)
+        .bearer_auth(token);
+    let ((projects, _), (labels, _)) = tokio::try_join!(
+        send_json_with_limit(projects_request, token, MAX_SUGGESTION_RESPONSE_BYTES),
+        send_json_with_limit(labels_request, token, MAX_SUGGESTION_RESPONSE_BYTES),
+    )?;
+
+    Ok(CaptureSuggestions {
+        projects: project_suggestions(&projects)?,
+        labels: label_suggestions(&labels)?,
+    })
+}
+
+fn project_suggestions(response: &Value) -> Result<Vec<CaptureProjectSuggestion>, String> {
+    let projects = response
+        .get("projects")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "OpenTodo returned an invalid project list.".to_owned())?;
+    Ok(projects
+        .iter()
+        .filter_map(|project| {
+            if project.get("archived").and_then(Value::as_bool) == Some(true)
+                || project
+                    .get("deleted_at")
+                    .is_some_and(|deleted_at| !deleted_at.is_null())
+            {
+                return None;
+            }
+            let id = project.get("id")?.as_str()?;
+            let name = project.get("name")?.as_str()?.trim();
+            if !valid_path_id(id) || name.is_empty() || name.len() > 200 {
+                return None;
+            }
+            Some(CaptureProjectSuggestion {
+                id: id.to_owned(),
+                name: name.to_owned(),
+                parent_id: project
+                    .get("parent_id")
+                    .and_then(Value::as_str)
+                    .filter(|parent_id| valid_path_id(parent_id))
+                    .map(str::to_owned),
+                color: project.get("color").and_then(safe_suggestion_color),
+            })
+        })
+        .collect())
+}
+
+fn label_suggestions(response: &Value) -> Result<Vec<CaptureLabelSuggestion>, String> {
+    let labels = response
+        .get("labels")
+        .and_then(Value::as_array)
+        .ok_or_else(|| "OpenTodo returned an invalid label list.".to_owned())?;
+    Ok(labels
+        .iter()
+        .filter_map(|label| {
+            if label
+                .get("deleted_at")
+                .is_some_and(|deleted_at| !deleted_at.is_null())
+            {
+                return None;
+            }
+            let id = label.get("id")?.as_str()?;
+            let name = label.get("name")?.as_str()?.trim();
+            if !valid_path_id(id) || name.is_empty() || name.len() > 200 {
+                return None;
+            }
+            Some(CaptureLabelSuggestion {
+                id: id.to_owned(),
+                name: name.to_owned(),
+                color: label.get("color").and_then(safe_suggestion_color),
+            })
+        })
+        .collect())
+}
+
+fn safe_suggestion_color(value: &Value) -> Option<String> {
+    let color = value.as_str()?;
+    let digits = color.strip_prefix('#')?;
+    if matches!(digits.len(), 3 | 4 | 6 | 8) && digits.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        Some(color.to_owned())
+    } else {
+        None
+    }
+}
+
+pub async fn parse_quick_add(
+    server_origin: &str,
+    token: &str,
+    line: &str,
+    idempotency_key: &str,
+) -> Result<Value, String> {
+    validate_line(line)?;
+    validate_idempotency_key(idempotency_key)?;
+    let client = build_client()?;
+    let now = Local::now();
+    let body = json!({
+        "line": line,
+        "today": now.format("%Y-%m-%d").to_string(),
+        "now": now.format("%H:%M").to_string(),
+    });
+    let (parsed, _) = send_json(
+        client
+            .post(endpoint(server_origin, "/quick-add/parse")?)
+            .bearer_auth(token)
+            .json(&body),
+        token,
+    )
+    .await?;
+    if parsed.get("title").and_then(Value::as_str).is_none()
+        || !parsed.get("fields").is_some_and(Value::is_object)
+        || !parsed.get("chips").is_some_and(Value::is_array)
+    {
+        return Err("The OpenTodo server returned an invalid Quick Add preview.".into());
+    }
+    Ok(parsed)
+}
+
+pub async fn create_quick_add(
+    server_origin: &str,
+    token: &str,
+    line: &str,
+    idempotency_key: &str,
+    parsed: Option<Value>,
+    selected_labels: &[SelectedCaptureLabel],
+) -> Result<CreatedTask, String> {
+    validate_line(line)?;
+    validate_idempotency_key(idempotency_key)?;
+
+    let client = build_client()?;
+    let parsed = match parsed {
+        Some(parsed) => parsed,
+        None => parse_with_client(&client, server_origin, token, line).await?,
+    };
+    let (title, mut task_body) = task_create_body(&parsed)?;
+    let fields = parsed
+        .get("fields")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "The OpenTodo server returned invalid Quick Add fields.".to_owned())?;
+
+    let selected_labels =
+        validate_selected_labels(&client, server_origin, token, line, selected_labels).await?;
+
+    let mut warnings = Vec::new();
+    let mut label_ids = Vec::new();
+    if let Some(labels) = fields.get("labels").and_then(Value::as_array) {
+        for (index, label) in labels.iter().enumerate() {
+            let selected_id = label
+                .get("name")
+                .and_then(Value::as_str)
+                .and_then(|name| selected_labels.get(&fold_selected_label_token(name)));
+            let resolved = match selected_id {
+                Some(id) => Ok(id.clone()),
+                None => {
+                    resolve_label(
+                        &client,
+                        server_origin,
+                        token,
+                        label,
+                        &format!("{idempotency_key}.label.{index}"),
+                    )
+                    .await
+                }
+            };
+            match resolved {
+                Ok(id) if !label_ids.contains(&id) => label_ids.push(id),
+                Ok(_) => {}
+                Err(error) => return Err(format!("Could not prepare a task label: {error}")),
+            }
+        }
+    }
+    if !label_ids.is_empty() {
+        task_body.insert("labels".into(), json!(label_ids));
+    }
+
+    let (task, _) = send_json(
+        client
+            .post(endpoint(server_origin, "/tasks")?)
+            .bearer_auth(token)
+            .header("Idempotency-Key", idempotency_key)
+            .json(&Value::Object(task_body)),
+        token,
+    )
+    .await?;
+    let task_id = task
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| valid_path_id(id))
+        .ok_or_else(|| "OpenTodo created the task but returned an invalid task ID.".to_owned())?
+        .to_owned();
+    let created_at = task.get("created_at").and_then(value_as_i64);
+
+    if let Some(minutes) = fields.get("spent_minutes").and_then(Value::as_i64) {
+        match log_spent_time(&client, server_origin, token, &task_id, created_at, minutes).await {
+            Ok(()) => {}
+            Err(error) => warnings.push(format!(
+                "The task was created, but its elapsed time was not logged: {error}"
+            )),
+        }
+    }
+
+    if let Some(reminders) = fields.get("reminders").and_then(Value::as_array) {
+        for (index, reminder) in reminders.iter().enumerate() {
+            if let Err(error) = create_reminder(
+                &client,
+                server_origin,
+                token,
+                &task_id,
+                reminder,
+                &format!("{idempotency_key}.reminder.{index}"),
+            )
+            .await
+            {
+                warnings.push(format!(
+                    "The task was created, but a reminder was not added: {error}"
+                ));
+            }
+        }
+    }
+
+    if let Some(links) = fields.get("links").and_then(Value::as_array) {
+        for (index, link) in links.iter().enumerate() {
+            if let Err(error) = attach_link(
+                &client,
+                server_origin,
+                token,
+                &task_id,
+                link,
+                &format!("{idempotency_key}.link.{index}"),
+            )
+            .await
+            {
+                warnings.push(format!(
+                    "The task was created, but a link was not attached: {error}"
+                ));
+            }
+        }
+    }
+
+    Ok(CreatedTask {
+        id: task_id,
+        title: task
+            .get("title")
+            .and_then(Value::as_str)
+            .unwrap_or(&title)
+            .to_owned(),
+        warnings,
+    })
+}
+
+async fn validate_selected_labels(
+    client: &Client,
+    server_origin: &str,
+    token: &str,
+    line: &str,
+    selected_labels: &[SelectedCaptureLabel],
+) -> Result<HashMap<String, String>, String> {
+    if selected_labels.is_empty() {
+        return Ok(HashMap::new());
+    }
+    if selected_labels.len() > 8 {
+        return Err("Too many selected labels were submitted.".into());
+    }
+
+    let (response, _) = send_json_with_limit(
+        client
+            .get(endpoint(server_origin, "/labels")?)
+            .bearer_auth(token),
+        token,
+        MAX_SUGGESTION_RESPONSE_BYTES,
+    )
+    .await?;
+    let live_labels = label_suggestions(&response)?;
+    let mut resolved = HashMap::new();
+
+    for selected in selected_labels {
+        if !valid_path_id(&selected.id) || selected.name.trim().is_empty() {
+            return Err("A selected label is invalid. Refresh suggestions and try again.".into());
+        }
+        let expected_token = capture_label_token(&selected.name);
+        if selected.token != expected_token || !line_contains_token(line, &selected.token) {
+            continue;
+        }
+        let exists = live_labels
+            .iter()
+            .any(|label| label.id == selected.id && label.name == selected.name.trim());
+        if !exists {
+            return Err(
+                "A selected label changed on the server. Refresh suggestions and try again.".into(),
+            );
+        }
+        if let Some(name) = selected.token.strip_prefix('@') {
+            resolved.insert(name.to_lowercase(), selected.id.clone());
+        }
+    }
+
+    Ok(resolved)
+}
+
+fn capture_label_token(name: &str) -> String {
+    format!("@{}", name.split_whitespace().collect::<Vec<_>>().join("-"))
+}
+
+fn fold_selected_label_token(name: &str) -> String {
+    name.trim().trim_end_matches([',', ';']).to_lowercase()
+}
+
+fn line_contains_token(line: &str, token: &str) -> bool {
+    let token = token.to_lowercase();
+    line.split_whitespace()
+        .any(|word| word.trim_end_matches([',', ';']).to_lowercase() == token)
+}
+
+async fn parse_with_client(
+    client: &Client,
+    server_origin: &str,
+    token: &str,
+    line: &str,
+) -> Result<Value, String> {
+    let now = Local::now();
+    let body = json!({
+        "line": line,
+        "today": now.format("%Y-%m-%d").to_string(),
+        "now": now.format("%H:%M").to_string(),
+    });
+    let (parsed, _) = send_json(
+        client
+            .post(endpoint(server_origin, "/quick-add/parse")?)
+            .bearer_auth(token)
+            .json(&body),
+        token,
+    )
+    .await?;
+    validate_parsed_task(&parsed)?;
+    Ok(parsed)
+}
+
+fn validate_parsed_task(parsed: &Value) -> Result<(), String> {
+    if parsed.get("title").and_then(Value::as_str).is_none()
+        || !parsed.get("fields").is_some_and(Value::is_object)
+    {
+        return Err("The OpenTodo server returned an invalid Quick Add response.".into());
+    }
+    Ok(())
+}
+
+fn task_create_body(parsed: &Value) -> Result<(String, Map<String, Value>), String> {
+    validate_parsed_task(parsed)?;
+    let title = parsed
+        .get("title")
+        .and_then(Value::as_str)
+        .filter(|title| !title.trim().is_empty())
+        .ok_or_else(|| "Enter a task title before adding it.".to_owned())?
+        .to_owned();
+    let fields = parsed
+        .get("fields")
+        .and_then(Value::as_object)
+        .ok_or_else(|| "The OpenTodo server returned invalid Quick Add fields.".to_owned())?;
+    let mut body = Map::new();
+    body.insert("title".into(), Value::String(title.clone()));
+    for key in TASK_FIELDS {
+        if let Some(value) = fields.get(*key) {
+            body.insert((*key).into(), value.clone());
+        }
+    }
+    if let Some(origin) = parsed.get("origin").filter(|origin| !origin.is_null()) {
+        body.insert("origin".into(), origin.clone());
+    }
+    Ok((title, body))
+}
+
+async fn resolve_label(
+    client: &Client,
+    server_origin: &str,
+    token: &str,
+    label: &Value,
+    idempotency_key: &str,
+) -> Result<String, String> {
+    if let Some(id) = label.get("id").and_then(Value::as_str) {
+        if valid_path_id(id) {
+            return Ok(id.to_owned());
+        }
+        return Err("The parser returned an invalid label ID.".into());
+    }
+    let name = label
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.trim().is_empty())
+        .ok_or_else(|| "The parser returned an invalid label.".to_owned())?;
+    let (created, _) = send_json(
+        client
+            .post(endpoint(server_origin, "/labels")?)
+            .bearer_auth(token)
+            .header("Idempotency-Key", idempotency_key)
+            .json(&json!({ "name": name })),
+        token,
+    )
+    .await?;
+    created
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| valid_path_id(id))
+        .map(str::to_owned)
+        .ok_or_else(|| "OpenTodo did not return the new label ID.".into())
+}
+
+async fn create_reminder(
+    client: &Client,
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+    reminder: &Value,
+    idempotency_key: &str,
+) -> Result<(), String> {
+    let kind = reminder
+        .get("kind")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "The parser returned an invalid reminder.".to_owned())?;
+    let mut body = json!({ "task_id": task_id, "kind": kind });
+    match kind {
+        "relative" => {
+            let offset = reminder
+                .get("offset_minutes")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| "The parser returned an invalid reminder offset.".to_owned())?;
+            body["offset_minutes"] = json!(offset);
+        }
+        "absolute" => {
+            let date = reminder
+                .get("date")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "The parser returned an invalid reminder date.".to_owned())?;
+            let time = reminder
+                .get("time")
+                .and_then(Value::as_str)
+                .ok_or_else(|| "The parser returned an invalid reminder time.".to_owned())?;
+            body["fire_at"] = json!(local_time_to_unix_millis(date, time)?);
+        }
+        _ => return Err("This reminder type is not supported by the companion.".into()),
+    }
+    send_json(
+        client
+            .post(endpoint(server_origin, "/reminders")?)
+            .bearer_auth(token)
+            .header("Idempotency-Key", idempotency_key)
+            .json(&body),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
+async fn attach_link(
+    client: &Client,
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+    link: &Value,
+    idempotency_key: &str,
+) -> Result<(), String> {
+    let link = link
+        .as_str()
+        .filter(|link| valid_http_url(link))
+        .ok_or_else(|| "The parser returned an invalid link.".to_owned())?;
+    let path = format!("/tasks/{task_id}/attachments");
+    send_json(
+        client
+            .post(endpoint(server_origin, &path)?)
+            .bearer_auth(token)
+            .header("Idempotency-Key", idempotency_key)
+            .json(&json!({ "url": link })),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
+async fn log_spent_time(
+    client: &Client,
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+    created_at: Option<i64>,
+    minutes: i64,
+) -> Result<(), String> {
+    if !(1..=1440).contains(&minutes) {
+        return Err("Elapsed time must be between 1 minute and 24 hours.".into());
+    }
+    let ended_at = created_at.ok_or_else(|| {
+        "The task response did not include its creation time, so elapsed time cannot be logged safely.".to_owned()
+    })?;
+    let started_at = ended_at - minutes * 60_000;
+    let task_path = format!("/tasks/{task_id}/time-entries");
+    let (entries, _) = send_json(
+        client
+            .get(endpoint(server_origin, &task_path)?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    if contains_time_entry(&entries, started_at, ended_at) {
+        return Ok(());
+    }
+    send_json(
+        client
+            .post(endpoint(server_origin, "/time-entries")?)
+            .bearer_auth(token)
+            .json(&json!({
+                "taskId": task_id,
+                "startedAt": started_at,
+                "endedAt": ended_at,
+            })),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
+fn contains_time_entry(value: &Value, started_at: i64, ended_at: i64) -> bool {
+    match value {
+        Value::Array(values) => values
+            .iter()
+            .any(|value| contains_time_entry(value, started_at, ended_at)),
+        Value::Object(object) => {
+            let start = object
+                .get("startedAt")
+                .or_else(|| object.get("started_at"))
+                .and_then(value_as_i64);
+            let end = object
+                .get("endedAt")
+                .or_else(|| object.get("ended_at"))
+                .and_then(value_as_i64);
+            (start == Some(started_at) && end == Some(ended_at))
+                || object
+                    .values()
+                    .any(|value| contains_time_entry(value, started_at, ended_at))
+        }
+        _ => false,
+    }
+}
+
+fn local_time_to_unix_millis(date: &str, time: &str) -> Result<i64, String> {
+    let date = NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        .map_err(|_| "The reminder date is invalid.".to_owned())?;
+    let time = NaiveTime::parse_from_str(time, "%H:%M")
+        .map_err(|_| "The reminder time is invalid.".to_owned())?;
+    let local = date.and_time(time);
+    let timestamp = match Local.from_local_datetime(&local) {
+        LocalResult::Single(value) => value,
+        LocalResult::Ambiguous(first, _) => first,
+        LocalResult::None => {
+            return Err("The reminder time does not exist in the local time zone.".into())
+        }
+    };
+    Ok(timestamp.timestamp_millis())
+}
+
+fn build_client() -> Result<Client, String> {
+    Client::builder()
+        .redirect(Policy::none())
+        .timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|_| "Could not initialize the secure OpenTodo connection.".into())
+}
+
+fn endpoint(server_origin: &str, path: &str) -> Result<String, String> {
+    let origin = ServerOrigin::parse(server_origin).map_err(str::to_owned)?;
+    Ok(format!("{}/api/v1{path}", origin.as_str()))
+}
+
+async fn send_json(request: reqwest::RequestBuilder, token: &str) -> Result<(Value, bool), String> {
+    send_json_with_limit(request, token, MAX_RESPONSE_BYTES).await
+}
+
+async fn send_json_with_limit(
+    request: reqwest::RequestBuilder,
+    token: &str,
+    max_bytes: usize,
+) -> Result<(Value, bool), String> {
+    let response = request
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let idempotent_replay = response
+        .headers()
+        .get("Idempotent-Replayed")
+        .is_some_and(|value| value == "true");
+    let status = response.status();
+    let body = read_response_with_limit(response, max_bytes).await?;
+    if !status.is_success() {
+        return Err(describe_api_error(status, &body, token));
+    }
+    if body.is_empty() {
+        return Ok((Value::Null, idempotent_replay));
+    }
+    let value = serde_json::from_slice(&body)
+        .map_err(|_| "OpenTodo returned an invalid JSON response.".to_owned())?;
+    Ok((value, idempotent_replay))
+}
+
+async fn read_response_with_limit(
+    mut response: Response,
+    max_bytes: usize,
+) -> Result<Vec<u8>, String> {
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|_| "Could not read the OpenTodo response.".to_owned())?
+    {
+        if body.len() + chunk.len() > max_bytes {
+            return Err("The OpenTodo response is too large.".into());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
+fn describe_api_error(status: StatusCode, body: &[u8], token: &str) -> String {
+    let message = serde_json::from_slice::<Value>(body)
+        .ok()
+        .and_then(|value| {
+            value
+                .get("error")?
+                .get("message")?
+                .as_str()
+                .map(str::to_owned)
+        });
+    match message {
+        Some(message) if !message.trim().is_empty() => {
+            let redacted = message.replace(token, "[redacted]");
+            format!("{redacted} (HTTP {})", status.as_u16())
+        }
+        _ => format!("OpenTodo rejected the request (HTTP {}).", status.as_u16()),
+    }
+}
+
+fn describe_transport_error(error: reqwest::Error, token: &str) -> String {
+    let detail = error.without_url().to_string().replace(token, "[redacted]");
+    format!("Could not reach the OpenTodo server securely: {detail}")
+}
+
+fn validate_line(line: &str) -> Result<(), String> {
+    if line.trim().is_empty() {
+        return Err("Enter a task title before adding it.".into());
+    }
+    if line.chars().count() > 2_000 {
+        return Err("Quick Add accepts up to 2,000 characters.".into());
+    }
+    Ok(())
+}
+
+fn validate_idempotency_key(key: &str) -> Result<(), String> {
+    if key.is_empty()
+        || key.len() > 128
+        || !key
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte))
+    {
+        return Err("The task request identifier is invalid.".into());
+    }
+    Ok(())
+}
+
+fn valid_path_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 256
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+}
+
+fn valid_http_url(value: &str) -> bool {
+    Url::parse(value).is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https")
+            && url.host_str().is_some()
+            && url.username().is_empty()
+            && url.password().is_none()
+    })
+}
+
+fn value_as_i64(value: &Value) -> Option<i64> {
+    value
+        .as_i64()
+        .or_else(|| value.as_str().and_then(|value| value.parse().ok()))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::{
+        endpoint, task_create_body, valid_http_url, valid_path_id, validate_idempotency_key,
+    };
+
+    #[test]
+    fn task_body_uses_parser_fields_and_ignores_unknown_fields() {
+        let parsed = json!({
+            "title": "Call Alex",
+            "fields": {
+                "due": { "date": "2026-12-05", "time": "09:00" },
+                "project_id": "project-1",
+                "priority": 2,
+                "estimate_minutes": 30,
+                "labels": [{ "name": "follow-up" }],
+                "reminders": [{ "kind": "relative", "offset_minutes": -15 }],
+                "links": ["https://example.com"],
+                "unknown_future_field": "discarded"
+            },
+            "origin": { "kind": "url", "url": "https://example.com" }
+        });
+
+        let (title, body) = task_create_body(&parsed).unwrap();
+
+        assert_eq!(title, "Call Alex");
+        assert_eq!(body["due"], parsed["fields"]["due"]);
+        assert_eq!(body["project_id"], "project-1");
+        assert_eq!(body["priority"], 2);
+        assert_eq!(body["estimate_minutes"], 30);
+        assert_eq!(body["origin"], parsed["origin"]);
+        assert!(body.get("labels").is_none());
+        assert!(body.get("reminders").is_none());
+        assert!(body.get("links").is_none());
+        assert!(body.get("unknown_future_field").is_none());
+    }
+
+    #[test]
+    fn api_endpoints_are_built_from_validated_https_origins() {
+        assert_eq!(
+            endpoint("https://todo.example.com", "/tasks").unwrap(),
+            "https://todo.example.com/api/v1/tasks"
+        );
+        assert!(endpoint("http://todo.example.com", "/tasks").is_err());
+        assert!(endpoint("https://todo.example.com/path", "/tasks").is_err());
+    }
+
+    #[test]
+    fn identifiers_and_links_reject_unsafe_values() {
+        assert!(validate_idempotency_key("request_1:retry-2").is_ok());
+        assert!(validate_idempotency_key("request/1").is_err());
+        assert!(valid_path_id("task-id_1"));
+        assert!(!valid_path_id("../task"));
+        assert!(valid_http_url("https://example.com/task"));
+        assert!(!valid_http_url("javascript:alert(1)"));
+        assert!(!valid_http_url("https://user:password@example.com/"));
+    }
+}

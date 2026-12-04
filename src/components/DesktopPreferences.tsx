@@ -2,6 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 
 type ShortcutTarget = "quick-add" | "show-main";
+type ShortcutMap = Record<ShortcutTarget, string>;
+type AccountStatus = {
+  serverOrigin: string;
+  scope: string;
+  encrypted: boolean;
+};
 
 function displayShortcut(shortcut: string): string {
   const order: Record<string, number> = { super: 0, ctrl: 1, control: 1, alt: 2, option: 2, shift: 3 };
@@ -21,19 +27,14 @@ function displayShortcut(shortcut: string): string {
 }
 
 function acceleratorFromEvent(event: KeyboardEvent): string | null {
-  if (["Meta", "Control", "Alt", "Shift"].includes(event.key)) return null;
-
-  const key = event.code;
-  if (!key) return null;
-
+  if (["Meta", "Control", "Alt", "Shift"].includes(event.key) || !event.code) return null;
   const modifiers: string[] = [];
   if (event.metaKey) modifiers.push("Super");
   if (event.ctrlKey) modifiers.push("Ctrl");
   if (event.altKey) modifiers.push("Alt");
   if (event.shiftKey) modifiers.push("Shift");
   if (!modifiers.some((modifier) => modifier !== "Shift")) return null;
-
-  return [...modifiers, key].join("+");
+  return [...modifiers, event.code].join("+");
 }
 
 const shortcutCommands: Record<ShortcutTarget, string> = {
@@ -43,7 +44,8 @@ const shortcutCommands: Record<ShortcutTarget, string> = {
 
 export function DesktopPreferences() {
   const modifierHint = navigator.platform.includes("Mac") ? "Command, Control, or Option" : "Control or Alt";
-  const [shortcuts, setShortcuts] = useState({ "quick-add": "Loading…", "show-main": "Loading…" });
+  const [shortcuts, setShortcuts] = useState<ShortcutMap>({ "quick-add": "Loading…", "show-main": "Loading…" });
+  const [account, setAccount] = useState<AccountStatus | null>(null);
   const [recording, setRecording] = useState<ShortcutTarget | null>(null);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
@@ -52,14 +54,17 @@ export function DesktopPreferences() {
     void Promise.all([
       invoke<string>("get_capture_shortcut"),
       invoke<string>("get_show_main_shortcut"),
+      invoke<AccountStatus | null>("get_account_status"),
     ])
-      .then(([quickAdd, showMain]) => setShortcuts({ "quick-add": quickAdd, "show-main": showMain }))
-      .catch(() => setMessage("Could not load the saved shortcuts."));
+      .then(([quickAdd, showMain, currentAccount]) => {
+        setShortcuts({ "quick-add": quickAdd, "show-main": showMain });
+        setAccount(currentAccount);
+      })
+      .catch(() => setMessage("Could not load the saved desktop settings."));
   }, []);
 
   useEffect(() => {
     if (!recording || saving) return;
-
     const handleKeyDown = (event: KeyboardEvent) => {
       event.preventDefault();
       event.stopPropagation();
@@ -68,13 +73,11 @@ export function DesktopPreferences() {
         setMessage("Shortcut change cancelled.");
         return;
       }
-
       const accelerator = acceleratorFromEvent(event);
       if (!accelerator) {
         setMessage(`Use at least one of ${modifierHint} with a key.`);
         return;
       }
-
       setSaving(true);
       setMessage("Checking shortcut availability…");
       void invoke<string>(shortcutCommands[recording], { shortcut: accelerator })
@@ -88,7 +91,6 @@ export function DesktopPreferences() {
         })
         .finally(() => setSaving(false));
     };
-
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
   }, [recording, saving, modifierHint]);
@@ -121,16 +123,28 @@ export function DesktopPreferences() {
       <section className="preferences-card" aria-labelledby="preferences-title">
         <header className="preferences-header">
           <div>
-            <p className="preferences-eyebrow">OPENTODO DESKTOP</p>
-            <h1 id="preferences-title">Desktop settings</h1>
+            <p className="preferences-eyebrow">OPENTODO COMPANION</p>
+            <h1 id="preferences-title">Settings</h1>
           </div>
         </header>
 
-        {renderShortcut("quick-add", "Quick Add shortcut", "Open OpenTodo’s native task composer from anywhere, including while another app is full screen.")}
-        {renderShortcut("show-main", "Show OpenTodo shortcut", "Bring the main OpenTodo window to the front when the menu bar is hidden in full screen.")}
+        <section className="account-setting" aria-labelledby="account-title">
+          <div>
+            <h2 id="account-title">OpenTodo account</h2>
+            <p>{account ? account.serverOrigin : "No account is connected."}</p>
+            {account && <span className="account-scope">API access: {account.scope}</span>}
+          </div>
+          <div className="settings-actions">
+            <button type="button" onClick={() => void invoke("open_configured_pwa")}>Open OpenTodo</button>
+            <button type="button" onClick={() => void invoke("open_account_setup")}>Change account</button>
+          </div>
+        </section>
+
+        {renderShortcut("quick-add", "Quick Add shortcut", "Open the floating task capture palette from any app. The OpenTodo server parses the task as you type.")}
+        {renderShortcut("show-main", "Open OpenTodo shortcut", "Open the configured OpenTodo PWA in your default browser.")}
 
         <p className="preferences-status" role="status" aria-live="polite">{message}</p>
-        <footer className="preferences-footer">Shortcuts must include {modifierHint}. Conflicting system shortcuts cannot be registered.</footer>
+        <footer className="preferences-footer">Shortcuts must include {modifierHint}. Conflicting system shortcuts cannot be registered. The companion needs an internet connection to preview and add tasks.</footer>
       </section>
     </main>
   );

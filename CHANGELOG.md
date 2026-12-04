@@ -2,9 +2,36 @@
 
 This changelog records user-visible changes. Releases follow [Semantic Versioning](VERSIONING.md).
 
-## [Unreleased]
+## [0.2.0-alpha.1] - 2026-12-04
 
-No unreleased changes yet.
+This is the first preview of the native OpenTodo companion architecture. The previous alpha.9 full-client application remains a separate release and its unsynchronized WebView data is not imported.
+
+### Added
+
+- Native floating Quick Add with a configurable global shortcut and system tray entry.
+- Server-backed project and label suggestions, OpenTodo's official Quick Add parser, and task creation through the OpenTodo REST API.
+- Operating-system credential storage for the API token and default-browser links to the full OpenTodo workspace and created tasks.
+- macOS Apple silicon and Intel, Windows x64, and Linux x64 package builds.
+
+### Changed
+
+- The OpenTodo PWA is the full task workspace. This companion does not bundle or load the OpenTodo web frontend and does not keep a local task database or offline capture queue.
+- The archived v1.13.3 frontend remains in the repository with its AGPL-3.0-only notices but is not part of this application's build or release packages.
+
+### Fixed
+
+- Keep Quick Add visually stable while the server parses or creates a task, without an intermediate loading panel or spinner.
+- Preserve Quick Add keyboard focus through task submission so Escape can close the capture window after the form clears.
+
+### Upgrade notes
+
+- The companion does not import unsynchronized tasks or browser storage from alpha.9. Confirm earlier changes have reached the OpenTodo server before replacing or removing the old build.
+- The companion requires a full-access API token and an internet connection to preview and create tasks. End-to-end encrypted accounts, offline capture, and native reminder delivery are not supported.
+
+### Validation status
+
+- The owner confirmed the macOS Quick Add interaction. Windows and Linux packages are provided for community testing and have not been runtime-validated by the project owner.
+- macOS packages use ad-hoc signing and are not notarized. Windows packages are unsigned. The project-wide license for original desktop-shell code has not yet been selected.
 
 ## [0.1.0-alpha.9] - 2026-12-03
 

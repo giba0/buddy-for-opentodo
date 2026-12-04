@@ -1,15 +1,11 @@
 mod account;
 mod desktop;
-mod health;
-mod local_web;
+mod opentodo_api;
 
-use std::{
-    fs,
-    path::PathBuf,
-    sync::{Arc, Mutex},
-};
+use std::{collections::HashMap, sync::Mutex, time::Instant};
 
-use tauri::{AppHandle, Manager, State};
+use serde::Serialize;
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 #[derive(Clone)]
 struct ActiveAccount {
@@ -19,11 +15,91 @@ struct ActiveAccount {
     encrypted: bool,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AccountStatus {
+    server_origin: String,
+    scope: String,
+    encrypted: bool,
+}
+
 #[derive(Default)]
 struct AppState {
     active_account: Mutex<Option<ActiveAccount>>,
-    sync_lock: tokio::sync::Mutex<()>,
-    sync_notify: Arc<tokio::sync::Notify>,
+    quick_add_parses: Mutex<HashMap<String, CachedQuickAddParse>>,
+}
+
+struct CachedQuickAddParse {
+    account_key: String,
+    line: String,
+    parsed: serde_json::Value,
+    created_at: Instant,
+}
+
+const MAX_QUICK_ADD_PARSES: usize = 128;
+
+impl AppState {
+    fn remember_parse(
+        &self,
+        idempotency_key: &str,
+        account: &ActiveAccount,
+        line: &str,
+        parsed: serde_json::Value,
+    ) -> Result<(), String> {
+        let account_key = format!("{}\n{}", account.server_origin, account.user_id);
+        let mut entries = self
+            .quick_add_parses
+            .lock()
+            .map_err(|_| "Could not cache the Quick Add preview")?;
+        if !entries.contains_key(idempotency_key) && entries.len() >= MAX_QUICK_ADD_PARSES {
+            if let Some(oldest_key) = entries
+                .iter()
+                .min_by_key(|(_, entry)| entry.created_at)
+                .map(|(key, _)| key.clone())
+            {
+                entries.remove(&oldest_key);
+            }
+        }
+        entries.insert(
+            idempotency_key.to_owned(),
+            CachedQuickAddParse {
+                account_key,
+                line: line.to_owned(),
+                parsed,
+                created_at: Instant::now(),
+            },
+        );
+        Ok(())
+    }
+
+    fn cached_parse(
+        &self,
+        idempotency_key: &str,
+        account: &ActiveAccount,
+        line: &str,
+    ) -> Result<Option<serde_json::Value>, String> {
+        let account_key = format!("{}\n{}", account.server_origin, account.user_id);
+        let mut entries = self
+            .quick_add_parses
+            .lock()
+            .map_err(|_| "Could not read the Quick Add preview")?;
+        match entries.get_mut(idempotency_key) {
+            Some(entry) if entry.account_key == account_key && entry.line == line => {
+                entry.created_at = Instant::now();
+                Ok(Some(entry.parsed.clone()))
+            }
+            Some(_) => Err("This Quick Add request no longer matches its preview. Edit the task and try again.".into()),
+            None => Ok(None),
+        }
+    }
+
+    fn forget_parse(&self, idempotency_key: &str) -> Result<(), String> {
+        self.quick_add_parses
+            .lock()
+            .map_err(|_| "Could not clear the Quick Add preview")?
+            .remove(idempotency_key);
+        Ok(())
+    }
 }
 
 impl AppState {
@@ -31,375 +107,353 @@ impl AppState {
         let mut active = self
             .active_account
             .lock()
-            .map_err(|_| "Could not update the active account")?;
+            .map_err(|_| "Could not update the connected account")?;
         *active = account;
+        self.quick_add_parses
+            .lock()
+            .map_err(|_| "Could not clear pending Quick Add previews")?
+            .clear();
         Ok(())
     }
 
     fn require_active_account(&self) -> Result<ActiveAccount, String> {
-        self.active_account
+        let account = self
+            .active_account
             .lock()
-            .map_err(|_| "Could not read the active account")?
+            .map_err(|_| "Could not read the connected account")?
             .clone()
-            .ok_or_else(|| "Connect an OpenTodo account before using local tasks".into())
+            .ok_or_else(|| "Connect an OpenTodo account before using Quick Add.".to_owned())?;
+        if account.encrypted {
+            return Err(
+                "End-to-end encrypted accounts are not supported by this companion yet. Use the OpenTodo PWA.".into(),
+            );
+        }
+        if account.scope != "full" {
+            return Err(
+                "Quick Add needs an API token with full access. Reconnect with a full-access token.".into(),
+            );
+        }
+        Ok(account)
     }
 }
 
 #[tauri::command]
-fn application_status() -> &'static str {
-    opentodo_core::application_status()
-}
-
-#[tauri::command]
-async fn check_server(url: String) -> Result<opentodo_core::ServerHealth, String> {
-    health::check_server(&url).await
+fn get_account_status(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<Option<AccountStatus>, String> {
+    if window.label() != "desktop-settings" {
+        return Err("Account information is available only in desktop settings.".into());
+    }
+    let account = state
+        .active_account
+        .lock()
+        .map_err(|_| "Could not read the connected account")?
+        .clone();
+    Ok(account.map(|account| AccountStatus {
+        server_origin: account.server_origin,
+        scope: account.scope,
+        encrypted: account.encrypted,
+    }))
 }
 
 #[tauri::command]
 async fn connect_account(
+    app: AppHandle,
+    window: WebviewWindow,
     url: String,
     token: String,
     state: State<'_, AppState>,
+    desktop_state: State<'_, desktop::DesktopState>,
 ) -> Result<account::ConnectionResult, String> {
+    if !matches!(window.label(), "main" | "desktop-settings") {
+        return Err("Account connection is available only in setup and settings.".into());
+    }
+    let source_window = window.label().to_owned();
     let account = account::connect(&url, &token).await?;
+    desktop::set_server_origin(&app, &desktop_state, &account.server_url)?;
     state.set_active_account(Some(ActiveAccount {
         server_origin: account.server_url.clone(),
         user_id: account.account_id.clone(),
         scope: account.scope.clone(),
         encrypted: account.encrypted,
     }))?;
-    state.sync_notify.notify_one();
+    desktop::complete_account_setup(&app, &source_window);
     Ok(account)
 }
 
 #[tauri::command]
-async fn restore_account(
+async fn preview_quick_add(
+    window: WebviewWindow,
     state: State<'_, AppState>,
-) -> Result<account::AccountRestoreResult, String> {
-    let restored = account::restore_account().await;
-    let active = match &restored {
-        account::AccountRestoreResult::Restored { account } => Some(ActiveAccount {
-            server_origin: account.server_url.clone(),
-            user_id: account.account_id.clone(),
-            scope: account.scope.clone(),
-            encrypted: account.encrypted,
-        }),
-        _ => None,
-    };
-    state.set_active_account(active)?;
-    if state.require_active_account().is_ok() {
-        state.sync_notify.notify_one();
+    line: String,
+    idempotency_key: String,
+) -> Result<serde_json::Value, String> {
+    if window.label() != "capture" {
+        return Err("Quick Add previews are available only in the capture window.".into());
     }
-    Ok(restored)
-}
-
-#[tauri::command]
-async fn get_sync_status(
-    app: AppHandle,
-    state: State<'_, AppState>,
-) -> Result<opentodo_storage::SyncStatus, String> {
     let account = state.require_active_account()?;
-    let path = local_database_path(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut store = opentodo_storage::LocalStore::open(path)?;
-        store.sync_status(&account.server_origin, &account.user_id)
-    })
-    .await
-    .map_err(|_| "Could not read synchronization status")?
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let line = line.trim();
+    let parsed =
+        opentodo_api::parse_quick_add(&account.server_origin, &token, line, &idempotency_key)
+            .await?;
+    state.remember_parse(&idempotency_key, &account, line, parsed.clone())?;
+    Ok(parsed)
 }
 
 #[tauri::command]
-async fn sync_now(
-    app: AppHandle,
+fn capture_account_connected(
+    window: WebviewWindow,
     state: State<'_, AppState>,
-) -> Result<opentodo_storage::SyncStatus, String> {
-    sync_active_account(app, state.inner()).await
+) -> Result<bool, String> {
+    if window.label() != "capture" {
+        return Err("Account status is available from the Quick Add window only.".into());
+    }
+    Ok(state.require_active_account().is_ok())
 }
 
-async fn sync_active_account(
-    app: AppHandle,
-    state: &AppState,
-) -> Result<opentodo_storage::SyncStatus, String> {
-    let _guard = state.sync_lock.lock().await;
-    let account = match state.require_active_account() {
-        Ok(account) => account,
-        Err(_) => return Err("No OpenTodo account is connected".into()),
-    };
-    if account.encrypted {
-        return sync_status_with_state(
-            app,
-            account,
-            "locked",
-            "Synchronization is paused for this end-to-end encrypted account until encryption support is verified.",
-        )
-        .await;
+#[tauri::command]
+async fn capture_suggestions(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+) -> Result<opentodo_api::CaptureSuggestions, String> {
+    if window.label() != "capture" {
+        return Err("Quick Add suggestions are available from the capture window only.".into());
     }
-    if account.scope == "read" || account.scope == "agent" {
-        return sync_status_with_state(
-            app,
-            account,
-            "restricted",
-            "This API token does not have permission to synchronize changes.",
-        )
-        .await;
+    let account = state.require_active_account()?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    opentodo_api::list_capture_suggestions(&account.server_origin, &token).await
+}
+
+#[tauri::command]
+async fn create_quick_add(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    line: String,
+    idempotency_key: String,
+    selected_labels: Vec<opentodo_api::SelectedCaptureLabel>,
+) -> Result<opentodo_api::CreatedTask, String> {
+    if window.label() != "capture" {
+        return Err("Tasks can be created through Quick Add only.".into());
     }
-    let token = account::token_for_sync(&account.server_origin, &account.user_id)?;
-    let path = local_database_path(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut store = opentodo_storage::LocalStore::open(path)?;
-        let engine = opentodo_sync::SyncEngine::new().map_err(|error| error.message)?;
-        match tauri::async_runtime::block_on(engine.run_cycle(
-            &mut store,
-            &account.server_origin,
-            &account.user_id,
-            &token,
-        )) {
-            Ok(status) => Ok(status),
-            Err(error) => {
-                let mut status = store.sync_status(&account.server_origin, &account.user_id)?;
-                status.state = error.state.into();
-                status.message = Some(error.message);
-                Ok(status)
-            }
+    let account = state.require_active_account()?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let line = line.trim();
+    let parsed = match state.cached_parse(&idempotency_key, &account, line)? {
+        Some(parsed) => parsed,
+        None => {
+            let parsed = opentodo_api::parse_quick_add(
+                &account.server_origin,
+                &token,
+                line,
+                &idempotency_key,
+            )
+            .await?;
+            state.remember_parse(&idempotency_key, &account, line, parsed.clone())?;
+            parsed
         }
-    })
-    .await
-    .map_err(|_| "The synchronization worker could not finish")?
-}
-
-async fn sync_status_with_state(
-    app: AppHandle,
-    account: ActiveAccount,
-    status: &'static str,
-    message: &'static str,
-) -> Result<opentodo_storage::SyncStatus, String> {
-    let path = local_database_path(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut store = opentodo_storage::LocalStore::open(path)?;
-        store.set_sync_status(
-            &account.server_origin,
-            &account.user_id,
-            status,
-            Some(message),
-        )?;
-        let mut result = store.sync_status(&account.server_origin, &account.user_id)?;
-        result.state = status.into();
-        result.message = Some(message.into());
-        Ok(result)
-    })
-    .await
-    .map_err(|_| "Could not read synchronization status")?
-}
-
-#[tauri::command]
-async fn retry_blocked_sync(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    let account = state.require_active_account()?;
-    let path = local_database_path(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let store = opentodo_storage::LocalStore::open(path)?;
-        store.retry_blocked_operations(&account.server_origin, &account.user_id)
-    })
-    .await
-    .map_err(|_| "Could not retry the pending changes")?
-}
-
-#[tauri::command]
-async fn list_inbox_tasks(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    include_completed: bool,
-    include_deleted: bool,
-) -> Result<Vec<opentodo_storage::InboxTask>, String> {
-    let account = state.require_active_account()?;
-    let path = local_database_path(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let store = opentodo_storage::LocalStore::open(path)?;
-        store.list_inbox_tasks(
-            &account.server_origin,
-            &account.user_id,
-            include_completed,
-            include_deleted,
-        )
-    })
-    .await
-    .map_err(|_| "Could not read local tasks")?
-}
-
-#[tauri::command]
-async fn create_inbox_task(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    title: String,
-) -> Result<opentodo_storage::InboxTask, String> {
-    let account = state.require_active_account()?;
-    let path = local_database_path(&app)?;
-    let task = tauri::async_runtime::spawn_blocking(move || {
-        let mut store = opentodo_storage::LocalStore::open(path)?;
-        store.create_inbox_task(&account.server_origin, &account.user_id, &title)
-    })
-    .await
-    .map_err(|_| "Could not save the local task")??;
-    state.sync_notify.notify_one();
-    Ok(task)
-}
-
-#[tauri::command]
-async fn update_inbox_task(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    task_id: String,
-    title: String,
-    description: String,
-) -> Result<opentodo_storage::InboxTask, String> {
-    let account = state.require_active_account()?;
-    let path = local_database_path(&app)?;
-    let task = tauri::async_runtime::spawn_blocking(move || {
-        let mut store = opentodo_storage::LocalStore::open(path)?;
-        store.update_inbox_task(
-            &account.server_origin,
-            &account.user_id,
-            &task_id,
-            &title,
-            &description,
-        )
-    })
-    .await
-    .map_err(|_| "Could not save the task changes")??;
-    state.sync_notify.notify_one();
-    Ok(task)
-}
-
-#[tauri::command]
-async fn set_inbox_task_completed(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    task_id: String,
-    completed: bool,
-) -> Result<(), String> {
-    let account = state.require_active_account()?;
-    let path = local_database_path(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut store = opentodo_storage::LocalStore::open(path)?;
-        store.set_inbox_task_completed(
-            &account.server_origin,
-            &account.user_id,
-            &task_id,
-            completed,
-        )
-    })
-    .await
-    .map_err(|_| "Could not update the task status")??;
-    state.sync_notify.notify_one();
-    Ok(())
-}
-
-#[tauri::command]
-async fn move_inbox_task_to_trash(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    task_id: String,
-) -> Result<(), String> {
-    let account = state.require_active_account()?;
-    let path = local_database_path(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut store = opentodo_storage::LocalStore::open(path)?;
-        store.move_inbox_task_to_trash(&account.server_origin, &account.user_id, &task_id)
-    })
-    .await
-    .map_err(|_| "Could not move the task to the Trash")??;
-    state.sync_notify.notify_one();
-    Ok(())
-}
-
-#[tauri::command]
-async fn restore_inbox_task(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    task_id: String,
-) -> Result<(), String> {
-    let account = state.require_active_account()?;
-    let path = local_database_path(&app)?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let mut store = opentodo_storage::LocalStore::open(path)?;
-        store.restore_inbox_task(&account.server_origin, &account.user_id, &task_id)
-    })
-    .await
-    .map_err(|_| "Could not restore the task")??;
-    state.sync_notify.notify_one();
-    Ok(())
-}
-
-fn local_database_path(app: &AppHandle) -> Result<PathBuf, String> {
-    let directory = app
-        .path()
-        .app_data_dir()
-        .map_err(|_| "Could not locate local application storage")?;
-    fs::create_dir_all(&directory).map_err(|_| "Could not prepare local application storage")?;
-    Ok(directory.join("opentodo.sqlite3"))
+    };
+    let created = opentodo_api::create_quick_add(
+        &account.server_origin,
+        &token,
+        line,
+        &idempotency_key,
+        Some(parsed),
+        &selected_labels,
+    )
+    .await?;
+    state.forget_parse(&idempotency_key)?;
+    Ok(created)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
-        .plugin(tauri_plugin_notification::init())
-        .manage(AppState::default());
+        .plugin(tauri_plugin_opener::init())
+        .manage(AppState::default())
+        .manage(desktop::DesktopState::default());
 
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_nspanel::init());
 
     builder
-        .manage(desktop::DesktopState::default())
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Focused(false)) && window.label() == "capture" {
-                let window = window.clone();
+                let app = window.app_handle().clone();
+                let label = window.label().to_owned();
                 tauri::async_runtime::spawn(async move {
                     tokio::time::sleep(std::time::Duration::from_millis(250)).await;
-                    if window.is_visible().unwrap_or(false) && !window.is_focused().unwrap_or(false)
-                    {
-                        let _ = window.hide();
+                    if let Some(window) = app.get_webview_window(&label) {
+                        if window.is_visible().unwrap_or(false)
+                            && !window.is_focused().unwrap_or(false)
+                        {
+                            let _ = desktop::dismiss_capture_window_from_native(&app, &window);
+                        }
                     }
                 });
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                if matches!(window.label(), "main" | "server-main" | "capture") {
+                if matches!(window.label(), "main" | "desktop-settings" | "capture") {
                     api.prevent_close();
                     let _ = window.hide();
                 }
             }
         })
         .setup(|app| {
-            #[cfg(target_os = "macos")]
-            if let Err(error) = notify_rust::set_application(&app.config().identifier) {
-                eprintln!("Could not set the OpenTodo macOS notification identity: {error}");
+            let restored = account::restore_account();
+            let account = match restored {
+                account::AccountRestoreResult::Restored { account } => Some(account),
+                _ => None,
+            };
+            let has_saved_account = account.is_some();
+            if let Some(account) = account {
+                let state = app.state::<AppState>();
+                state.set_active_account(Some(ActiveAccount {
+                    server_origin: account.server_url.clone(),
+                    user_id: account.account_id.clone(),
+                    scope: account.scope.clone(),
+                    encrypted: account.encrypted,
+                }))?;
+                let desktop_state = app.state::<desktop::DesktopState>();
+                desktop::set_server_origin(app.handle(), &desktop_state, &account.server_url)
+                    .map_err(std::io::Error::other)?;
             }
-
-            desktop::initialize(app)?;
+            desktop::initialize(app, has_saved_account)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            application_status,
+            desktop::get_saved_server_url,
+            get_account_status,
+            connect_account,
+            preview_quick_add,
+            capture_account_connected,
+            capture_suggestions,
+            create_quick_add,
+            desktop::open_configured_pwa,
+            desktop::open_account_setup,
+            desktop::open_task_in_pwa,
+            desktop::dismiss_capture_window,
             desktop::capture_window_ready,
-            desktop::show_main_window_from_capture,
-            desktop::open_task_in_main,
-            desktop::show_native_notification,
             desktop::get_capture_shortcut,
             desktop::set_capture_shortcut,
             desktop::get_show_main_shortcut,
-            desktop::set_show_main_shortcut,
-            desktop::connect_server,
-            check_server,
-            connect_account,
-            restore_account,
-            get_sync_status,
-            sync_now,
-            retry_blocked_sync,
-            list_inbox_tasks,
-            create_inbox_task,
-            update_inbox_task,
-            set_inbox_task_completed,
-            move_inbox_task_to_trash,
-            restore_inbox_task
+            desktop::set_show_main_shortcut
         ])
         .run(tauri::generate_context!())
-        .expect("Failed to run the desktop application");
+        .expect("Failed to run the desktop companion");
+}
+
+#[cfg(test)]
+mod quick_add_cache_tests {
+    use serde_json::json;
+
+    use super::{ActiveAccount, AppState, MAX_QUICK_ADD_PARSES};
+
+    fn make_account(user_id: &str) -> ActiveAccount {
+        ActiveAccount {
+            server_origin: "https://todo.example.com".into(),
+            user_id: user_id.into(),
+            scope: "full".into(),
+            encrypted: false,
+        }
+    }
+
+    #[test]
+    fn cached_parse_is_bound_to_the_same_account_and_line() {
+        let state = AppState::default();
+        let account = make_account("user-a");
+        let parsed = json!({ "title": "Call Alex", "fields": { "due": { "date": "2026-12-05" } } });
+
+        state
+            .remember_parse("request-1", &account, "Call Alex tomorrow", parsed.clone())
+            .unwrap();
+
+        assert_eq!(
+            state
+                .cached_parse("request-1", &account, "Call Alex tomorrow")
+                .unwrap(),
+            Some(parsed)
+        );
+        assert!(state
+            .cached_parse("request-1", &account, "Call Alex today")
+            .is_err());
+        assert!(state
+            .cached_parse("request-1", &make_account("user-b"), "Call Alex tomorrow")
+            .is_err());
+    }
+
+    #[test]
+    fn cached_parse_survives_retries_until_evicted_or_successfully_cleared() {
+        let state = AppState::default();
+        let account = make_account("user-a");
+        let parsed = json!({ "title": "Call Alex", "fields": {} });
+        state
+            .remember_parse("request-1", &account, "Call Alex", parsed.clone())
+            .unwrap();
+
+        for _ in 0..3 {
+            assert_eq!(
+                state
+                    .cached_parse("request-1", &account, "Call Alex")
+                    .unwrap(),
+                Some(parsed.clone())
+            );
+        }
+
+        state.forget_parse("request-1").unwrap();
+        assert_eq!(
+            state
+                .cached_parse("request-1", &account, "Call Alex")
+                .unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn parse_cache_is_bounded_and_evicts_the_oldest_request() {
+        let state = AppState::default();
+        let account = make_account("user-a");
+        for index in 0..MAX_QUICK_ADD_PARSES {
+            let key = format!("request-{index}");
+            let line = format!("Task {index}");
+            state
+                .remember_parse(
+                    &key,
+                    &account,
+                    &line,
+                    json!({ "title": line, "fields": {} }),
+                )
+                .unwrap();
+        }
+        assert!(state
+            .cached_parse("request-0", &account, "Task 0")
+            .unwrap()
+            .is_some());
+        state
+            .remember_parse(
+                &format!("request-{MAX_QUICK_ADD_PARSES}"),
+                &account,
+                &format!("Task {MAX_QUICK_ADD_PARSES}"),
+                json!({ "title": format!("Task {MAX_QUICK_ADD_PARSES}"), "fields": {} }),
+            )
+            .unwrap();
+
+        assert!(state
+            .cached_parse("request-0", &account, "Task 0")
+            .unwrap()
+            .is_some());
+        assert!(state
+            .cached_parse(
+                &format!("request-{MAX_QUICK_ADD_PARSES}"),
+                &account,
+                &format!("Task {MAX_QUICK_ADD_PARSES}")
+            )
+            .unwrap()
+            .is_some());
+        assert_eq!(
+            state.quick_add_parses.lock().unwrap().len(),
+            MAX_QUICK_ADD_PARSES
+        );
+    }
 }
