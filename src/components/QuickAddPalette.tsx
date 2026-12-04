@@ -185,6 +185,7 @@ export function QuickAddPalette() {
   const inputRef = useRef<HTMLInputElement>(null);
   const tintTextRef = useRef<HTMLSpanElement>(null);
   const refocusAfterSubmit = useRef(false);
+  const refocusAfterNote = useRef(false);
   const latestPreviewRequest = useRef(0);
   const pendingRequest = useRef<{ line: string; key: string } | null>(null);
   const previewBudget = useRef(createPreviewBudget());
@@ -416,10 +417,18 @@ export function QuickAddPalette() {
   }
 
   const leaveNote = useCallback((nextStatus = "") => {
+    refocusAfterNote.current = true;
     setNoteTitle(null);
     setStatus(nextStatus);
-    requestAnimationFrame(() => inputRef.current?.focus());
   }, []);
+
+  // The task input exists only after the note composer has left the document, so
+  // focus it once that render is committed rather than on the next frame.
+  useEffect(() => {
+    if (noteTitle !== null || !refocusAfterNote.current) return;
+    refocusAfterNote.current = false;
+    inputRef.current?.focus();
+  }, [noteTitle]);
 
   useEffect(() => {
     if (noteTitle !== null) return;
@@ -536,7 +545,15 @@ export function QuickAddPalette() {
         if (event.target === event.currentTarget) void dismiss();
       }}
     >
-      <section className="capture-card" aria-label="Quick Add task">
+      <section
+        className="capture-card"
+        aria-label="Quick Add task"
+        onMouseDown={(event) => {
+          // A click on the card's own background must not take focus from the field being edited.
+          const target = event.target as Element;
+          if (!target.closest("input, button, a, .cm-editor, [role=listbox]")) event.preventDefault();
+        }}
+      >
         {accountConnected === false && (
           <div className="capture-account-prompt" role="status">
             <span>Connect your OpenTodo account to preview and add tasks.</span>
