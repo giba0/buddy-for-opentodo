@@ -317,6 +317,8 @@ async fn refresh(app: &AppHandle, enabled: bool) {
 }
 
 /// How many tasks are overdue or due today.
+// Windows shows no text beside the tray icon, so nothing there counts them.
+#[cfg(not(target_os = "windows"))]
 pub fn due_count(app: &AppHandle) -> usize {
     app.state::<TrayTasks>()
         .snapshot
