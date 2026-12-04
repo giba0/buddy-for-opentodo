@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { AttachmentChips, AttachmentControls } from "./AttachmentControls";
 import {
   captureTokenAtCaret,
   suggestionsForToken,
@@ -12,6 +13,7 @@ import { MOD_KEY } from "./platform";
 import { createPreviewBudget } from "./previewBudget";
 import { rebaseQuickAddChips, retainPreviewChips, type QuickAddChip } from "./quickAddChips";
 import { SuggestionList } from "./SuggestionList";
+import { useAttachments } from "./useAttachments";
 
 type QuickAddPreview = {
   title: string;
@@ -209,6 +211,40 @@ export function QuickAddPalette() {
   const [activeSuggestion, setActiveSuggestion] = useState(0);
   const [selectedLabels, setSelectedLabels] = useState<SelectedCaptureLabel[]>([]);
 
+  const [pinned, setPinned] = useState(false);
+  // Set once the task exists on the server while some attachments are still missing.
+  const [savedTask, setSavedTask] = useState<CreatedTask | null>(null);
+  const { attachments, addFiles, remove, clear, upload } = useAttachments({
+    active: noteTitle === null && !submitting && savedTask === null,
+    count: (held) => held.length,
+    onAdded: () => setStatus(""),
+    onProblem: (message) => setStatus(message),
+  });
+  const locked = submitting || savedTask !== null;
+
+  const changePin = useCallback((next: boolean) => {
+    setPinned(next);
+    void invoke("set_capture_pinned", { pinned: next }).catch(() => setPinned(false));
+  }, []);
+
+  useEffect(() => {
+    const togglePin = (event: globalThis.KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.key.toLowerCase() !== "p") return;
+      event.preventDefault();
+      changePin(!pinned);
+    };
+    window.addEventListener("keydown", togglePin, true);
+    return () => window.removeEventListener("keydown", togglePin, true);
+  }, [changePin, pinned]);
+
+  useEffect(() => {
+    const drag = (event: Event) => {
+      document.documentElement.classList.toggle("drag-active", (event as CustomEvent<boolean>).detail);
+    };
+    window.addEventListener("opentodo-desktop-drag", drag);
+    return () => window.removeEventListener("opentodo-desktop-drag", drag);
+  }, []);
+
   const refreshSuggestions = useCallback(async (force = false) => {
     if (suggestionRequest.current) return suggestionRequest.current;
     if (!force && Date.now() - suggestionsLoadedAt.current < 20_000) return;
@@ -245,6 +281,8 @@ export function QuickAddPalette() {
   const dismiss = useCallback(async () => {
     try {
       await invoke("dismiss_capture_window");
+      // Dismissing releases the pin on the native side as well.
+      setPinned(false);
       return true;
     } catch (error) {
       setStatus(typeof error === "string" ? error : "Could not close Quick Add.");
@@ -332,9 +370,37 @@ export function QuickAddPalette() {
     return () => window.clearTimeout(timer);
   }, [accountConnected, line, previewRetry]);
 
+  const finishTask = useCallback(async (task: CreatedTask, openAfterCreate: boolean) => {
+    pendingRequest.current = null;
+    setLine("");
+    setCaret(0);
+    setSuggestionsClosedAt(null);
+    setSelectedLabels([]);
+    setPreview(null);
+    setPreviewLine("");
+    setPreviewError("");
+    setSavedTask(null);
+    clear();
+    changePin(false);
+    setStatus(`Added “${task.title}”.${task.warnings.length > 0 ? ` ${task.warnings.join(" ")}` : ""}`);
+
+    if (openAfterCreate) {
+      try {
+        await invoke("open_task_in_pwa", { taskId: task.id });
+        refocusAfterSubmit.current = !(await dismiss());
+      } catch (error) {
+        setStatus(typeof error === "string" ? error : "The task was added, but its OpenTodo page could not be opened.");
+      }
+    }
+  }, [changePin, clear, dismiss]);
+
   const createTask = useCallback(async (openAfterCreate: boolean) => {
     const taskLine = line.trim();
-    if (!taskLine || submitting) return;
+    if (submitting) return;
+    if (!taskLine) {
+      if (attachments.length > 0) setStatus("Type a task title first.");
+      return;
+    }
     if (isCommandLine(taskLine)) {
       setStatus("Unknown command. Type > to list the available commands.");
       return;
@@ -353,35 +419,27 @@ export function QuickAddPalette() {
     setStatus("");
 
     try {
-      const task = await invoke<CreatedTask>("create_quick_add", {
+      const task = savedTask ?? await invoke<CreatedTask>("create_quick_add", {
         line: taskLine,
         idempotencyKey,
         selectedLabels,
       });
-      pendingRequest.current = null;
-      setLine("");
-      setCaret(0);
-      setSuggestionsClosedAt(null);
-      setSelectedLabels([]);
-      setPreview(null);
-      setPreviewLine("");
-      setPreviewError("");
-      setStatus(`Added “${task.title}”.${task.warnings.length > 0 ? ` ${task.warnings.join(" ")}` : ""}`);
-
-      if (openAfterCreate) {
-        try {
-          await invoke("open_task_in_pwa", { taskId: task.id });
-          refocusAfterSubmit.current = !(await dismiss());
-        } catch (error) {
-          setStatus(typeof error === "string" ? error : "The task was added, but its OpenTodo page could not be opened.");
+      if (attachments.length > 0) {
+        // Keep the created task so that a retry only uploads what is missing.
+        setSavedTask(task);
+        const { failures } = await upload("task", task.id, attachments);
+        if (failures.length > 0) {
+          setStatus(`The task was added, but not everything was attached. Press Enter to retry. ${failures[0]}`);
+          return;
         }
       }
+      await finishTask(task, openAfterCreate);
     } catch (error) {
       setStatus(typeof error === "string" ? error : "Could not add this task. Check the connection and try again.");
     } finally {
       setSubmitting(false);
     }
-  }, [accountConnected, dismiss, line, selectedLabels, submitting]);
+  }, [accountConnected, attachments, finishTask, line, savedTask, selectedLabels, submitting, upload]);
 
   const tokenAtCaret = caret === null ? null : captureTokenAtCaret(line, caret);
   const suggestionsOpen = Boolean(
@@ -576,6 +634,9 @@ export function QuickAddPalette() {
             suggestions={suggestions}
             onExit={leaveNote}
             onDismiss={dismiss}
+            pinned={pinned}
+            onTogglePin={() => changePin(!pinned)}
+            onSaved={() => changePin(false)}
           />
         ) : (
         <>
@@ -598,7 +659,7 @@ export function QuickAddPalette() {
               <input
                 ref={inputRef}
                 value={line}
-                readOnly={submitting}
+                readOnly={locked}
                 aria-busy={submitting}
                 onChange={(event) => {
                   const nextLine = event.currentTarget.value;
@@ -697,24 +758,33 @@ export function QuickAddPalette() {
           </div>
         </form>
 
-        <div className="capture-preview" aria-live="polite" aria-atomic="true">
+        <div className={`capture-preview${attachments.length > 0 ? " note-details" : ""}`} aria-live="polite">
           {previewError ? <p className="capture-inline-error">{previewError}</p>
-            : status ? <p className="capture-status" role="status">{status}</p>
-            : visibleChips.length > 0 && (
-            <div className="capture-chips" aria-label="OpenTodo recognized details">
-              {visibleChips.slice(0, 8).map((chip, index) => (
+            : status && <p className={savedTask ? "capture-inline-error" : "capture-status"} role="status">{status}</p>}
+          {((!previewError && !status && visibleChips.length > 0) || attachments.length > 0) && (
+            <div className="capture-chips" aria-label="Task details">
+              {!previewError && !status && visibleChips.slice(0, 8).map((chip, index) => (
                 <span className="capture-chip" data-hue={chipHue(chip.kind, chip.text)} key={`${chip.kind}-${index}`}>
                   {chip.text}
                 </span>
               ))}
+              <AttachmentChips attachments={attachments} locked={locked} onRemove={(attachment) => remove(attachment.id)} />
             </div>
           )}
         </div>
 
         <footer className="capture-footer">
-          <span className="capture-key-help capture-command-hint"><kbd>&gt;</kbd> Commands</span>
-          <span className="capture-key-help"><kbd>Enter</kbd> Add</span>
-          <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> Add and open</span>
+          <AttachmentControls disabled={locked} pinned={pinned} onTogglePin={() => changePin(!pinned)} onFiles={addFiles} />
+          {savedTask ? (
+            <button className="note-footer-button" type="button" disabled={submitting} onClick={() => void finishTask(savedTask, false)}>
+              Skip missing files
+            </button>
+          ) : (
+            <span className="capture-key-help"><kbd>&gt;</kbd> Commands</span>
+          )}
+          <span className="capture-spacer" />
+          <span className="capture-key-help"><kbd>Enter</kbd> {savedTask ? "Retry" : "Add"}</span>
+          <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> {savedTask ? "Retry and open" : "Add and open"}</span>
           <span className="capture-key-help"><kbd>Esc</kbd> Close</span>
         </footer>
         </>

@@ -223,16 +223,41 @@ pub struct NewAttachment {
     pub bytes: Vec<u8>,
 }
 
-pub async fn upload_note_attachment(
+/// What an uploaded file belongs to.
+#[derive(Clone, Copy, Debug)]
+pub enum Owner {
+    Note,
+    Task,
+}
+
+impl Owner {
+    pub fn parse(value: &str) -> Result<Self, String> {
+        match value {
+            "note" => Ok(Self::Note),
+            "task" => Ok(Self::Task),
+            _ => Err("The file owner is invalid.".into()),
+        }
+    }
+
+    pub fn collection(self) -> &'static str {
+        match self {
+            Self::Note => "notes",
+            Self::Task => "tasks",
+        }
+    }
+}
+
+pub async fn upload_attachment(
     server_origin: &str,
     token: &str,
-    note_id: &str,
+    owner: Owner,
+    owner_id: &str,
     attachment: NewAttachment,
     idempotency_key: &str,
 ) -> Result<String, String> {
     validate_idempotency_key(idempotency_key)?;
-    if !valid_path_id(note_id) {
-        return Err("The note identifier is invalid.".into());
+    if !valid_path_id(owner_id) {
+        return Err("The item identifier is invalid.".into());
     }
     if attachment.bytes.is_empty() || attachment.bytes.len() > MAX_ATTACHMENT_BYTES {
         return Err("Attach a non-empty file of at most 25 MB.".into());
@@ -246,7 +271,7 @@ pub async fn upload_note_attachment(
         client
             .post(endpoint(
                 server_origin,
-                &format!("/notes/{note_id}/attachments"),
+                &format!("/{}/{owner_id}/attachments", owner.collection()),
             )?)
             .bearer_auth(token)
             .header("Idempotency-Key", idempotency_key)

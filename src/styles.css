@@ -121,7 +121,6 @@ button:disabled { cursor: wait; opacity: .58; }
 .capture-footer { display: flex; align-items: center; justify-content: flex-end; gap: 16px; min-height: 40px; padding: 0 14px; border-top: 1px solid var(--border); border-radius: 0 0 13px 13px; background: var(--raised); }
 .capture-key-help { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; white-space: nowrap; }
 kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 21px; height: 21px; padding: 0 6px; border: 1px solid var(--border); border-radius: 5px; background: #fff; color: var(--muted); font-family: inherit; font-size: 11px; line-height: 1; white-space: nowrap; }
-.capture-command-hint { margin-right: auto; }
 .capture-suggestion-option kbd { min-width: 28px; }
 .capture-mode-badge { flex: 0 0 auto; padding: 3px 9px; border-radius: 999px; background: color-mix(in oklab, var(--accent) 12%, white); color: var(--accent); font-size: 12px; font-weight: 650; }
 .note-composer { display: flex; min-height: 0; flex-direction: column; }
@@ -140,7 +139,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .note-attachment { display: inline-flex; align-items: center; gap: 4px; }
 .note-attachment > span { overflow: hidden; text-overflow: ellipsis; }
 .note-attachment button { padding: 0 2px; border: 0; background: transparent; color: inherit; font-size: 14px; line-height: 1; }
-.note-footer-button { min-height: 26px; margin-right: auto; padding: 0 10px; border: 1px solid var(--border); border-radius: 7px; background: #fff; color: var(--text); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.note-footer-button { min-height: 26px; padding: 0 10px; border: 1px solid var(--border); border-radius: 7px; background: #fff; color: var(--text); font-size: 11px; font-weight: 600; white-space: nowrap; }
 .note-footer-button:hover:not(:disabled) { background: var(--sunken); }
 .cm-preview-bullet { color: var(--muted); }
 .cm-preview-rule { display: inline-block; width: 100%; border-top: 1px solid var(--border); vertical-align: middle; }
@@ -183,3 +182,12 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+.capture-spacer { flex: 1 0 0; margin-left: -16px; }
+.capture-attach { display: flex; gap: 6px; }
+.capture-pin { display: inline-flex; align-items: center; justify-content: center; width: 28px; padding: 0; }
+.capture-pin svg { width: 15px; height: 15px; fill: none; stroke: currentcolor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.capture-pin[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.capture-pin[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); }
+.drag-active .capture-card { position: relative; }
+.drag-active .capture-card::after { content: "Drop to attach"; position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: 14px; background: color-mix(in oklab, #fff 88%, var(--accent)); color: var(--accent); font-size: 15px; font-weight: 600; pointer-events: none; }

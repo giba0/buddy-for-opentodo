@@ -53,8 +53,9 @@ pub struct DesktopState {
     server_origin: Mutex<Option<Url>>,
     capture_ready: AtomicBool,
     capture_requested: AtomicBool,
-    // Keeps Quick Add open while a system dialog holds focus.
+    // Either keeps Quick Add open when it loses focus: the user's pin or a system dialog.
     capture_pinned: AtomicBool,
+    capture_dialog: AtomicBool,
     #[cfg(target_os = "macos")]
     capture_panel_configured: AtomicBool,
     capture_shortcut: Mutex<Option<String>>,
@@ -69,6 +70,7 @@ impl Default for DesktopState {
             capture_ready: AtomicBool::new(false),
             capture_requested: AtomicBool::new(false),
             capture_pinned: AtomicBool::new(false),
+            capture_dialog: AtomicBool::new(false),
             #[cfg(target_os = "macos")]
             capture_panel_configured: AtomicBool::new(false),
             capture_shortcut: Mutex::new(None),
@@ -235,10 +237,37 @@ pub fn set_capture_pinned(
     Ok(())
 }
 
+#[tauri::command]
+pub fn set_capture_dialog(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    open: bool,
+) -> Result<(), String> {
+    if window.label() != CAPTURE_WINDOW {
+        return Err("Only Quick Add can keep its window open.".into());
+    }
+    state.capture_dialog.store(open, Ordering::Release);
+    Ok(())
+}
+
 pub fn capture_is_pinned(app: &AppHandle) -> bool {
-    app.state::<DesktopState>()
-        .capture_pinned
-        .load(Ordering::Acquire)
+    let state = app.state::<DesktopState>();
+    state.capture_pinned.load(Ordering::Acquire) || state.capture_dialog.load(Ordering::Acquire)
+}
+
+/// Gives keyboard focus back to the visible Quick Add without resetting it.
+pub fn focus_capture_window(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        #[cfg(target_os = "macos")]
+        if let Ok(panel) = handle.get_webview_panel(CAPTURE_WINDOW) {
+            panel.show_and_make_key();
+        }
+        #[cfg(not(target_os = "macos"))]
+        if let Some(window) = handle.get_webview_window(CAPTURE_WINDOW) {
+            let _ = window.set_focus();
+        }
+    });
 }
 
 #[tauri::command]
@@ -251,6 +280,7 @@ pub fn dismiss_capture_window(
     }
     state.capture_requested.store(false, Ordering::Release);
     state.capture_pinned.store(false, Ordering::Release);
+    state.capture_dialog.store(false, Ordering::Release);
     window
         .hide()
         .map_err(|_| "Could not dismiss Quick Add".to_owned())

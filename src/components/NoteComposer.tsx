@@ -1,20 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { captureTokenAtCaret, suggestionsForToken, type CaptureSuggestion, type CaptureSuggestions } from "./captureSuggestions";
+import { AttachmentChips, AttachmentControls } from "./AttachmentControls";
 import { removeToken } from "./commands";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
-import {
-  formatBytes,
-  imageEmbed,
-  isInlineImage,
-  MAX_ATTACHMENT_BYTES,
-  MAX_ATTACHMENTS,
-  pendingAttachmentId,
-  referencedAttachmentIds,
-  resolveEmbeds,
-} from "./noteAttachments";
+import { imageEmbed, referencedAttachmentIds, resolveEmbeds } from "./noteAttachments";
 import { MOD_KEY } from "./platform";
 import { SuggestionList } from "./SuggestionList";
+import { useAttachments, type Attachment } from "./useAttachments";
 
 const loadEditor = () => import("./MarkdownEditor");
 const MarkdownEditor = lazy(loadEditor);
@@ -22,15 +15,6 @@ const MarkdownEditor = lazy(loadEditor);
 const MAX_BODY_CHARACTERS = 20_000;
 const MAX_LABELS = 8;
 const SUGGESTION_LIST_ID = "note-token-suggestions";
-
-type Attachment = {
-  id: string;
-  key: string;
-  file: File;
-  name: string;
-  url: string | null;
-  serverId?: string;
-};
 
 type SavedNote = { id: string; bodyVersion: string };
 
@@ -40,9 +24,12 @@ type NoteComposerProps = {
   suggestions: CaptureSuggestions | null;
   onExit: (status?: string) => void;
   onDismiss: () => Promise<boolean>;
+  pinned: boolean;
+  onTogglePin: () => void;
+  onSaved: () => void;
 };
 
-export function NoteComposer({ initialTitle, accountConnected, suggestions, onExit, onDismiss }: NoteComposerProps) {
+export function NoteComposer({ initialTitle, accountConnected, suggestions, onExit, onDismiss, pinned, onTogglePin, onSaved }: NoteComposerProps) {
   const titleRef = useRef<HTMLInputElement>(null);
   const requestKey = useRef<string | null>(null);
   const [title, setTitle] = useState(initialTitle);
@@ -55,12 +42,30 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
   const [caret, setCaret] = useState<number | null>(null);
   const [closedAt, setClosedAt] = useState<number | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
-  const [attachments, setAttachments] = useState<Attachment[]>([]);
   // Set once the note exists on the server while some attachments are still missing.
   const [savedNote, setSavedNote] = useState<SavedNote | null>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const attachmentsRef = useRef<Attachment[]>([]);
+  const { attachments, setAttachments, addFiles, remove, upload } = useAttachments({
+    active: savedNote === null && !saving,
+    count: (held) => {
+      const shown = referencedAttachmentIds(body);
+      return held.filter((attachment) => !attachment.url || shown.has(attachment.id)).length;
+    },
+    onAdded: (added) => {
+      changed();
+      attachmentsRef.current = [...attachmentsRef.current, ...added];
+      const embeds = added.filter((attachment) => attachment.url).map((attachment) => imageEmbed(attachment.name, attachment.id));
+      if (embeds.length === 0) return;
+      if (editorRef.current) {
+        editorRef.current.insertLine(embeds.join("\n"));
+      } else {
+        setBody((current) => `${current}${current && !current.endsWith("\n") ? "\n" : ""}${embeds.join("\n")}\n`);
+        setExpanded(true);
+      }
+    },
+    onProblem: (message) => setStatus(message),
+  });
   attachmentsRef.current = attachments;
 
   const token = caret === null ? null : captureTokenAtCaret(title, caret);
@@ -77,80 +82,16 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
   // Fetch the editor ahead of time so opening it does not stall the animation.
   useEffect(() => void loadEditor(), []);
 
-  useEffect(() => () => {
-    for (const attachment of attachmentsRef.current) {
-      if (attachment.url) URL.revokeObjectURL(attachment.url);
-    }
-  }, []);
-
-  function addFiles(files: readonly File[]) {
-    if (locked || files.length === 0) return;
-    const room = MAX_ATTACHMENTS - included.length;
-    const accepted = files.filter((file) => file.size > 0 && file.size <= MAX_ATTACHMENT_BYTES).slice(0, Math.max(0, room));
-    const added = accepted.map((file): Attachment => {
-      const key = crypto.randomUUID();
-      return {
-        id: pendingAttachmentId(key),
-        key,
-        file,
-        name: file.name || "attachment",
-        url: isInlineImage(file.type) ? URL.createObjectURL(file) : null,
-      };
-    });
-    changed();
-    if (accepted.length < files.length) {
-      setStatus(`Attach up to ${MAX_ATTACHMENTS} non-empty files of at most ${formatBytes(MAX_ATTACHMENT_BYTES)} each.`);
-    }
-    if (added.length === 0) return;
-    attachmentsRef.current = [...attachmentsRef.current, ...added];
-    setAttachments(attachmentsRef.current);
-    const embeds = added.filter((attachment) => attachment.url).map((attachment) => imageEmbed(attachment.name, attachment.id));
-    if (embeds.length === 0) return;
-    if (editorRef.current) {
-      editorRef.current.insertLine(embeds.join("\n"));
-    } else {
-      setBody((current) => `${current}${current && !current.endsWith("\n") ? "\n" : ""}${embeds.join("\n")}\n`);
-      setExpanded(true);
-    }
-  }
-
   function removeAttachment(attachment: Attachment) {
     changed();
     if (attachment.url) {
       // The preview address stays valid so that undo can bring the picture back.
       editorRef.current?.removeText(imageEmbed(attachment.name, attachment.id));
     } else {
-      setAttachments((current) => current.filter((candidate) => candidate.id !== attachment.id));
+      remove(attachment.id);
     }
   }
 
-  useEffect(() => {
-    const handlePaste = (event: ClipboardEvent) => {
-      const files = [...(event.clipboardData?.files ?? [])];
-      if (files.length === 0) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      addFiles(files);
-    };
-    window.addEventListener("paste", handlePaste, true);
-    return () => window.removeEventListener("paste", handlePaste, true);
-  });
-
-  async function pickFiles() {
-    // The system file dialog takes focus, which would otherwise dismiss the palette.
-    await invoke("set_capture_pinned", { pinned: true }).catch(() => undefined);
-    fileInputRef.current?.click();
-  }
-
-  function unpin() {
-    void invoke("set_capture_pinned", { pinned: false }).catch(() => undefined);
-  }
-
-  useEffect(() => {
-    const input = fileInputRef.current;
-    input?.addEventListener("cancel", unpin);
-    return () => input?.removeEventListener("cancel", unpin);
-  }, []);
   function changed() {
     // A different note needs a different idempotency key.
     requestKey.current = null;
@@ -185,6 +126,7 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
 
   async function finish(noteId: string, openAfterSave: boolean) {
     const saved = `Saved note “${title.trim() || "Untitled note"}”.`;
+    onSaved();
     if (openAfterSave) {
       try {
         await invoke("open_note_in_pwa", { noteId });
@@ -234,27 +176,10 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
         if (included.length > 0) setSavedNote(note);
       }
 
-      const failures: string[] = [];
-      let newPicture = false;
-      for (const attachment of included) {
-        if (attachment.serverId) continue;
-        try {
-          const serverId = await invoke<string>("upload_note_attachment", new Uint8Array(await attachment.file.arrayBuffer()), {
-            headers: {
-              "x-note-id": note.id,
-              "x-file-name": encodeURIComponent(attachment.name),
-              "x-content-type": attachment.file.type || "application/octet-stream",
-              "x-idempotency-key": attachment.key,
-            },
-          });
-          uploaded.set(attachment.id, serverId);
-          newPicture ||= attachment.url !== null;
-          setAttachments((current) => current.map((candidate) =>
-            candidate.id === attachment.id ? { ...candidate, serverId } : candidate));
-        } catch (error) {
-          failures.push(`${attachment.name}: ${typeof error === "string" ? error : "upload failed"}`);
-        }
-      }
+      const result = await upload("note", note.id, included);
+      const failures = result.failures;
+      for (const attachment of result.uploaded) uploaded.set(attachment.id, attachment.serverId!);
+      const newPicture = result.uploaded.some((attachment) => attachment.url !== null);
 
       if (newPicture) {
         try {
@@ -407,40 +332,20 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
           <div className="capture-chips" aria-label="Note details">
             {project && <span className="capture-chip" data-hue="slate">#{project.label}</span>}
             {labels.map((label) => <span className="capture-chip" data-hue="cyan" key={label.id}>@{label.label}</span>)}
-            {included.map((attachment) => (
-              <span className="capture-chip note-attachment" data-hue={attachment.serverId ? "green" : "slate"} key={attachment.id}>
-                <span>{attachment.name} · {formatBytes(attachment.file.size)}</span>
-                {!locked && (
-                  <button type="button" aria-label={`Remove ${attachment.name}`} onClick={() => removeAttachment(attachment)}>×</button>
-                )}
-              </span>
-            ))}
+            <AttachmentChips attachments={included} locked={locked} onRemove={removeAttachment} />
           </div>
         )}
       </div>
       )}
 
       <footer className="capture-footer">
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          hidden
-          onChange={(event) => {
-            addFiles([...(event.currentTarget.files ?? [])]);
-            event.currentTarget.value = "";
-            unpin();
-          }}
-        />
-        {savedNote ? (
+        <AttachmentControls disabled={locked} pinned={pinned} onTogglePin={onTogglePin} onFiles={addFiles} />
+        {savedNote && (
           <button className="note-footer-button" type="button" disabled={saving} onClick={() => void finish(savedNote.id, false)}>
-            Finish without the missing files
-          </button>
-        ) : (
-          <button className="note-footer-button" type="button" disabled={saving} onClick={() => void pickFiles()}>
-            Attach files
+            Skip missing files
           </button>
         )}
+        <span className="capture-spacer" />
         {expanded ? (
           <>
             <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> Save</span>
