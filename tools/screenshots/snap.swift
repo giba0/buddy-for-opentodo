@@ -11,7 +11,10 @@ let args = CommandLine.arguments
 let height = Double(args[4])!
 let width = Double(args[5])!
 let duration = args.count > 6 ? Double(args[6])! : nil
-let web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: height))
+let configuration = WKWebViewConfiguration()
+// The view is never on screen; without this its timers slow to a crawl during recordings.
+configuration.preferences.setValue(false, forKey: "hiddenPageDOMTimerThrottlingEnabled")
+let web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: height), configuration: configuration)
 let window = NSWindow(contentRect: web.frame, styleMask: .borderless, backing: .buffered, defer: false)
 window.contentView = web
 web.load(URLRequest(url: URL(string: args[1])!))

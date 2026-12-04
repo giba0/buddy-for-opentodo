@@ -144,6 +144,7 @@ const type = (text) => {
 };
 const press = (key) => focused().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 // A failed step is drawn on the picture, so it cannot go unnoticed.
+window.addEventListener("unhandledrejection", (event) => window.dispatchEvent(new ErrorEvent("error", { message: String(event.reason) })));
 window.addEventListener("error", (event) => {
   const note = document.createElement("pre");
   note.style.cssText = "position:fixed;left:0;bottom:0;margin:0;background:#fee;color:#900;font:11px monospace";
@@ -165,6 +166,8 @@ const chord = (key, extra = {}) => focused().dispatchEvent(new KeyboardEvent("ke
 async function record(name) {
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
   const write = async (text, prefix = "") => {
+    // Pickers and fields can take a moment to appear and take focus.
+    for (let tries = 0; tries < 80 && document.activeElement?.tagName !== "INPUT"; tries += 1) await wait(100);
     for (let length = 1; length <= text.length; length += 1) {
       type(prefix + text.slice(0, length));
       await wait(70);
@@ -172,11 +175,14 @@ async function record(name) {
   };
   const key = async (name, text, extra, pause = 1100) => { caption(text); await wait(450); chord(name, extra); await wait(pause); };
   if (name === "capture") {
+    focused().focus();
     caption("Type a task in plain words"); await wait(900);
     await write("Prepare the demo friday 10:00 #Work @team p2"); await wait(1600);
-    await key("Enter", "Enter adds it to OpenTodo", {}, 1800);
+    caption("Enter adds it to OpenTodo"); await wait(900);
+    document.querySelector("form").requestSubmit(); await wait(1900);
   }
   if (name === "find") {
+    focused().focus();
     caption("Type > to see the commands"); await wait(700);
     await write(">"); await wait(1500);
     caption(">f finds a task"); await write("f", ">"); await wait(700);
@@ -197,15 +203,14 @@ async function record(name) {
   }
   if (name === "edit") {
     caption("Edit without the mouse"); await wait(1400);
-    await key("j", "j selects a task");
-    await key("1", "1 sets priority 1", {}, 1600);
+    await key("3", "1–4 set the priority", {}, 1600);
     await key("m", "m moves it to a project");
     await write("hom"); await wait(900);
-    await key("Enter", "Enter chooses", {}, 1600);
+    await key("Enter", "Enter chooses", {}, 1700);
     await key("s", "s schedules it");
     await write("next monday"); await wait(900);
-    await key("Enter", "Written dates work", {}, 1800);
-    await key("Enter", "Enter opens a task", {}, 2200);
+    await key("Enter", "Dates can be typed in words", {}, 1900);
+    await key("Enter", "Enter opens a task", {}, 2400);
     await key("Escape", "Esc goes back", {}, 1500);
   }
 }

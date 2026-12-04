@@ -38,10 +38,10 @@ SCENES = {
 }
 # name: (width, height, seconds, width of the finished GIF)
 RECORDINGS = {
-    "capture": (760, 300, 8.5, 760),
-    "find": (760, 520, 10.5, 760),
-    "planner": (1120, 760, 20.0, 960),
-    "edit": (1120, 760, 24.0, 960),
+    "capture": (760, 300, 10.5, 760),
+    "find": (760, 520, 9.5, 760),
+    "planner": (1120, 760, 19.0, 960),
+    "edit": (1120, 760, 23.0, 960),
 }
 
 
