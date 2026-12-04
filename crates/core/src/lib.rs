@@ -1,7 +1,5 @@
 //! Application core, independent of the desktop runtime.
 
-pub mod sync;
-
 /// A validated HTTPS origin for an OpenTodo server.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServerOrigin(String);
