@@ -17,9 +17,9 @@ flowchart LR
   BROWSER --> WORKSPACE[Full OpenTodo workspace]
 ```
 
-The root React/TypeScript/Vite application contains only account setup, desktop settings, and the capture palette. It is packaged as local Tauri assets. The companion does not load an OpenTodo website in its WebView, run a loopback proxy, bundle the upstream frontend, or embed the full task workspace.
+The root React/TypeScript/Vite application contains Quick Add, the Planner, the task screen, desktop settings, account setup, the tray panel, and the reminder card. It is packaged as local Tauri assets. The companion does not load an OpenTodo website in its WebView, run a loopback proxy, bundle the upstream frontend, or embed the full task workspace.
 
-Rust owns native windows, the system tray, global shortcuts, credential access, and direct HTTPS requests to the configured OpenTodo API. TypeScript handles the compact palette and settings UI. The UI never receives the stored API token after account connection.
+Rust owns native windows, the system tray, global shortcuts, credential access, and direct HTTPS requests to the configured OpenTodo API. TypeScript handles those compact views. The UI never receives the stored API token after account connection.
 
 ## Quick Add and API flow
 
@@ -32,15 +32,15 @@ Rust owns native windows, the system tray, global shortcuts, credential access, 
 
 The parser endpoint has a per-account request limit. Preview requests are debounced and stale responses are discarded. API requests use HTTPS, do not follow redirects, have bounded timeouts and response sizes, and redact credentials from displayed errors.
 
-The API is the only task-write path in the companion. There is no local task database, replica, outbox, background sync loop, or offline capture queue. The OpenTodo PWA remains responsible for task viewing, full editing, notes, its own local-first storage, and its own synchronization behavior.
+The API is the only task-write path in the companion. There is no local task database, replica, outbox, background sync loop, or offline capture queue. The OpenTodo PWA remains the full workspace, with its own local-first storage and synchronization.
 
 ## Account and security boundaries
 
 - Account setup verifies the API token with `GET /api/v1/me` and requires a full-access token.
 - The companion rejects end-to-end encrypted accounts because its REST parser and direct task-write path cannot safely handle encrypted task data.
 - The token is saved in the platform credential manager (macOS Keychain; Windows and Linux use the configured keyring backend). The server origin and non-secret settings are stored in the application configuration directory.
-- Rust reads the token only when making API requests. Typed IPC returns account metadata but never returns the token or task lists.
-- Tauri capabilities are assigned by window label. Setup, settings, and capture each receive only their required commands. There is no arbitrary shell, filesystem, SQL, or network proxy command exposed to the WebView.
+- Rust reads the token only when making API requests. Typed IPC returns account metadata but never the token. Bounded task lists go only to the tray panel and the Planner page.
+- Tauri capabilities are assigned by window label. The floating window, the tray panel, and the reminder card each receive only their required commands. There is no arbitrary shell, filesystem, SQL, or network proxy command exposed to the WebView.
 - Server text and parser responses are untrusted. Task IDs and external URLs are validated before constructing a deep link or opening a browser URL.
 
 The companion needs a network connection to preview and create tasks. The PWA may provide its own offline behavior when already installed and initialized, but the companion does not proxy captures to that local cache. API scope discovery and the minimum OpenTodo server version remain release-compatibility items.
@@ -53,12 +53,10 @@ Closing a companion window hides it while the tray remains active. On macOS and 
 
 ## Current scope and known omissions
 
-- Native reminder delivery is not included in the companion implementation. The prior native reminder bridge depended on the bundled OpenTodo frontend; it cannot intercept notifications from an external browser. A future native reminder feature must use a supported API or push integration and be designed separately.
-- The companion does not currently list or edit tasks, show dashboards, capture notes, or expose the full OpenTodo keyboard/Vim map. Those remain candidates for small companion tools that open the corresponding PWA destination.
+- The companion shows bounded views over the API: no calendar views, subtasks, comments, recurrence editing, deletion, or bulk selection.
+- Due time reminders appear in the companion's own card while it runs. Operating-system notifications, location reminders, and delivery while the process is stopped are not provided, and notifications of an external browser cannot be intercepted.
+- The keyboard follows the OpenTodo web keymap where the companion has the matching action. Vim keybindings are not provided.
 - Automatic detection of whether a server is installed as a PWA is not reliable across browsers and operating systems. The app opens a normal HTTPS URL and lets the system choose its handler.
-- `crates/core` holds the server origin and account types. The earlier synchronization prototype was removed and remains in Git history.
-
-The OpenTodo v1.13.3 source used by the alpha.9 architecture is no longer in the main tree. It remains available, with its AGPL-3.0-only license, in the [`v0.1.0-alpha.9` tag](https://github.com/giba0/open-todo-desktop/tree/v0.1.0-alpha.9).
 
 ## Builds and platform validation
 

@@ -4,7 +4,7 @@
 
 Build an independent community OpenTodo desktop companion for macOS, Linux, and Windows with Tauri 2. A small local React/TypeScript interface provides one floating window with Quick Add, the Planner, preferences, and account setup. Rust owns native window lifecycle, the system tray, global shortcuts, secure credential access, and direct HTTPS API calls. The official OpenTodo server parses and stores tasks; the full task workspace remains in the user's browser or installed PWA, apart from the bounded views approved below. Android and iOS are a separate future phase.
 
-The owner approved this REST-only companion direction on 2026-12-04. The current published alpha.9 assets still represent the earlier full-client architecture; do not describe them as containing the companion implementation. This code change is not a release. The public product name and project-wide license for original shell code remain undecided. Never imply official OpenTodo affiliation.
+The owner approved this REST-only companion direction on 2026-12-04. Companion previews start at `v0.2.0-alpha.1`; the alpha.9 and earlier assets contain the earlier full-client architecture and must not be described as the companion. The public product name and project-wide license for original shell code remain undecided. Never imply official OpenTodo affiliation.
 
 ## Language
 
