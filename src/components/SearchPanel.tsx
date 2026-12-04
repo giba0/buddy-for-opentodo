@@ -4,7 +4,7 @@ import type { CaptureSuggestions } from "./captureSuggestions";
 import { MOD_KEY } from "./platform";
 import { TaskView } from "./TaskView";
 
-type SearchResult = {
+export type SearchResult = {
   id: string;
   title: string;
   completed: boolean;
@@ -17,6 +17,9 @@ type SearchPanelProps = {
   initialQuery: string;
   accountConnected: boolean;
   suggestions: CaptureSuggestions | null;
+  /** The task a timer runs on. */
+  timedTaskId: string | null;
+  onTimerChanged: () => void;
   pinned: boolean;
   onTogglePin: () => void;
   /** Reports whether an open task has unsaved text. */
@@ -26,9 +29,9 @@ type SearchPanelProps = {
 };
 
 const LIST_ID = "task-search-results";
-const PRIORITY_HUES = ["red", "orange", "blue", "slate"];
+export const PRIORITY_HUES = ["red", "orange", "blue", "slate"];
 
-export function SearchPanel({ initialQuery, accountConnected, suggestions, pinned, onTogglePin, onUnsaved, onExit, onDismiss }: SearchPanelProps) {
+export function SearchPanel({ initialQuery, accountConnected, suggestions, timedTaskId, onTimerChanged, pinned, onTogglePin, onUnsaved, onExit, onDismiss }: SearchPanelProps) {
   const unsavedRef = useRef(false);
   const refreshResults = useCallback(() => setLoadedAt(Date.now()), []);
   const reportUnsaved = useCallback((unsaved: boolean) => {
@@ -47,6 +50,7 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, pinne
   const [results, setResults] = useState<SearchResult[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -115,6 +119,20 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, pinne
     }
   }
 
+  async function toggleTimer(task: SearchResult) {
+    const running = task.id !== timedTaskId;
+    // A finished task is not offered a new timer.
+    if (running && task.completed) return;
+    try {
+      await invoke("set_task_timer", { taskId: task.id, running });
+      setError("");
+      setNotice(running ? `Timer started on “${task.title}”.` : "Timer stopped.");
+      onTimerChanged();
+    } catch (reason) {
+      setError(typeof reason === "string" ? reason : "Could not switch the timer.");
+    }
+  }
+
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing) return;
     if (event.key === "Backspace" && query === "") {
@@ -123,7 +141,10 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, pinne
       return;
     }
     if (results.length === 0) return;
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "t") {
+      event.preventDefault();
+      void toggleTimer(results[Math.min(activeIndex, results.length - 1)]!);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       setActiveIndex((index) => (index + (event.key === "ArrowDown" ? 1 : results.length - 1)) % results.length);
     } else if (event.key === "Enter") {
@@ -134,7 +155,7 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, pinne
     }
   }
 
-  const hint = error
+  const hint = error || notice
     || (count === null ? "Loading your tasks…"
       : !query.trim() ? `Type to search ${count.toLocaleString("en")} ${count === 1 ? "task" : "tasks"}.`
         : results.length === 0 ? "No task matches." : "");
@@ -147,7 +168,7 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, pinne
         pinned={pinned}
         onTogglePin={onTogglePin}
         onUnsaved={reportUnsaved}
-        onBack={() => setViewing(null)}
+        onBack={() => { setViewing(null); onTimerChanged(); }}
         onChanged={refreshResults}
         onOpenInWeb={(taskId) => void openInWeb(taskId)}
         onDismiss={() => { onExit(); void onDismiss(); }}
@@ -164,7 +185,7 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, pinne
             ref={inputRef}
             className="note-title-input"
             value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
+            onChange={(event) => { setNotice(""); setQuery(event.currentTarget.value); }}
             onKeyDown={handleKeyDown}
             placeholder="Search tasks…"
             aria-label="Search tasks"
@@ -186,7 +207,7 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, pinne
       {hint && <p className={`search-hint${error ? " capture-inline-error" : ""}`} role="status">{hint}</p>}
       <ul className="search-results" id={LIST_ID} role="listbox" aria-label="Matching tasks" hidden={results.length === 0}>
         {results.map((result, index) => (
-          <li key={result.id} role="presentation">
+          <li key={result.id} role="presentation" className="search-row">
             <button
               id={`${LIST_ID}-${index}`}
               className="search-result"
@@ -201,10 +222,25 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, pinne
               <i aria-hidden="true" data-hue={PRIORITY_HUES[result.priority - 1]} />
               <span>{result.title}</span>
               <small>
-                {[projects.find((project) => project.id === result.projectId)?.name, result.due, result.completed ? "Done" : null]
+                {[result.id === timedTaskId ? "● Timing" : null, projects.find((project) => project.id === result.projectId)?.name, result.due, result.completed ? "Done" : null]
                   .filter(Boolean).join(" · ")}
               </small>
             </button>
+            {(!result.completed || result.id === timedTaskId) && (
+              <button
+                type="button"
+                className="search-play"
+                data-timed={result.id === timedTaskId || undefined}
+                data-active={index === activeIndex || undefined}
+                aria-label={result.id === timedTaskId ? `Stop the timer on ${result.title}` : `Start a timer on ${result.title}`}
+                title={`${result.id === timedTaskId ? "Stop" : "Start"} timer (${MOD_KEY}T)`}
+                onMouseDown={(event) => event.preventDefault()}
+                onMouseEnter={() => setActiveIndex(index)}
+                onClick={() => void toggleTimer(result)}
+              >
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d={result.id === timedTaskId ? "M6.500 6.500h7v7h-7z" : "M7.500 5.500 14 10l-6.500 4.500Z"} /></svg>
+              </button>
+            )}
           </li>
         ))}
       </ul>
@@ -212,7 +248,7 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, pinne
       <footer className="capture-footer">
         <button className="note-footer-button" type="button" onClick={() => onExit()}>Back to new task</button>
         <span className="capture-spacer" />
-        <span className="capture-key-help"><kbd>↑</kbd><kbd>↓</kbd> Select</span>
+        <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>T</kbd> Timer</span>
         <span className="capture-key-help"><kbd>Enter</kbd> View</span>
         <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> Open in web</span>
         <span className="capture-key-help"><kbd>Esc</kbd> Close</span>

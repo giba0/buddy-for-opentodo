@@ -17,6 +17,7 @@ import { MOD_KEY } from "./platform";
 import { createPreviewBudget } from "./previewBudget";
 import { rebaseQuickAddChips, retainPreviewChips, type QuickAddChip } from "./quickAddChips";
 import { type Running, RunningLine } from "./RunningTimer";
+import { TIMER_MATCHES_ID, TimerMatches, useTimerMatches } from "./TimerMatches";
 import { duration } from "./timerText";
 import { QuickToolbar, type DueChange, type ToolbarMenu } from "./QuickToolbar";
 import { SearchPanel } from "./SearchPanel";
@@ -572,6 +573,17 @@ export function QuickAddPalette() {
   const commandIndex = Math.min(activeCommand, commands.length - 1);
   const commandListId = "capture-commands";
 
+  // After `>t`, tasks that already exist can be timed instead of adding one.
+  const timerMatches = useTimerMatches(
+    timed && accountConnected === true && noteTitle === null && searchStart === null && trayTask === null
+      && !locked && description === null && attachments.length === 0,
+    line,
+  );
+  const matchesOpen = timerMatches.length > 0 && !commandsOpen && !(suggestionsOpen && visibleSuggestions.length > 0);
+  const [activeMatch, setActiveMatch] = useState(-1);
+  // Enter adds a new task until another one is picked.
+  useEffect(() => setActiveMatch(-1), [line]);
+
   const resetTask = useCallback(() => {
     pendingRequest.current = null;
     setLine("");
@@ -583,6 +595,27 @@ export function QuickAddPalette() {
     setPreviewError("");
     setActiveCommand(0);
   }, []);
+
+  async function timeExisting(task: { id: string; title: string }, openAfter: boolean) {
+    if (submitting) return;
+    setSubmitting(true);
+    refocusAfterSubmit.current = true;
+    try {
+      await invoke("set_task_timer", { taskId: task.id, running: true });
+      resetTask();
+      setTimed(false);
+      setStatus(`Timer started on “${task.title}”.`);
+      refreshTimer();
+      if (openAfter) {
+        await invoke("open_task_in_pwa", { taskId: task.id });
+        refocusAfterSubmit.current = !(await dismiss());
+      }
+    } catch (error) {
+      setStatus(typeof error === "string" ? error : "Could not start the timer.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   function runCommand(command: PaletteCommand, rest: string) {
     resetTask();
@@ -720,6 +753,21 @@ export function QuickAddPalette() {
         return;
       }
     }
+    if (matchesOpen) {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        const choices = timerMatches.length + 1;
+        setActiveMatch((index) => ((index + 1 + (event.key === "ArrowDown" ? 1 : choices - 1)) % choices) - 1);
+        return;
+      }
+      const match = timerMatches[activeMatch];
+      if (event.key === "Enter" && !event.shiftKey && match) {
+        event.preventDefault();
+        event.stopPropagation();
+        void timeExisting(match, event.metaKey || event.ctrlKey);
+        return;
+      }
+    }
     if (event.key === "Backspace" && timed && !line) {
       event.preventDefault();
       setTimed(false);
@@ -818,6 +866,8 @@ export function QuickAddPalette() {
             initialQuery={searchStart}
             accountConnected={accountConnected === true}
             suggestions={suggestions}
+            timedTaskId={running?.taskId ?? null}
+            onTimerChanged={refreshTimer}
             pinned={pinned}
             onTogglePin={() => changePin(!pinned)}
             onUnsaved={reportUnsaved}
@@ -882,18 +932,19 @@ export function QuickAddPalette() {
                   }
                 }}
                 onKeyDown={handleKeyDown}
-                placeholder={timed ? "Add a task and start its timer…" : "Add a task…"}
+                placeholder={timed ? "Find a task to time, or type a new one…" : "Add a task…"}
                 aria-label="Task title and details"
                 role="combobox"
                 aria-autocomplete="list"
                 aria-haspopup="listbox"
-                aria-expanded={commandsOpen || (suggestionsOpen && visibleSuggestions.length > 0)}
+                aria-expanded={commandsOpen || matchesOpen || (suggestionsOpen && visibleSuggestions.length > 0)}
                 aria-controls={commandsOpen ? commandListId
-                  : suggestionsOpen && visibleSuggestions.length > 0 ? suggestionListId : undefined}
+                  : suggestionsOpen && visibleSuggestions.length > 0 ? suggestionListId
+                    : matchesOpen ? TIMER_MATCHES_ID : undefined}
                 aria-activedescendant={commandsOpen ? `${commandListId}-${commandIndex}`
                   : suggestionsOpen && visibleSuggestions.length > 0
                     ? `${suggestionListId}-${Math.min(activeSuggestion, visibleSuggestions.length - 1)}`
-                    : undefined}
+                    : matchesOpen ? `${TIMER_MATCHES_ID}-${activeMatch + 1}` : undefined}
                 autoComplete="off"
                 spellCheck
                 maxLength={2000}
@@ -1005,11 +1056,23 @@ export function QuickAddPalette() {
         {timed ? (
           <div className="capture-timer" data-pending>
             <i aria-hidden="true" />
-            <span>A timer starts when you add this task{running ? ", replacing the running one" : ""}.</span>
+            <span>{matchesOpen ? "Press ↓ to time one of your tasks" : "A timer starts when you add this task"}{running ? ", replacing the running one" : ""}.</span>
             <button type="button" onClick={() => { setTimed(false); focusLine(); }}>Cancel</button>
           </div>
         ) : running && !line && description === null && (
           <RunningLine timer={running} onStop={() => { void stopTimer(); focusLine(); }} />
+        )}
+
+        {matchesOpen && (
+          <TimerMatches
+            line={line}
+            matches={timerMatches}
+            activeIndex={activeMatch}
+            suggestions={suggestions}
+            onActivate={setActiveMatch}
+            onAdd={() => void createTask(false)}
+            onStart={(task) => void timeExisting(task, false)}
+          />
         )}
 
         <div className={`capture-preview${attachments.length > 0 ? " note-details" : ""}`} aria-live="polite">

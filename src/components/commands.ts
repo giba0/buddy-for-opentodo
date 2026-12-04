@@ -12,7 +12,7 @@ export type PaletteCommand = {
 export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
   { id: "note", alias: "n", name: "Note", hint: "Capture a Markdown note" },
   { id: "find", alias: "f", name: "Find", hint: "Search your tasks" },
-  { id: "timer", alias: "t", name: "Timer", hint: "Add a task and start its timer" },
+  { id: "timer", alias: "t", name: "Timer", hint: "Time a task of yours, or a new one" },
   { id: "stop", alias: "s", name: "Stop", hint: "Stop the running timer", confirm: true },
 ];
 

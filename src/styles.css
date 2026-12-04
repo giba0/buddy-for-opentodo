@@ -337,3 +337,14 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .capture-timer span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .capture-timer button { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
 .capture-timer button:hover { background: var(--sunken); color: var(--text); }
+.timer-matches { max-height: 232px; }
+.timer-matches .search-result { min-height: 34px; }
+.timer-matches .search-result b { flex: 0 0 9px; color: var(--accent); font-size: 15px; text-align: center; }
+.search-row { display: flex; align-items: center; gap: 2px; }
+.search-row .search-result { flex: 1; min-width: 0; }
+.search-play { display: grid; flex: 0 0 32px; width: 32px; height: 32px; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); opacity: 0; }
+.search-play[data-active], .search-play[data-timed], .search-play:focus-visible { opacity: 1; }
+.search-play[data-timed] { color: var(--accent); }
+.search-play:hover { background: var(--sunken); }
+.search-play svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.search-play[data-timed] svg { fill: currentColor; }
