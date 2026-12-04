@@ -34,14 +34,17 @@ type MarkdownEditorProps = {
   readOnly: boolean;
   onChange: (value: string) => void;
   onSave: (openAfterSave: boolean) => void;
+  label?: string;
+  /** Called for Backspace in an empty editor. */
+  onEmptyBackspace?: () => void;
 };
 
-export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave }: MarkdownEditorProps) {
+export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave, label = "Note body", onEmptyBackspace }: MarkdownEditorProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editable = useRef(new Compartment());
-  const callbacks = useRef({ onChange, onSave, resolveImage });
-  callbacks.current = { onChange, onSave, resolveImage };
+  const callbacks = useRef({ onChange, onSave, resolveImage, onEmptyBackspace });
+  callbacks.current = { onChange, onSave, resolveImage, onEmptyBackspace };
 
   // The editor owns the text after it mounts; the parent only mirrors it.
   useEffect(() => {
@@ -58,6 +61,14 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
           Prec.highest(keymap.of([
             { key: "Mod-Enter", run: save(false) },
             { key: "Mod-Shift-Enter", run: save(true) },
+            {
+              key: "Backspace",
+              run: (editor) => {
+                if (editor.state.doc.length > 0 || !callbacks.current.onEmptyBackspace) return false;
+                callbacks.current.onEmptyBackspace();
+                return true;
+              },
+            },
           ])),
           history(),
           keymap.of([...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
@@ -67,7 +78,7 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
           livePreview((id) => callbacks.current.resolveImage(id)),
           EditorView.lineWrapping,
           placeholder("Write in Markdown…"),
-          EditorView.contentAttributes.of({ "aria-label": "Note body", spellcheck: "true" }),
+          EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "true" }),
           editable.current.of(EditorState.readOnly.of(readOnly)),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) callbacks.current.onChange(update.state.doc.toString());

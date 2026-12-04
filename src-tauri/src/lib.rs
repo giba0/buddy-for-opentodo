@@ -285,6 +285,7 @@ async fn create_quick_add(
     line: String,
     idempotency_key: String,
     selected_labels: Vec<opentodo_api::SelectedCaptureLabel>,
+    description: Option<String>,
 ) -> Result<opentodo_api::CreatedTask, String> {
     if window.label() != "capture" {
         return Err("Tasks can be created through Quick Add only.".into());
@@ -313,6 +314,7 @@ async fn create_quick_add(
         &idempotency_key,
         Some(parsed),
         &selected_labels,
+        description.as_deref(),
     )
     .await?;
     state.forget_parse(&idempotency_key)?;
@@ -383,23 +385,26 @@ async fn upload_attachment(
 }
 
 #[tauri::command]
-async fn update_note_body(
+async fn update_description(
     window: WebviewWindow,
     state: State<'_, AppState>,
-    note_id: String,
+    owner_kind: String,
+    owner_id: String,
     body: String,
     body_version: String,
 ) -> Result<String, String> {
     if window.label() != "capture" {
-        return Err("Notes can be updated through Quick Add only.".into());
+        return Err("Text can be updated through Quick Add only.".into());
     }
     let account = state.require_active_account()?;
-    state.require_created(&account, Owner::Note, &note_id)?;
+    let owner = Owner::parse(&owner_kind)?;
+    state.require_created(&account, owner, &owner_id)?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
-    opentodo_api::update_note_body(
+    opentodo_api::update_description(
         &account.server_origin,
         &token,
-        &note_id,
+        owner,
+        &owner_id,
         &body,
         &body_version,
     )
@@ -486,7 +491,7 @@ pub fn run() {
             create_quick_add,
             create_note,
             upload_attachment,
-            update_note_body,
+            update_description,
             desktop::set_capture_pinned,
             desktop::set_capture_dialog,
             file_drop::read_dropped_file,

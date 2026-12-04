@@ -31,6 +31,7 @@ pub struct CreatedTask {
     pub id: String,
     pub title: String,
     pub warnings: Vec<String>,
+    pub body_version: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -288,24 +289,33 @@ pub async fn upload_attachment(
         .ok_or_else(|| "OpenTodo stored the file but returned an invalid attachment ID.".into())
 }
 
-/// Replaces a note's Markdown, refusing to overwrite an edit made elsewhere.
-pub async fn update_note_body(
+fn validate_description(text: &str) -> Result<(), String> {
+    if text.chars().count() > MAX_NOTE_BODY_CHARS {
+        return Err("A description accepts up to 20,000 characters.".into());
+    }
+    Ok(())
+}
+
+/// Replaces an item's Markdown, refusing to overwrite an edit made elsewhere.
+pub async fn update_description(
     server_origin: &str,
     token: &str,
-    note_id: &str,
+    owner: Owner,
+    owner_id: &str,
     body: &str,
     body_version: &str,
 ) -> Result<String, String> {
-    if !valid_path_id(note_id) || !valid_body_version(body_version) {
-        return Err("The note identifier is invalid.".into());
+    if !valid_path_id(owner_id) || !valid_body_version(body_version) {
+        return Err("The item identifier is invalid.".into());
     }
-    if body.chars().count() > MAX_NOTE_BODY_CHARS {
-        return Err("A note body accepts up to 20,000 characters.".into());
-    }
+    validate_description(body)?;
     let client = build_client()?;
     let (updated, _) = send_json(
         client
-            .patch(endpoint(server_origin, &format!("/notes/{note_id}"))?)
+            .patch(endpoint(
+                server_origin,
+                &format!("/{}/{owner_id}", owner.collection()),
+            )?)
             .bearer_auth(token)
             .header("If-Match", format!("\"{body_version}\""))
             .json(&json!({ "description": body })),
@@ -320,7 +330,7 @@ fn body_version_of(note: &Value) -> Result<String, String> {
         .and_then(Value::as_str)
         .filter(|version| valid_body_version(version))
         .map(str::to_owned)
-        .ok_or_else(|| "OpenTodo did not return the note's text version.".into())
+        .ok_or_else(|| "OpenTodo did not return the text version.".into())
 }
 
 fn valid_body_version(version: &str) -> bool {
@@ -426,6 +436,7 @@ pub async fn create_quick_add(
     idempotency_key: &str,
     parsed: Option<Value>,
     selected_labels: &[SelectedCaptureLabel],
+    description: Option<&str>,
 ) -> Result<CreatedTask, String> {
     validate_line(line)?;
     validate_idempotency_key(idempotency_key)?;
@@ -436,6 +447,10 @@ pub async fn create_quick_add(
         None => parse_with_client(&client, server_origin, token, line).await?,
     };
     let (title, mut task_body) = task_create_body(&parsed)?;
+    if let Some(description) = description.filter(|text| !text.trim().is_empty()) {
+        validate_description(description)?;
+        task_body.insert("description".into(), json!(description));
+    }
     let fields = parsed
         .get("fields")
         .and_then(Value::as_object)
@@ -548,6 +563,8 @@ pub async fn create_quick_add(
             .unwrap_or(&title)
             .to_owned(),
         warnings,
+        // A missing version only prevents a later text update; the task itself exists.
+        body_version: body_version_of(&task).unwrap_or_default(),
     })
 }
 

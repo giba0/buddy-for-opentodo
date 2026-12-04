@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AttachmentChips, AttachmentControls } from "./AttachmentControls";
 import {
   captureTokenAtCaret,
@@ -8,10 +8,15 @@ import {
   type CaptureSuggestions,
 } from "./captureSuggestions";
 import { isCommandLine, matchingCommands, typedCommand, type PaletteCommand } from "./commands";
+import { loadMarkdownEditor, MarkdownEditor } from "./LazyMarkdownEditor";
+import { hasToken, setDue, setPriority, setProject, toggleToken } from "./lineTokens";
+import type { MarkdownEditorHandle } from "./MarkdownEditor";
+import { imageEmbed, referencedAttachmentIds, resolveEmbeds } from "./noteAttachments";
 import { NoteComposer } from "./NoteComposer";
 import { MOD_KEY } from "./platform";
 import { createPreviewBudget } from "./previewBudget";
 import { rebaseQuickAddChips, retainPreviewChips, type QuickAddChip } from "./quickAddChips";
+import { QuickToolbar, type DueChange, type ToolbarMenu } from "./QuickToolbar";
 import { SuggestionList } from "./SuggestionList";
 import { useAttachments } from "./useAttachments";
 
@@ -30,6 +35,7 @@ type CreatedTask = {
   id: string;
   title: string;
   warnings: string[];
+  bodyVersion: string;
 };
 
 type SelectedCaptureLabel = {
@@ -214,10 +220,19 @@ export function QuickAddPalette() {
   const [pinned, setPinned] = useState(false);
   // Set once the task exists on the server while some attachments are still missing.
   const [savedTask, setSavedTask] = useState<CreatedTask | null>(null);
+  // Null while the description is closed.
+  const [description, setDescription] = useState<string | null>(null);
+  const [menu, setMenu] = useState<ToolbarMenu | null>(null);
+  const editorRef = useRef<MarkdownEditorHandle>(null);
   const { attachments, addFiles, remove, clear, upload } = useAttachments({
     active: noteTitle === null && !submitting && savedTask === null,
     count: (held) => held.length,
-    onAdded: () => setStatus(""),
+    onAdded: (added) => {
+      setStatus("");
+      const embeds = added.filter((attachment) => attachment.url).map((attachment) => imageEmbed(attachment.name, attachment.id));
+      // Pictures go into the description only while it is open; otherwise they are plain attachments.
+      if (embeds.length > 0) editorRef.current?.insertLine(embeds.join("\n"));
+    },
     onProblem: (message) => setStatus(message),
   });
   const locked = submitting || savedTask !== null;
@@ -226,6 +241,8 @@ export function QuickAddPalette() {
     setPinned(next);
     void invoke("set_capture_pinned", { pinned: next }).catch(() => setPinned(false));
   }, []);
+
+  useEffect(() => void loadMarkdownEditor(), []);
 
   useEffect(() => {
     const togglePin = (event: globalThis.KeyboardEvent) => {
@@ -321,12 +338,12 @@ export function QuickAddPalette() {
   useEffect(() => {
     if (submitting || !refocusAfterSubmit.current) return;
     refocusAfterSubmit.current = false;
-    requestAnimationFrame(() => {
-      const input = inputRef.current;
-      if (!input || input.disabled) return;
-      input.focus();
-      input.setSelectionRange(input.value.length, input.value.length);
-    });
+    // The render that unlocked the line is already committed, even when the
+    // focused element (the description editor) has just been removed.
+    const input = inputRef.current;
+    if (!input || input.disabled) return;
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
   }, [submitting]);
 
   useEffect(() => {
@@ -380,6 +397,8 @@ export function QuickAddPalette() {
     setPreviewLine("");
     setPreviewError("");
     setSavedTask(null);
+    setDescription(null);
+    setMenu(null);
     clear();
     changePin(false);
     setStatus(`Added “${task.title}”.${task.warnings.length > 0 ? ` ${task.warnings.join(" ")}` : ""}`);
@@ -419,15 +438,34 @@ export function QuickAddPalette() {
     setStatus("");
 
     try {
-      const task = savedTask ?? await invoke<CreatedTask>("create_quick_add", {
+      setMenu(null);
+      let task = savedTask ?? await invoke<CreatedTask>("create_quick_add", {
         line: taskLine,
         idempotencyKey,
         selectedLabels,
+        // Pictures are added to the text once the server has them.
+        description: description?.trim() ? resolveEmbeds(description, new Map()) : null,
       });
       if (attachments.length > 0) {
         // Keep the created task so that a retry only uploads what is missing.
         setSavedTask(task);
-        const { failures } = await upload("task", task.id, attachments);
+        const { uploaded, failures } = await upload("task", task.id, attachments);
+        const stored = new Map([...attachments, ...uploaded].flatMap((attachment) =>
+          attachment.serverId ? [[attachment.id, attachment.serverId] as const] : []));
+        if (description && [...referencedAttachmentIds(description)].some((id) => stored.has(id))) {
+          try {
+            const bodyVersion = await invoke<string>("update_description", {
+              ownerKind: "task",
+              ownerId: task.id,
+              body: resolveEmbeds(description, stored),
+              bodyVersion: task.bodyVersion,
+            });
+            task = { ...task, bodyVersion };
+            setSavedTask(task);
+          } catch (error) {
+            failures.push(typeof error === "string" ? error : "The pictures could not be placed in the description.");
+          }
+        }
         if (failures.length > 0) {
           setStatus(`The task was added, but not everything was attached. Press Enter to retry. ${failures[0]}`);
           return;
@@ -439,7 +477,35 @@ export function QuickAddPalette() {
     } finally {
       setSubmitting(false);
     }
-  }, [accountConnected, attachments, finishTask, line, savedTask, selectedLabels, submitting, upload]);
+  }, [accountConnected, attachments, description, finishTask, line, savedTask, selectedLabels, submitting, upload]);
+
+  function applyLine(nextLine: string) {
+    if (nextLine.length > 2000) return;
+    const trimmed = nextLine.trim();
+    pendingRequest.current = trimmed ? { line: trimmed, key: crypto.randomUUID() } : null;
+    setLine(nextLine);
+    setCaret(null);
+    setStatus("");
+  }
+
+  function focusLine() {
+    requestAnimationFrame(() => {
+      const input = inputRef.current;
+      if (!input) return;
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    });
+  }
+
+  function closeMenu() {
+    setMenu(null);
+    focusLine();
+  }
+
+  function openDescription() {
+    setDescription((current) => current ?? "");
+    setMenu(null);
+  }
 
   const tokenAtCaret = caret === null ? null : captureTokenAtCaret(line, caret);
   const suggestionsOpen = Boolean(
@@ -494,6 +560,11 @@ export function QuickAddPalette() {
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (menu) {
+        setMenu(null);
+        inputRef.current?.focus();
+        return;
+      }
       if (commandsOpen) {
         setSuggestionsClosedAt(0);
         return;
@@ -507,7 +578,7 @@ export function QuickAddPalette() {
 
     window.addEventListener("keydown", handleWindowKeyDown, true);
     return () => window.removeEventListener("keydown", handleWindowKeyDown, true);
-  }, [commandsOpen, dismiss, noteTitle, suggestionsOpen, tokenAtCaret, visibleSuggestions.length]);
+  }, [commandsOpen, dismiss, menu, noteTitle, suggestionsOpen, tokenAtCaret, visibleSuggestions.length]);
 
   useEffect(() => {
     if (!isCommandLine(line) && suggestionsClosedAt !== null && tokenAtCaret?.start !== suggestionsClosedAt) {
@@ -577,7 +648,11 @@ export function QuickAddPalette() {
     if (event.key === "Enter" && !event.nativeEvent.isComposing) {
       event.preventDefault();
       event.stopPropagation();
-      void createTask(event.metaKey || event.ctrlKey || event.shiftKey);
+      if (event.shiftKey && !event.metaKey && !event.ctrlKey) {
+        if (!locked) openDescription();
+        return;
+      }
+      void createTask(event.metaKey || event.ctrlKey);
     }
   }
 
@@ -600,7 +675,9 @@ export function QuickAddPalette() {
       className="capture-root"
       onMouseDown={(event) => {
         // The window is taller than the card; its empty area counts as outside.
-        if (event.target === event.currentTarget) void dismiss();
+        if (event.target !== event.currentTarget) return;
+        if (menu) closeMenu();
+        else void dismiss();
       }}
     >
       <section
@@ -609,7 +686,8 @@ export function QuickAddPalette() {
         onMouseDown={(event) => {
           // A click on the card's own background must not take focus from the field being edited.
           const target = event.target as Element;
-          if (!target.closest("input, button, a, .cm-editor, [role=listbox]")) event.preventDefault();
+          if (!target.closest("input, button, a, .cm-editor, [role=listbox], .toolbar-popover")) event.preventDefault();
+          if (menu && !target.closest(".quick-toolbar")) setMenu(null);
         }}
       >
         {accountConnected === false && (
@@ -678,6 +756,7 @@ export function QuickAddPalette() {
                       .map((word) => word.replace(/[,;]+$/g, "").toLowerCase()),
                   );
                   setSelectedLabels((current) => current.filter((label) => tokens.has(label.token.toLowerCase())));
+                  setMenu(null);
                   setLine(nextLine);
                   setCaret(event.currentTarget.selectionStart);
                   setSuggestionsClosedAt(null);
@@ -737,6 +816,40 @@ export function QuickAddPalette() {
                 />
               )}
             </div>
+            <QuickToolbar
+              open={menu}
+              disabled={locked}
+              projects={suggestions && menu === "project"
+                ? suggestionsForToken({ kind: "project", start: 0, end: 0, query: "" }, suggestions, 100) : []}
+              labels={suggestions && menu === "label"
+                ? suggestionsForToken({ kind: "label", start: 0, end: 0, query: "" }, suggestions, 100) : []}
+              isLabelSelected={(label) => hasToken(line, label.token)}
+              onOpen={(next) => {
+                if (next === "project" || next === "label") void refreshSuggestions();
+                setCaret(null);
+                setMenu(next);
+              }}
+              onDue={(change: DueChange, close) => {
+                let offset = 0;
+                const due = tintSegments.flatMap((segment) => {
+                  const start = offset;
+                  offset += segment.text.length;
+                  return segment.kind === "due" ? [{ start, end: offset }] : [];
+                });
+                applyLine(setDue(line, due, change));
+                if (close) closeMenu();
+              }}
+              onPriority={(priority) => { applyLine(setPriority(line, priority)); closeMenu(); }}
+              onProject={(project) => { applyLine(setProject(line, project.token)); closeMenu(); }}
+              onLabel={(label) => {
+                const next = toggleToken(line, label.token);
+                setSelectedLabels((current) => [
+                  ...current.filter((candidate) => candidate.token.toLowerCase() !== label.token.toLowerCase()),
+                  ...(hasToken(next, label.token) ? [{ id: label.id, name: label.label, token: label.token }] : []),
+                ]);
+                applyLine(next);
+              }}
+            />
             <button
               className="capture-icon-button"
               type="button"
@@ -758,6 +871,29 @@ export function QuickAddPalette() {
           </div>
         </form>
 
+        {description !== null && (
+          <div className="note-editor-slot task-description">
+            <Suspense fallback={null}>
+              <MarkdownEditor
+                handle={editorRef}
+                label="Task description"
+                resolveImage={(id) => attachments.find((attachment) => attachment.id === id)?.url ?? undefined}
+                value={description}
+                readOnly={locked}
+                onChange={(next) => {
+                  // A changed description is a different task for the idempotency key.
+                  if (pendingRequest.current) pendingRequest.current = { ...pendingRequest.current, key: crypto.randomUUID() };
+                  setDescription(next);
+                  setStatus("");
+                  setMenu(null);
+                }}
+                onSave={(open) => void createTask(open)}
+                onEmptyBackspace={() => { setDescription(null); focusLine(); }}
+              />
+            </Suspense>
+          </div>
+        )}
+
         <div className={`capture-preview${attachments.length > 0 ? " note-details" : ""}`} aria-live="polite">
           {previewError ? <p className="capture-inline-error">{previewError}</p>
             : status && <p className={savedTask ? "capture-inline-error" : "capture-status"} role="status">{status}</p>}
@@ -768,7 +904,14 @@ export function QuickAddPalette() {
                   {chip.text}
                 </span>
               ))}
-              <AttachmentChips attachments={attachments} locked={locked} onRemove={(attachment) => remove(attachment.id)} />
+              <AttachmentChips
+                attachments={attachments}
+                locked={locked}
+                onRemove={(attachment) => {
+                  if (attachment.url) editorRef.current?.removeText(imageEmbed(attachment.name, attachment.id));
+                  remove(attachment.id);
+                }}
+              />
             </div>
           )}
         </div>
@@ -776,16 +919,26 @@ export function QuickAddPalette() {
         <footer className="capture-footer">
           <AttachmentControls disabled={locked} pinned={pinned} onTogglePin={() => changePin(!pinned)} onFiles={addFiles} />
           {savedTask ? (
-            <button className="note-footer-button" type="button" disabled={submitting} onClick={() => void finishTask(savedTask, false)}>
+            <button className="note-footer-button" type="button" disabled={submitting} onClick={() => { void finishTask(savedTask, false); focusLine(); }}>
               Skip missing files
             </button>
           ) : (
             <span className="capture-key-help"><kbd>&gt;</kbd> Commands</span>
           )}
           <span className="capture-spacer" />
-          <span className="capture-key-help"><kbd>Enter</kbd> {savedTask ? "Retry" : "Add"}</span>
-          <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> {savedTask ? "Retry and open" : "Add and open"}</span>
-          <span className="capture-key-help"><kbd>Esc</kbd> Close</span>
+          {description === null ? (
+            <>
+              <span className="capture-key-help"><kbd>Shift</kbd><kbd>Enter</kbd> Description</span>
+              <span className="capture-key-help"><kbd>Enter</kbd> {savedTask ? "Retry" : "Add"}</span>
+              <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> {savedTask ? "Retry and open" : "Add and open"}</span>
+            </>
+          ) : (
+            <>
+              <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> {savedTask ? "Retry" : "Add"}</span>
+              <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Shift</kbd><kbd>Enter</kbd> {savedTask ? "Retry and open" : "Add and open"}</span>
+              <span className="capture-key-help"><kbd>Esc</kbd> Close</span>
+            </>
+          )}
         </footer>
         </>
         )}

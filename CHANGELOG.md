@@ -7,6 +7,8 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 ### Added
 
 - Quick Add commands, opened by typing `>`.
+- A Markdown description for tasks, opened with Shift+Enter.
+- Toolbar buttons for date, priority, project, and labels that write the matching Quick Add words.
 - Task and note attachments: paste, drop, or choose files; pictures appear inside the note editor.
 - A pin that keeps Quick Add open while you use other windows. On macOS and Windows it also stays open while a file is being dragged towards it.
 - Note capture with `>n`: a one-line title, an optional Markdown editor with live preview opened with `Shift+Enter`, and projects and labels chosen from suggestions. An unsaved note stays while the companion is running.

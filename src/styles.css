@@ -191,3 +191,30 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .capture-pin[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); }
 .drag-active .capture-card { position: relative; }
 .drag-active .capture-card::after { content: "Drop to attach"; position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--accent); border-radius: 14px; background: color-mix(in oklab, #fff 88%, var(--accent)); color: var(--accent); font-size: 15px; font-weight: 600; pointer-events: none; }
+.task-description { height: 170px; }
+.quick-toolbar { position: relative; display: flex; gap: 2px; }
+.quick-toolbar .capture-icon-button[aria-expanded="true"] { background: var(--sunken); color: var(--text); }
+.quick-toolbar .capture-icon-button:disabled { opacity: .45; }
+.toolbar-popover { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; width: 280px; max-height: 410px; overflow: auto; overscroll-behavior: contain; padding: 5px; border: 1px solid var(--border); border-radius: 12px; background: #fff; box-shadow: 0 10px 24px -6px oklch(0.2126 0.03 265 / 0.25), 0 1px 4px oklch(0.2126 0.03 265 / 0.1); }
+.toolbar-popover[data-menu="priority"] { width: 210px; }
+.toolbar-popover button { border: 0; border-radius: 7px; background: transparent; color: var(--text); font-size: 12px; }
+.toolbar-popover button:hover:not(:disabled), .toolbar-popover button:focus-visible { background: var(--sunken); }
+.toolbar-item { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 0 9px; text-align: left; }
+.toolbar-item span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toolbar-item small { color: var(--muted); font-size: 11px; }
+.toolbar-item i { flex: 0 0 9px; height: 9px; border-radius: 50%; background: var(--hue, var(--faint)); }
+.toolbar-item[aria-pressed="true"]::after { content: "✓"; color: var(--accent); }
+.toolbar-empty { margin: 0; padding: 10px; color: var(--muted); font-size: 12px; }
+.date-quick { display: grid; grid-template-columns: 1fr 1fr; }
+.date-quick button, .date-times button, .date-custom button { min-height: 27px; }
+.date-month { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; }
+.date-month button { width: 30px; height: 26px; font-size: 17px; }
+.date-grid { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; }
+.date-grid span { padding: 2px 0; color: var(--muted); font-size: 11px; }
+.date-grid button { height: 25px; padding: 0; border: 1px solid transparent; }
+.date-grid button[data-outside] { color: var(--faint); }
+.date-grid button[data-today] { border-color: var(--accent); font-weight: 700; }
+.toolbar-popover .date-grid button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.date-times { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 3px; border-top: 1px solid var(--border); padding-top: 3px; }
+.date-custom { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 3px; }
+.date-custom input { min-width: 0; height: 27px; padding: 0 6px; border: 1px solid var(--border); border-radius: 7px; font: inherit; font-size: 12px; }

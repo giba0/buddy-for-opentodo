@@ -1,16 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
-import { lazy, Suspense, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { Suspense, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { captureTokenAtCaret, suggestionsForToken, type CaptureSuggestion, type CaptureSuggestions } from "./captureSuggestions";
 import { AttachmentChips, AttachmentControls } from "./AttachmentControls";
 import { removeToken } from "./commands";
+import { loadMarkdownEditor, MarkdownEditor } from "./LazyMarkdownEditor";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { imageEmbed, referencedAttachmentIds, resolveEmbeds } from "./noteAttachments";
 import { MOD_KEY } from "./platform";
 import { SuggestionList } from "./SuggestionList";
 import { useAttachments, type Attachment } from "./useAttachments";
-
-const loadEditor = () => import("./MarkdownEditor");
-const MarkdownEditor = lazy(loadEditor);
 
 const MAX_BODY_CHARACTERS = 20_000;
 const MAX_LABELS = 8;
@@ -80,7 +78,7 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
   const hasDetails = Boolean(status || tooLong || project || labels.length > 0 || included.length > 0);
 
   // Fetch the editor ahead of time so opening it does not stall the animation.
-  useEffect(() => void loadEditor(), []);
+  useEffect(() => void loadMarkdownEditor(), []);
 
   function removeAttachment(attachment: Attachment) {
     changed();
@@ -183,8 +181,9 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
 
       if (newPicture) {
         try {
-          const bodyVersion = await invoke<string>("update_note_body", {
-            noteId: note.id,
+          const bodyVersion = await invoke<string>("update_description", {
+            ownerKind: "note",
+            ownerId: note.id,
             body: resolveEmbeds(body, uploaded),
             bodyVersion: note.bodyVersion,
           });
