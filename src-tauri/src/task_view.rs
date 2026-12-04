@@ -63,6 +63,7 @@ pub enum TaskEdit {
         value: Option<String>,
     },
     DueClear,
+    /// A calendar date or date words, as for the do date.
     Deadline {
         value: Option<String>,
     },
@@ -142,6 +143,25 @@ fn is_time(value: &str) -> bool {
     value.len() == 5 && chrono::NaiveTime::parse_from_str(value, "%H:%M").is_ok()
 }
 
+/// Words such as "tomorrow" need OpenTodo to read them; anything that starts
+/// like a calendar date does not.
+fn is_date_words(value: &str) -> bool {
+    !value.starts_with(|first: char| first.is_ascii_digit())
+}
+
+fn resolve_date(value: &str, parsed_due: Option<&Value>) -> Result<String, String> {
+    if is_date(value) {
+        return Ok(value.to_owned());
+    }
+    parsed_due
+        .filter(|_| is_date_words(value))
+        .and_then(|due| due.get("date"))
+        .and_then(Value::as_str)
+        .filter(|date| is_date(date))
+        .map(str::to_owned)
+        .ok_or_else(|| "That is not a valid date.".to_owned())
+}
+
 /// The fields to write for an edit, based on the task as it is now.
 /// `parsed_due` is OpenTodo's reading of date words.
 fn edit_fields(edit: &TaskEdit, task: &Value, parsed_due: Option<&Value>) -> Result<Value, String> {
@@ -200,16 +220,7 @@ fn edit_fields(edit: &TaskEdit, task: &Value, parsed_due: Option<&Value>) -> Res
         TaskEdit::DueDate { value } => {
             // A new date keeps the time and zone the task already had.
             let mut due = current.cloned().unwrap_or_else(|| json!({}));
-            if is_date(value) {
-                due["date"] = json!(value);
-            } else {
-                let date = parsed_due
-                    .and_then(|due| due.get("date"))
-                    .and_then(Value::as_str)
-                    .filter(|date| is_date(date))
-                    .ok_or_else(|| "OpenTodo did not read a date from that.".to_owned())?;
-                due["date"] = json!(date);
-            }
+            due["date"] = json!(resolve_date(value, parsed_due)?);
             reschedule(due)
         }
         TaskEdit::DueTime { value } => {
@@ -230,10 +241,11 @@ fn edit_fields(edit: &TaskEdit, task: &Value, parsed_due: Option<&Value>) -> Res
         }
         TaskEdit::DueClear => reschedule(Value::Null),
         TaskEdit::Deadline { value } => {
-            if value.as_deref().is_some_and(|date| !is_date(date)) {
-                return Err("The deadline is not a valid date.".into());
-            }
-            Ok(json!({ "deadline": value }))
+            let date = match value {
+                Some(value) => Some(resolve_date(value, parsed_due)?),
+                None => None,
+            };
+            Ok(json!({ "deadline": date }))
         }
     }
 }
@@ -297,18 +309,23 @@ pub async fn update_task(
     let fetched = fetch(&window, &state, &task_id).await?;
     let origin = &fetched.account.server_origin;
     let mut parsed_due = None;
-    if let TaskEdit::DueDate { value } = &edit {
-        if !is_date(value) {
-            if value.chars().count() > MAX_DUE_WORDS_CHARS {
-                return Err("The date is invalid.".into());
-            }
-            let line = format!("task {value}");
-            let parsed = opentodo_api::parse_quick_add(origin, &fetched.token, &line).await?;
-            parsed_due = parsed
-                .get("fields")
-                .and_then(|fields| fields.get("due"))
-                .cloned();
+    let date = match &edit {
+        TaskEdit::DueDate { value }
+        | TaskEdit::Deadline {
+            value: Some(value), ..
+        } => Some(value),
+        _ => None,
+    };
+    if let Some(words) = date.filter(|value| is_date_words(value)) {
+        if words.chars().count() > MAX_DUE_WORDS_CHARS {
+            return Err("The date is invalid.".into());
         }
+        let line = format!("task {words}");
+        let parsed = opentodo_api::parse_quick_add(origin, &fetched.token, &line).await?;
+        parsed_due = parsed
+            .get("fields")
+            .and_then(|fields| fields.get("due"))
+            .cloned();
     }
     if matches!(edit, TaskEdit::Project { .. }) {
         // The API moves one task; its subtasks would be left behind.
@@ -422,6 +439,10 @@ mod tests {
             json!({ "due": { "date": "2026-12-05" } })
         );
         assert!(edit(json!({ "field": "deadline", "value": "2026-02-30" })).is_err());
+        assert_eq!(
+            edit(json!({ "field": "deadline", "value": "tomorrow" })).unwrap(),
+            json!({ "deadline": "2026-12-07" })
+        );
         assert!(edit(json!({ "field": "title", "value": "  " })).is_err());
         let description = json!({ "field": "description", "value": "x", "bodyVersion": "1:a" });
         assert!(edit(description).is_ok());

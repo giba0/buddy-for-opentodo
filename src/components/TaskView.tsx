@@ -5,7 +5,7 @@ import type { CaptureSuggestions } from "./captureSuggestions";
 import { MarkdownEditor } from "./LazyMarkdownEditor";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { MOD_KEY } from "./platform";
-import { PropertyList, PropertySheet, type TaskMenu } from "./TaskProperties";
+import { EDIT_ROWS, PropertyList, PropertySheet, ROW_NAMES, type TaskChange, type TaskMenu } from "./TaskProperties";
 import { bodyChanged, openDraft, receiveTask, savedBody, titleChanged, type TaskDetail, type TaskDraft, type TaskEdit } from "./taskModel";
 import { useAttachments, type Attachment } from "./useAttachments";
 
@@ -39,6 +39,7 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
   const [pending, setPending] = useState(0);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [changed, setChanged] = useState<TaskChange | null>(null);
   // Offers to discard unsaved text only once saving it has failed.
   const [saveFailed, setSaveFailed] = useState(false);
 
@@ -90,9 +91,29 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
   }, [onChanged, taskId]);
 
   const edit = useCallback((change: TaskEdit) => void enqueue(async () => {
-    const task = await send(change);
-    update((current) => current && receiveTask(current, task));
+    const row = EDIT_ROWS[change.field];
+    if (row) setChanged({ row, saved: false });
+    try {
+      const task = await send(change);
+      update((current) => current && receiveTask(current, task));
+    } catch (reason) {
+      setChanged(null);
+      throw reason;
+    }
+    if (!row) return;
+    setChanged({ row, saved: true });
+    setMessage(`✓ ${ROW_NAMES[row]} saved.`);
   }, "Could not save the task."), [enqueue, send, update]);
+
+  // The confirmation on a row fades after a moment.
+  useEffect(() => {
+    if (!changed?.saved) return;
+    const timer = window.setTimeout(() => {
+      setChanged(null);
+      setMessage((current) => current.startsWith("✓") ? "" : current);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [changed]);
 
   const writeText = useCallback(() => enqueue(async () => {
     const before = draftRef.current;
@@ -269,7 +290,7 @@ export function TaskView({ taskId, suggestions, pinned, onTogglePin, onUnsaved, 
             </Suspense>
           </div>
           {!editable && <p className="search-hint">This description can only be edited in OpenTodo.</p>}
-          <PropertyList task={task} suggestions={suggestions} onOpen={openMenu} />
+          <PropertyList task={task} change={changed} suggestions={suggestions} onOpen={openMenu} />
         </div>
       ))}
 

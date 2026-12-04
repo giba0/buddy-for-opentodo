@@ -7,6 +7,26 @@ import type { TaskDetail, TaskEdit } from "./taskModel";
 
 export type TaskMenu = "date" | "priority" | "label" | "project" | "add" | "deadline" | "link";
 
+export type TaskChange = { row: TaskMenu; saved: boolean };
+
+export const EDIT_ROWS: Partial<Record<TaskEdit["field"], TaskMenu>> = {
+  dueDate: "date",
+  dueTime: "date",
+  dueClear: "date",
+  priority: "priority",
+  label: "label",
+  project: "project",
+  deadline: "deadline",
+};
+
+export const ROW_NAMES: Partial<Record<TaskMenu, string>> = {
+  date: "Do date",
+  priority: "Priority",
+  label: "Labels",
+  project: "Project",
+  deadline: "Deadline",
+};
+
 const TITLES: Record<TaskMenu, string> = {
   date: "Do date",
   priority: "Priority",
@@ -41,8 +61,10 @@ function Dot({ hue, color }: { hue?: string; color?: string | null }) {
   return <i className="task-dot" aria-hidden="true" data-hue={hue} style={color?.startsWith("#") ? { background: color } : undefined} />;
 }
 
-export function PropertyList({ task, suggestions, onOpen }: {
+export function PropertyList({ task, change, suggestions, onOpen }: {
   task: TaskDetail;
+  /** The row being saved or just saved. */
+  change: TaskChange | null;
   suggestions: CaptureSuggestions | null;
   onOpen: (menu: TaskMenu) => void;
 }) {
@@ -50,9 +72,12 @@ export function PropertyList({ task, suggestions, onOpen }: {
   const labels = suggestions?.labels.filter((label) => task.labelIds.includes(label.id)) ?? [];
   const overdue = !task.completed && task.due !== null && task.due.slice(0, 10) < isoDate(new Date());
   const row = (menu: TaskMenu, name: string, value: React.ReactNode) => (
-    <button type="button" className="task-property" onClick={() => onOpen(menu)}>
+    <button type="button" className="task-property" data-change={change?.row === menu ? (change.saved ? "saved" : "saving") : undefined} onClick={() => onOpen(menu)}>
       <span>{name}</span>
-      <span>{value}</span>
+      <span>
+        {value}
+        {change?.row === menu && <small>{change.saved ? "✓ Saved" : "Saving…"}</small>}
+      </span>
     </button>
   );
   const empty = (text: string) => <em>{text}</em>;
@@ -92,7 +117,6 @@ type SheetProps = {
 
 /** The picker for one property, shown in place of the task body. */
 export function PropertySheet({ menu, task, suggestions, onClose, onOpen, onEdit, onLink, onOpenInWeb }: SheetProps) {
-  const [deadline, setDeadline] = useState(task.deadline ?? "");
   const [link, setLink] = useState("");
   const [adding, setAdding] = useState(false);
   const linkKey = useRef("");
@@ -106,12 +130,16 @@ export function PropertySheet({ menu, task, suggestions, onClose, onOpen, onEdit
     onEdit(edit);
     onClose();
   };
-  const due = (change: DueChange, close: boolean) => {
-    if (change.date === null) onEdit({ field: "dueClear" });
-    else if (change.date !== undefined) onEdit({ field: "dueDate", value: change.date });
-    else if (change.time !== undefined) onEdit({ field: "dueTime", value: change.time });
-    if (close) onClose();
+  // Every choice returns to the task, where the changed row confirms it.
+  const due = (change: DueChange) => {
+    if (change.date === null) choose({ field: "dueClear" });
+    else if (change.date !== undefined) choose({ field: "dueDate", value: change.date });
+    else if (change.time !== undefined) choose({ field: "dueTime", value: change.time });
   };
+  const [dueDay = null, dueTime = null] = task.due?.split(" ") ?? [];
+  const current = menu === "date" ? (task.due ? formatDue(task.due) : "No date")
+    : menu === "deadline" ? (task.deadline ? formatDay(task.deadline) : "No deadline")
+    : null;
   const asChoice = (item: { id: string; name: string; color: string | null }) => ({ id: item.id, label: item.name, token: "", color: item.color });
 
   async function submitLink(event: FormEvent) {
@@ -126,8 +154,9 @@ export function PropertySheet({ menu, task, suggestions, onClose, onOpen, onEdit
   return (
     <section className="task-sheet" aria-label={TITLES[menu]}>
       <button type="button" className="task-sheet-title" ref={backRef} onClick={onClose}>‹ {TITLES[menu]}</button>
+      {current && <span className="task-sheet-current">{current}</span>}
       <div className="toolbar-popover">
-        {menu === "date" && <DateMenu onDue={due} />}
+        {menu === "date" && <DateMenu onDue={due} selected={{ date: dueDay, time: dueTime }} />}
         {menu === "priority" && PRIORITIES.map((priority, index) => (
           <button type="button" className="toolbar-item" key={priority.token} aria-pressed={task.priority === index + 1} onClick={() => choose({ field: "priority", value: index + 1 })}>
             <i aria-hidden="true" data-hue={priority.hue} />
@@ -160,13 +189,12 @@ export function PropertySheet({ menu, task, suggestions, onClose, onOpen, onEdit
           </>
         )}
         {menu === "deadline" && (
-          <>
-            <div className="date-custom">
-              <input type="date" aria-label="Deadline" autoFocus value={deadline} onChange={(event) => setDeadline(event.currentTarget.value)} />
-              <button type="button" disabled={!deadline} onClick={() => choose({ field: "deadline", value: deadline })}>Set deadline</button>
-            </div>
-            {task.deadline && <div className="date-custom"><button type="button" onClick={() => choose({ field: "deadline", value: null })}>Clear deadline</button></div>}
-          </>
+          <DateMenu
+            onDue={(change) => choose({ field: "deadline", value: change.date ?? null })}
+            selected={{ date: task.deadline, time: null }}
+            withTime={false}
+            clearLabel="Clear deadline"
+          />
         )}
         {menu === "link" && (
           <form className="date-custom task-link" onSubmit={(event) => void submitLink(event)}>

@@ -43,10 +43,19 @@ const QUICK_DATES = [
 const TIMES = ["09:00", "12:00", "17:00", "20:00"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function DateMenu({ onDue }: { onDue: Props["onDue"] }) {
+export function DateMenu({ onDue, selected, withTime = true, clearLabel = "Clear date" }: {
+  onDue: Props["onDue"];
+  /** The value already saved, which the calendar opens on and marks. */
+  selected?: { date: string | null; time: string | null };
+  withTime?: boolean;
+  clearLabel?: string;
+}) {
   const today = new Date();
-  const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1));
-  const [picked, setPicked] = useState<string | null>(null);
+  const [month, setMonth] = useState(() => {
+    const [year, number] = (selected?.date ?? isoDate(today)).split("-").map(Number);
+    return new Date(year!, number! - 1, 1);
+  });
+  const [picked, setPicked] = useState<string | null>(selected?.date ?? null);
   const [customTime, setCustomTime] = useState("");
 
   return (
@@ -82,17 +91,25 @@ export function DateMenu({ onDue }: { onDue: Props["onDue"] }) {
           );
         })}
       </div>
-      <div className="date-times">
-        {TIMES.map((time) => <button type="button" key={time} onClick={() => onDue({ time }, true)}>{time}</button>)}
-      </div>
-      <div className="date-custom">
-        <input type="time" aria-label="Custom time" value={customTime} onChange={(event) => setCustomTime(event.currentTarget.value)} />
-        <button type="button" disabled={!customTime} onClick={() => onDue({ time: customTime }, true)}>Set time</button>
-      </div>
-      <div className="date-custom">
-        <button type="button" onClick={() => onDue({ time: null }, true)}>No time</button>
-        <button type="button" onClick={() => onDue({ date: null, time: null }, true)}>Clear date</button>
-      </div>
+      {withTime ? (
+        <>
+          <div className="date-times">
+            {TIMES.map((time) => <button type="button" key={time} aria-pressed={selected ? selected.time === time : undefined} onClick={() => onDue({ time }, true)}>{time}</button>)}
+          </div>
+          <div className="date-custom">
+            <input type="time" aria-label="Custom time" value={customTime} onChange={(event) => setCustomTime(event.currentTarget.value)} />
+            <button type="button" disabled={!customTime} onClick={() => onDue({ time: customTime }, true)}>Set time</button>
+          </div>
+          <div className="date-custom">
+            <button type="button" onClick={() => onDue({ time: null }, true)}>No time</button>
+            <button type="button" onClick={() => onDue({ date: null, time: null }, true)}>{clearLabel}</button>
+          </div>
+        </>
+      ) : (
+        <div className="date-custom">
+          <button type="button" onClick={() => onDue({ date: null, time: null }, true)}>{clearLabel}</button>
+        </div>
+      )}
     </div>
   );
 }
