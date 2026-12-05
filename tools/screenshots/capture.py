@@ -32,6 +32,7 @@ SCENES = {
     "task": PAGE,
     "keys": PAGE,
     "week": PAGE,
+    "month": PAGE,
     "day": PAGE,
     "settings": PAGE,
     "connect": PAGE,

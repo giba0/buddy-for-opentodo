@@ -1,18 +1,21 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import {
-  addDays, clock, columns, dateReason, dayLabel, firstChoice, fixedReason, isoWeek, itemsFor, length, meetingMinutes,
-  moved, nextQuarter, plannedMinutes, rangeFor, rangeTitle, resized, sizeReason, title, type Arrow, type CalendarData,
-  type CalendarMode, type CalendarTask, type DateAction, type Item, type Place,
+  addDays, addMonths, clock, columns, dateReason, dayLabel, firstChoice, fixedReason, isoWeek, itemsFor, length,
+  meetingMinutes, monthOrder, moved, movedByDays, nextQuarter, plannedMinutes, rangeFor, rangeTitle, resized,
+  sizeReason, title, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
+  type DateAction, type Item, type Place,
 } from "./calendarModel";
-import type { FirstDay } from "./calendarSettings";
+import { CalendarMenu } from "./CalendarMenu";
+import { CalendarMonth } from "./CalendarMonth";
+import { readViewChoices, writeViewChoices, type FirstDay, type ViewChoices } from "./calendarSettings";
 import { minutesText, type PlanRow } from "./plannerModel";
 import { PRIORITY_HUES } from "./SearchPanel";
-import { arrowFocus } from "./ShortcutHelp";
 import { formatDay } from "./TaskProperties";
 
 const HOUR = 41;
 const OPENING_HOUR = 8;
-const LANE_ROWS = { day: 6, week: 3 };
+const LANE_ROWS = { day: 6, week: 3, month: 0 };
+const MODES: readonly [CalendarMode, string, string][] = [["day", "Day", "d"], ["week", "Week", "w"], ["month", "Month", "m"]];
 const HIDDEN_KEY = "buddy.hiddenCalendars";
 const CHECK = "M5.5 10.5l3 3 6-6.5";
 
@@ -107,8 +110,14 @@ function reveal(element: HTMLElement, scroller: HTMLElement | null) {
   else if (below > 0) box.scrollTop += Math.min(below, above);
 }
 
-function taskColor(task: CalendarTask): string {
-  return task.projectColor?.startsWith("#") ? task.projectColor : "#64748b";
+const NO_COLOUR = "#64748b";
+/** The hues of priorities 1 to 4, as the check circles use them. */
+const PRIORITY_COLOURS = ["oklch(0.5771 0.2152 27.33)", "oklch(0.6461 0.1943 41.12)", "oklch(0.5461 0.2152 262.88)", NO_COLOUR];
+
+function taskColor(task: CalendarTask, by: ViewChoices["colourBy"]): string {
+  if (by === "priority") return PRIORITY_COLOURS[task.priority - 1] ?? NO_COLOUR;
+  const colour = by === "label" ? task.labels.find((label) => label.color?.startsWith("#"))?.color : task.projectColor;
+  return colour?.startsWith("#") ? colour : NO_COLOUR;
 }
 
 export function Calendar(props: Props) {
@@ -116,11 +125,15 @@ export function Calendar(props: Props) {
   const range = rangeFor(mode, cursor, props.firstDay);
   const ready = data !== null && data.from === range.from && data.to === range.to;
   const [hidden, setHidden] = useState(readHidden);
-  const items = ready ? itemsFor(data, range.days, hidden) : [];
+  const [choices, setChoices] = useState(readViewChoices);
+  const listed = ready ? visibleItems(itemsFor(data, range.days, hidden), choices) : [];
+  const items = mode === "month" ? monthOrder(listed) : listed;
+  const month = cursor.slice(0, 7);
   const [selected, setSelected] = useState<string | null>(null);
   const [move, setMove] = useState<Move | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
-  const [picking, setPicking] = useState(false);
+  /** The view menu, opened at its start or at the calendars. */
+  const [menu, setMenu] = useState<"view" | "calendars" | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [now, setNow] = useState(minutesNow);
   const scroller = useRef<HTMLDivElement>(null);
@@ -139,7 +152,8 @@ export function Calendar(props: Props) {
   const keys = items.map((item) => item.key).join(" ");
   useEffect(() => {
     if (!ready || move || items.some((item) => item.key === selected)) return;
-    setSelected(firstChoice(items, today, minutesNow()));
+    const own = mode === "month" ? items.filter((item) => item.day.startsWith(month)) : items;
+    setSelected(firstChoice(own.length > 0 ? own : items, today, minutesNow()));
   }, [keys, ready, move]);
 
   // Keeps what is selected, or being moved, in view.
@@ -183,7 +197,7 @@ export function Calendar(props: Props) {
 
   const placed = (current: Move, arrow: Arrow): Move => ({
     ...current,
-    to: moved(current.to, arrow, current.to.day === today ? nextQuarter(minutesNow()) : null),
+    to: mode === "month" ? movedByDays(current.to, arrow) : moved(current.to, arrow, current.to.day === today ? nextQuarter(minutesNow()) : null),
   });
 
   const stretched = (current: Move, longer: boolean): Move => ({
@@ -200,6 +214,7 @@ export function Calendar(props: Props) {
   };
 
   const stretch = (item: Item | undefined, longer: boolean) => {
+    if (mode === "month") return props.onMessage("Change the length in Day or Week.");
     const started = begin(item, sizeReason);
     if (started) setMove(stretched(started, longer));
   };
@@ -232,7 +247,7 @@ export function Calendar(props: Props) {
 
   const turn = (direction: 1 | -1) => {
     setSelected(null);
-    props.onCursor(addDays(cursor, direction * (mode === "day" ? 1 : 7)));
+    props.onCursor(mode === "month" ? addMonths(cursor, direction) : addDays(cursor, direction * (mode === "day" ? 1 : 7)));
   };
 
   const goToday = () => {
@@ -240,7 +255,13 @@ export function Calendar(props: Props) {
     props.onCursor(today);
   };
 
-  const focusDay = current?.day ?? (range.days.includes(today) ? today : range.from);
+  const shownToday = mode === "month" ? today.startsWith(month) : range.days.includes(today);
+  const focusDay = current?.day ?? (shownToday ? today : mode === "month" ? `${month}-01` : range.from);
+
+  const openDay = (day: string) => {
+    props.onCursor(day);
+    props.onMode("day");
+  };
 
   const open = (item: Item) => {
     if (item.kind === "task") props.onOpen(item.task.id);
@@ -255,7 +276,7 @@ export function Calendar(props: Props) {
     cancel: () => {
       if (move) cancelMove();
       else if (shown) setDetail(null);
-      else if (picking) setPicking(false);
+      else if (menu) setMenu(null);
       else return false;
       return true;
     },
@@ -265,7 +286,8 @@ export function Calendar(props: Props) {
       const onControl = event.target instanceof HTMLButtonElement;
       const sizing = event.shiftKey && (arrow === "ArrowUp" || arrow === "ArrowDown");
       if (move) {
-        if (sizing) {
+        if (sizing && mode === "month") props.onMessage("Change the length in Day or Week.");
+        else if (sizing) {
           const reason = move.kind === "repeat" ? "Change the length on the series’ own date; it applies to its dates." : null;
           if (reason) props.onMessage(reason);
           else if (!move.saving) setMove(stretched(move, arrow === "ArrowDown"));
@@ -294,6 +316,7 @@ export function Calendar(props: Props) {
         if (current) grab(current, arrow);
         else if (items[0]) setSelected(items[0].key);
       } else if (event.key === "p") grab(current);
+      else if (event.key === "v") setMenu("view");
       else if (event.key === "u") unschedule(current);
       else if (event.key === "K") actOnDate(current, "skip");
       else if (event.key === "c" && current?.kind === "repeat") actOnDate(current, "complete");
@@ -301,7 +324,7 @@ export function Calendar(props: Props) {
       else if (event.key === "]") turn(1);
       else if (event.key === "t") goToday();
       else if (event.key === "q") props.onAdd(focusDay);
-      else if (event.key === "a" && data && data.calendars.length > 0) setPicking(true);
+      else if (event.key === "a" && data && data.calendars.length > 0) setMenu("calendars");
       else if (event.key === "Enter") {
         if (onControl || !current) return false;
         open(current);
@@ -323,8 +346,13 @@ export function Calendar(props: Props) {
     });
   };
 
+  const choose = (next: ViewChoices) => {
+    setChoices(next);
+    writeViewChoices(next);
+  };
+
   const feed = (id: string) => data?.calendars.find((calendar) => calendar.id === id);
-  const color = (item: Item) => (item.kind === "event" ? feed(item.event.calendarId)?.color ?? "#64748b" : taskColor(item.task));
+  const color = (item: Item) => (item.kind === "event" ? feed(item.event.calendarId)?.color ?? NO_COLOUR : taskColor(item.task, choices.colourBy));
 
   const kindClass = (item: Item) => {
     if (item.kind === "event") return item.event.free ? "event free" : "event";
@@ -393,6 +421,13 @@ export function Calendar(props: Props) {
     </>,
   );
 
+  const monthItem = (item: Item) => entry(
+    item,
+    `cal-item ${kindClass(item)}`,
+    { "--c": color(item) } as CSSProperties,
+    <span>{item.start !== null && <em>{clock(item.start)} </em>}{name(item)}</span>,
+  );
+
   const laneItems = (day: string) => items.filter((item) => item.day === day && item.start === null);
   const limit = LANE_ROWS[mode];
   const laneOpen = expanded || range.days.some((day) => laneItems(day).findIndex((item) => item.key === selected) >= limit);
@@ -433,7 +468,9 @@ export function Calendar(props: Props) {
   const ghostLength = move ? newLength?.to ?? length(move.task) : 0;
 
   const ghost = move && (
-    move.to.start === null ? (
+    mode === "month" ? (
+      <div id="cal-ghost" className="cal-item ghost"><span>{move.to.start !== null && <em>{clock(move.to.start)} </em>}{move.task.title}</span></div>
+    ) : move.to.start === null ? (
       <div id="cal-ghost" className="cal-chip ghost"><span>{move.task.title}{newLength && ` · ${minutesText(newLength.to)}`}</span></div>
     ) : (
       <div
@@ -456,9 +493,12 @@ export function Calendar(props: Props) {
   // The Monday inside the shown week names it.
   const week = isoWeek(addDays(range.from, props.firstDay === 0 ? 1 : 0));
   const against = (minutes: number) => `${minutesText(minutes)} / ${minutesText(props.dayMinutes)}`;
+  const ahead = plannedMinutes(items.filter((item) => item.day >= today && item.day.startsWith(month)));
   const summary = !ready
     ? props.loading ? "Loading…" : ""
-    : mode === "week"
+    : mode === "month"
+      ? ahead > 0 ? `${minutesText(ahead)} planned from ${today.startsWith(month) ? "today" : "its start"}` : "Nothing planned ahead"
+      : mode === "week"
       ? [`Week ${week.week}`, week.year, total > 0 ? `${minutesText(total)} planned` : null].filter(Boolean).join(" · ")
       : [
         range.from === today && props.done > 0 ? `${props.done} done` : null,
@@ -558,9 +598,9 @@ export function Calendar(props: Props) {
           </p>
         </div>
         <div className="cal-modes" role="group" aria-label="Calendar view">
-          {(["day", "week"] as const).map((item) => (
-            <button type="button" key={item} aria-pressed={mode === item} title={`${item === "day" ? "Day" : "Week"} (g ${item[0]})`} onClick={() => props.onMode(item)}>
-              {item === "day" ? "Day" : "Week"}
+          {MODES.map(([item, text, letter]) => (
+            <button type="button" key={item} aria-pressed={mode === item} title={`${text} (g ${letter})`} onClick={() => props.onMode(item)}>
+              {text}
             </button>
           ))}
         </div>
@@ -569,43 +609,22 @@ export function Calendar(props: Props) {
           <button type="button" className="cal-today" title="Today (t)" onClick={goToday}>Today</button>
           <button type="button" aria-label={`Next ${mode}`} title={`Next ${mode} (])`} onClick={() => turn(1)}><Icon path="M8 5.500 12.500 10 8 14.500" /></button>
         </div>
-        {data && data.calendars.length > 0 && (
-          <button type="button" className="cal-icon" aria-label="Calendars" title="Calendars (a)" aria-expanded={picking} onClick={() => setPicking(!picking)}>
-            <Icon path="M10 6.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7ZM2.500 10s2.700-5 7.500-5 7.500 5 7.500 5-2.700 5-7.500 5-7.500-5-7.500-5Z" />
-          </button>
-        )}
+        <button type="button" className="cal-icon cal-view" aria-label="View" title="View (v)" aria-expanded={menu !== null} onClick={() => setMenu(menu ? null : "view")}>
+          <Icon path="M4.500 10h.010M10 10h.010M15.500 10h.010" />
+        </button>
         {props.actions}
       </header>
 
-      {picking && data && (
-        <>
-          <div className="planner-shade" onMouseDown={() => setPicking(false)} />
-          <div
-            className="toolbar-popover cal-calendars"
-            role="dialog"
-            aria-label="Calendars"
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === "Escape") setPicking(false);
-              else arrowFocus(event);
-            }}
-          >
-            <p className="popover-title">Show on this computer</p>
-            {data.calendars.map((calendar, index) => (
-              <button
-                type="button"
-                key={calendar.id}
-                className="toolbar-item"
-                autoFocus={index === 0}
-                aria-pressed={!hidden.has(calendar.id)}
-                onClick={() => toggleCalendar(calendar.id)}
-              >
-                <i style={calendar.color ? { background: calendar.color } : undefined} />
-                <span>{calendar.name}</span>
-              </button>
-            ))}
-          </div>
-        </>
+      {menu && (
+        <CalendarMenu
+          choices={choices}
+          calendars={data?.calendars ?? []}
+          hidden={hidden}
+          startOnCalendars={menu === "calendars"}
+          onChoose={choose}
+          onToggleCalendar={toggleCalendar}
+          onClose={() => setMenu(null)}
+        />
       )}
 
       {props.alert}
@@ -613,6 +632,20 @@ export function Calendar(props: Props) {
 
       <div className="cal-body" data-mode={mode} style={{ "--n": range.days.length } as CSSProperties}>
         <div className="cal-main">
+          {mode === "month" ? (
+            <CalendarMonth
+              days={range.days}
+              month={month}
+              today={today}
+              items={items}
+              selected={selected}
+              dayMinutes={props.dayMinutes}
+              ghostDay={move?.to.day ?? null}
+              ghost={ghost}
+              render={monthItem}
+              onDay={openDay}
+            />
+          ) : (
           <div className="cal-scroll" ref={scroller}>
             <div className="cal-top">
               <div className="cal-columns cal-days">
@@ -627,10 +660,7 @@ export function Calendar(props: Props) {
                       tabIndex={mode === "day" ? -1 : 0}
                       data-today={day === today || undefined}
                       data-past={day < today || undefined}
-                      onClick={() => {
-                        props.onCursor(day);
-                        props.onMode("day");
-                      }}
+                      onClick={() => openDay(day)}
                     >
                       {dayLabel(day, { weekday: "short" })}
                       <b>{Number(day.slice(8))}</b>
@@ -668,6 +698,7 @@ export function Calendar(props: Props) {
               ))}
             </div>
           </div>
+          )}
         </div>
         {mode === "day" && (
           <aside className="cal-side">
@@ -679,7 +710,13 @@ export function Calendar(props: Props) {
         )}
       </div>
 
-      {move ? (
+      {menu ? (
+        <footer className="cal-hints">
+          {key("Move", "↑", "↓")}
+          {key("Choose", "Enter")}
+          {key("Close", "Esc")}
+        </footer>
+      ) : move ? (
         <footer className="cal-hints moving" role="status">
           <strong>{moveText}</strong>
           <span className="cal-space" />
@@ -689,15 +726,15 @@ export function Calendar(props: Props) {
       ) : (
         <footer className="cal-hints">
           {key("Select", "j", "k")}
-          {current && !fixedReason(current) && key(current.kind === "repeat" ? "Move date" : "Move", "←", "↑", "↓", "→")}
+          {current && !fixedReason(current) && key(current.kind === "repeat" ? "Move date" : mode === "month" ? "Move a day or a week" : "Move", "←", "↑", "↓", "→")}
           {current && key("Open", "Enter")}
           {current?.kind === "task" && key(current.task.completed ? "Reopen" : "Complete", "c")}
           {current?.kind === "repeat" && key("Complete date", "c")}
           {(current?.kind === "repeat" || seriesDate) && key("Skip", "⇧K")}
           {current?.kind !== "repeat" && !seriesDate && key("Add here", "q")}
           <span className="cal-space" />
-          {key(mode === "day" ? "Day" : "Week", "[", "]")}
-          {key("Today", "t")}
+          {key(MODES.find(([item]) => item === mode)![1], "[", "]")}
+          {mode === "month" ? key("Menu", "v") : key("Today", "t")}
           {key("All keys", "?")}
         </footer>
       )}

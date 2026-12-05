@@ -23,3 +23,29 @@ export function readDayHours(): number {
 export function writeDayHours(hours: number): void {
   localStorage.setItem(HOURS_KEY, String(hours));
 }
+
+export type ColourBy = "project" | "label" | "priority";
+
+/** What the view menu of the calendar holds. */
+export type ViewChoices = { completed: boolean; repeats: boolean; colourBy: ColourBy };
+
+const VIEW_KEY = "buddy.calendarShows";
+const COLOURS: readonly ColourBy[] = ["project", "label", "priority"];
+
+export function readViewChoices(): ViewChoices {
+  let saved: Partial<ViewChoices> = {};
+  try {
+    saved = (JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}") ?? {}) as Partial<ViewChoices>;
+  } catch {
+    // An unreadable choice falls back to showing everything.
+  }
+  return {
+    completed: saved.completed !== false,
+    repeats: saved.repeats !== false,
+    colourBy: COLOURS.find((item) => item === saved.colourBy) ?? "project",
+  };
+}
+
+export function writeViewChoices(choices: ViewChoices): void {
+  localStorage.setItem(VIEW_KEY, JSON.stringify(choices));
+}

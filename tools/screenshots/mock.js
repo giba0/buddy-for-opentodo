@@ -65,6 +65,21 @@ const on = (id, title, offset, start, extra = {}) => ({ ...row(id, title, offset
 const w = (weekday) => monday + weekday;
 const violet = { project: "Design", projectColor: "#8b5cf6" };
 const event = (key, offset, title, start, end, calendarId, extra = {}) => ({ key, day: day(offset), start, end, title, location: null, calendarId, free: false, begins: `${day(offset)}`, ends: `${day(offset)}`, ...extra });
+// The rest of the month, outside the week above.
+const timed = (id, title, weekday, hour, estimate, extra) => on(id, title, w(weekday), hour === null ? null : hour * 60, { ...extra, estimate });
+const later = [
+  timed("m1", "Quarterly report", 8, 9, 240, work), timed("m2", "Budget review", 8, 15, 180, { ...work, priority: 2 }),
+  timed("m3", "Reply to customers", 9, 9.5, 60, work), timed("m4", "Landing page copy", 10, 10, 120, violet),
+  timed("m5", "Release notes", 11, 11, 60, work), timed("m6", "Groceries", 12, null, 45, home),
+  timed("m7", "Plan the retro", 14, 14, 60, work), timed("m8", "Renew the domain", 15, null, 15, work),
+  timed("m9", "Icon set", 16, 14, 150, violet), timed("m10", "Pay the rent", 18, 10, 15, home),
+  timed("m11", "Year in review", 18, 14, 120, work), timed("m12", "Gifts", 23, 16, 120, home),
+  timed("m13", "Close the books", 28, 9, 540, { ...work, priority: 1 }),
+  { ...timed("m0", "Send the invoices", -4, 10, 45, work), completed: true },
+];
+const weekly = [7, 8, 9, 10, 11, 14, 15, 16, 17, 18].map((weekday) => timed("s", "Study", weekday, 18, 45, { ...home, recurring: true }));
+const meetings = [7, 14, 21].map((weekday) => event(`s${weekday}`, w(weekday), "Weekly sync", 540, 600, "c1"))
+  .concat(event("m8", w(8), "Interview", 840, 900, "c1"), event("m11", w(11), "Team lunch", 750, 840, "c2"), event("m25", w(25), "Holiday", null, null, "c2"));
 const calendarData = (from, to) => ({
   from, to,
   tasks: [
@@ -85,8 +100,9 @@ const calendarData = (from, to) => ({
     on("x5", "Back up the photos", w(6), null, home),
     on("x6", "Pack the bags", w(6), 1020, home),
     on("x7", "Water the plants", w(3), null, { ...home, priority: 2, recurring: true }),
+    ...later,
   ].filter((entry) => entry.day >= from && entry.day <= to),
-  repeats: [on("s", "Study", 0, 1080, { ...home, recurring: true, estimate: 45 }), on("r", "Morning run", w(6), 510, { ...home, recurring: true, estimate: 45 })]
+  repeats: [on("s", "Study", 0, 1080, { ...home, recurring: true, estimate: 45 }), on("r", "Morning run", w(6), 510, { ...home, recurring: true, estimate: 45 }), ...weekly]
     .filter((entry) => entry.day >= from && entry.day <= to),
   events: [
     event("e1", w(0), "Conference", null, null, "c1"), event("e2", w(0), "Weekly sync", 540, 600, "c1"),
@@ -94,6 +110,7 @@ const calendarData = (from, to) => ({
     event("e5", w(3), "Interview", 600, 660, "c1"), event("e6", 0, "Design review", 660, 720, "c1", { location: "Meeting room 2" }),
     event("e7", 0, "Release day", null, null, "c1"), event("e8", w(5), "Family visit", null, null, "c2"),
     event("e9", w(5), "Birthday party", 900, 1080, "c2"), event("e10", w(6), "Family visit", null, null, "c2"),
+    ...meetings,
   ].filter((entry) => entry.day >= from && entry.day <= to),
   calendars: [{ id: "c1", name: "Team", color: "#8b5cf6" }, { id: "c2", name: "Family", color: "#ea580c" }],
   eventsState: "ready", repeatsPartial: false, truncated: false,
@@ -127,7 +144,7 @@ const update = (id, change) => {
   }
   return taskFor(id);
 };
-const page = { week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
+const page = { month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
 
 window.__TAURI_INTERNALS__ = {
   invoke: async (command, args) => {
@@ -269,6 +286,7 @@ const steps = {
   task: [() => press("Enter")],
   keys: [() => press("?")],
   week: [() => press("g"), () => press("w")],
+  month: [() => press("g"), () => press("m")],
   day: [() => press("g"), () => press("d"), () => press("ArrowUp"), () => press("ArrowUp"), () => press("ArrowUp")],
 }[scene] ?? [];
 setTimeout(() => window.dispatchEvent(new Event("buddy-for-opentodo-activate-capture")), 200);

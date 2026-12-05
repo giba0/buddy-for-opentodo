@@ -1,7 +1,7 @@
-/** Dates, layout, and keyboard moves of the Day and Week calendar. */
+/** Dates, layout, and keyboard moves of the calendar. */
 import type { PlanRow } from "./plannerModel";
 
-export type CalendarMode = "day" | "week";
+export type CalendarMode = "day" | "week" | "month";
 
 export type CalendarTask = PlanRow & {
   day: string;
@@ -65,9 +65,32 @@ export function addDays(day: string, count: number): string {
 
 /** `firstDay` is the weekday a week starts on: 0 for Sunday, 1 for Monday. */
 export function rangeFor(mode: CalendarMode, day: string, firstDay = 1): { from: string; to: string; days: string[] } {
-  const from = mode === "day" ? day : addDays(day, -((parts(day).getUTCDay() - firstDay + 7) % 7));
-  const days = Array.from({ length: mode === "day" ? 1 : 7 }, (_, index) => addDays(from, index));
+  const weekStart = (date: string) => addDays(date, -((parts(date).getUTCDay() - firstDay + 7) % 7));
+  let from = day;
+  let count = 1;
+  if (mode === "week") {
+    from = weekStart(day);
+    count = 7;
+  } else if (mode === "month") {
+    // The whole weeks that hold the month.
+    const first = `${day.slice(0, 7)}-01`;
+    from = weekStart(first);
+    const last = addDays(addMonths(first, 1), -1);
+    count = (parts(weekStart(last)).getTime() - parts(from).getTime()) / 86_400_000 + 7;
+  }
+  const days = Array.from({ length: count }, (_, index) => addDays(from, index));
   return { from, to: days[days.length - 1]!, days };
+}
+
+/** The same day of another month, or its last day when that one is shorter. */
+export function addMonths(day: string, count: number): string {
+  const date = parts(day);
+  const wanted = date.getUTCDate();
+  date.setUTCDate(1);
+  date.setUTCMonth(date.getUTCMonth() + count);
+  const length = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
+  date.setUTCDate(Math.min(wanted, length));
+  return date.toISOString().slice(0, 10);
 }
 
 /** The ISO 8601 week number and the year it belongs to. */
@@ -84,6 +107,7 @@ export function dayLabel(day: string, options: Intl.DateTimeFormatOptions): stri
 
 export function rangeTitle(mode: CalendarMode, day: string, firstDay = 1): string {
   if (mode === "day") return dayLabel(day, { weekday: "long", month: "long", day: "numeric" });
+  if (mode === "month") return dayLabel(day, { month: "long", year: "numeric" });
   const { from, to } = rangeFor(mode, day, firstDay);
   const start = dayLabel(from, { month: "short", day: "numeric" });
   const end = from.slice(0, 7) === to.slice(0, 7) ? String(Number(to.slice(8))) : dayLabel(to, { month: "short", day: "numeric" });
@@ -133,6 +157,41 @@ export function itemsFor(data: CalendarData, days: readonly string[], hidden: Re
     .map((event) => ({ kind: "event", key: event.key, day: event.day, start: event.start, end: event.end, event }));
   const all = [...events, ...data.tasks.map((task) => taskItem("task", task)), ...data.repeats.map((task) => taskItem("repeat", task))];
   return days.flatMap((day) => all.filter((item) => item.day === day).sort(compare));
+}
+
+/** A day of the Month reads: all-day events, then by time, then tasks without one. */
+export function monthOrder(items: readonly Item[]): Item[] {
+  const group = (item: Item) => (item.start !== null ? 1 : item.kind === "event" ? 0 : 2);
+  return [...items].sort((a, b) => a.day.localeCompare(b.day) || group(a) - group(b) || compare(a, b));
+}
+
+/** Which of a day's items fit in its cell; the selected one is always among them. */
+export function cellItems(items: readonly Item[], selected: string | null, room: number): { shown: Item[]; more: number } {
+  if (items.length <= room) return { shown: [...items], more: 0 };
+  const shown = items.slice(0, room - 1);
+  const chosen = items.findIndex((item) => item.key === selected);
+  if (chosen >= shown.length) shown[shown.length - 1] = items[chosen]!;
+  return { shown, more: items.length - shown.length };
+}
+
+/** In the Month an arrow moves by a day or a week and keeps the time. */
+export function movedByDays(place: Place, arrow: Arrow): Place {
+  const days = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[arrow];
+  return { ...place, day: addDays(place.day, days) };
+}
+
+/** Whether planned tasks pass the length of a day, or only do with the meetings. */
+export function pressure(planned: number, meetings: number, dayMinutes: number): "over" | "tight" | undefined {
+  if (planned > dayMinutes) return "over";
+  return planned > 0 && planned + meetings > dayMinutes ? "tight" : undefined;
+}
+
+export type Shown = { completed: boolean; repeats: boolean };
+
+/** The items the view menu leaves visible. */
+export function visibleItems(items: readonly Item[], shown: Shown): Item[] {
+  return items.filter((item) =>
+    item.kind === "event" || (item.kind === "repeat" ? shown.repeats : shown.completed || !item.task.completed));
 }
 
 export type Slot = { column: number; columns: number };
