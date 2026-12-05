@@ -13,7 +13,7 @@ flowchart LR
   IPC --> RUST[OpenTodo API client in Rust]
   RUST --> API[Configured OpenTodo HTTPS API]
   API --> DATA[Server task state and synchronization]
-  SHELL --> BROWSER[Default browser or installed PWA]
+  SHELL --> BROWSER[Installed web app or default browser]
   BROWSER --> WORKSPACE[Full OpenTodo workspace]
 ```
 
@@ -28,7 +28,7 @@ Rust owns native windows, the system tray, global shortcuts, credential access, 
 3. The palette sends the current line to `POST /api/v1/quick-add/parse`. It supplies the device's local date and time, renders the server's title and chips, and tints recognized text using the response's UTF-16 source ranges. The API currently returns a date chip whose range excludes a recognized time when both are combined; when the server also returns a due time, the palette aligns the server-produced title against the source line and tints a single unrepresented deletion only when the mapping is unambiguous. It does not interpret dates or times locally. While a new response is pending, stale chips and tints are hidden without a loading message or animation; the preview row stays fixed so the footer does not shift. The palette does not implement a competing natural-language parser.
 4. On submission, Rust parses the exact submitted text again, then creates the task with the returned task fields and an `Idempotency-Key`. The capture field remains focused and read-only during the request, and the submit control keeps its normal icon without a loading indicator.
 5. OpenTodo's parser returns some secondary actions separately. Rust creates new labels before assigning them, then applies reminders, elapsed-time entries, recognized links, and origin metadata through the documented API routes. If the task succeeds but an optional follow-up action fails, the palette reports a warning instead of pretending the whole operation succeeded.
-6. “Add and open” opens the task URL in the default browser. An installed PWA may handle that URL according to the user's operating-system and browser settings.
+6. “Add and open” opens the task URL in the server's installed web app when one is found, and in the default browser otherwise.
 
 The parser endpoint has a per-account request limit. Preview requests are debounced and stale responses are discarded. API requests use HTTPS, do not follow redirects, have bounded timeouts and response sizes, and redact credentials from displayed errors.
 
@@ -57,7 +57,7 @@ Closing a companion window hides it while the tray remains active. On macOS and 
 - The companion shows bounded views over the API: no calendar views, subtasks, comments, recurrence editing, deletion, or bulk selection.
 - Due time reminders appear in the companion's own card while it runs. Operating-system notifications, location reminders, and delivery while the process is stopped are not provided, and notifications of an external browser cannot be intercepted.
 - The keyboard follows the OpenTodo web keymap where the companion has the matching action. Vim keybindings are not provided.
-- Automatic detection of whether a server is installed as a PWA is not reliable across browsers and operating systems. The app opens a normal HTTPS URL and lets the system choose its handler.
+- Installed web apps are recognised only where tested: Safari web apps on macOS (the app's manifest start address has the server's origin) and Edge apps on Windows (the hosted package is named after the server's host). Rust launches them with checked identifiers only; the Edge option that selects the page is internal to Chromium. Everything else uses the default browser.
 
 ## Builds and platform validation
 

@@ -354,6 +354,7 @@ dependencies = [
  "chrono",
  "keyring",
  "opentodo-core",
+ "plist",
  "reqwest 0.12.28",
  "security-framework",
  "semver",
@@ -366,6 +367,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tokio",
  "unicode-normalization",
+ "windows",
 ]
 
 [[package]]

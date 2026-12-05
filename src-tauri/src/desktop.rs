@@ -9,7 +9,7 @@ use std::{
     },
 };
 
-use crate::{planner, reminders, search, timer, tray_panel, tray_tasks, updates};
+use crate::{installed_app, planner, reminders, search, timer, tray_panel, tray_tasks, updates};
 use opentodo_core::ServerOrigin;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -50,6 +50,7 @@ const SERVER_ORIGIN_FILE: &str = "server-origin.txt";
 const CAPTURE_SHORTCUT_FILE: &str = "quick-capture-shortcut.txt";
 const SHOW_MAIN_SHORTCUT_FILE: &str = "show-main-window-shortcut.txt";
 const SEARCH_COMPLETED_FILE: &str = "search-completed.txt";
+const LINK_TARGET_FILE: &str = "open-links-in.txt";
 const CAPTURE_ACTIVATION_SCRIPT: &str =
     "window.dispatchEvent(new Event('buddy-for-opentodo-activate-capture'));";
 
@@ -153,18 +154,16 @@ pub fn get_saved_server_url(
 }
 
 #[tauri::command]
-pub fn open_configured_pwa(
-    window: WebviewWindow,
-    state: State<'_, DesktopState>,
-) -> Result<(), String> {
+pub async fn open_configured_pwa(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
     require_capture_window(&window)?;
-    open_pwa_home(&state)
+    let url = current_server_origin(&app.state::<DesktopState>())?;
+    open_server_url(app, url).await
 }
 
 #[tauri::command]
-pub fn open_task_in_pwa(
+pub async fn open_task_in_pwa(
+    app: AppHandle,
     window: WebviewWindow,
-    state: State<'_, DesktopState>,
     task_id: String,
 ) -> Result<(), String> {
     if window.label() != CAPTURE_WINDOW {
@@ -178,15 +177,15 @@ pub fn open_task_in_pwa(
     {
         return Err("The task identifier is invalid.".into());
     }
-    let mut url = current_server_origin(&state)?;
+    let mut url = current_server_origin(&app.state::<DesktopState>())?;
     url.query_pairs_mut().append_pair("task", &task_id);
-    open_external_url(&url)
+    open_server_url(app, url).await
 }
 
 #[tauri::command]
-pub fn open_note_in_pwa(
+pub async fn open_note_in_pwa(
+    app: AppHandle,
     window: WebviewWindow,
-    state: State<'_, DesktopState>,
     note_id: String,
 ) -> Result<(), String> {
     if window.label() != CAPTURE_WINDOW {
@@ -200,9 +199,9 @@ pub fn open_note_in_pwa(
     {
         return Err("The note identifier is invalid.".into());
     }
-    let mut url = current_server_origin(&state)?;
+    let mut url = current_server_origin(&app.state::<DesktopState>())?;
     url.set_path(&format!("/notes/{note_id}"));
-    open_external_url(&url)
+    open_server_url(app, url).await
 }
 
 #[tauri::command]
@@ -682,15 +681,70 @@ pub fn show_capture_window(app: &AppHandle) {
 }
 
 pub(crate) fn open_pwa_home_from_tray(app: &AppHandle) {
-    let state = app.state::<DesktopState>();
-    if let Err(error) = open_pwa_home(&state) {
-        eprintln!("Could not open OpenTodo: {error}");
-    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let opened = match current_server_origin(&app.state::<DesktopState>()) {
+            Ok(url) => open_server_url(app.clone(), url).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = opened {
+            eprintln!("Could not open OpenTodo: {error}");
+        }
+    });
 }
 
-fn open_pwa_home(state: &DesktopState) -> Result<(), String> {
-    let origin = current_server_origin(state)?;
-    open_external_url(&origin)
+/// Opens an address of the server in its installed app, unless the user prefers
+/// the browser or there is none. Looking for it reads the disk, so it runs apart
+/// from the main thread.
+async fn open_server_url(app: AppHandle, url: Url) -> Result<(), String> {
+    let prefers_app = prefers_installed_app(&app);
+    tauri::async_runtime::spawn_blocking(move || {
+        require_web_address(&url)?;
+        if prefers_app && installed_app::open(&url) {
+            return Ok(());
+        }
+        open_external_url(&url)
+    })
+    .await
+    .map_err(|_| "Could not open the OpenTodo web page.".to_owned())?
+}
+
+fn prefers_installed_app(app: &AppHandle) -> bool {
+    read_shortcut(app, LINK_TARGET_FILE).is_none_or(|value| value != "browser")
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkTarget {
+    prefers_app: bool,
+    app_found: bool,
+}
+
+#[tauri::command]
+pub async fn get_link_target(app: AppHandle, window: WebviewWindow) -> Result<LinkTarget, String> {
+    require_capture_window(&window)?;
+    let server = current_server_origin(&app.state::<DesktopState>()).ok();
+    let app_found = tauri::async_runtime::spawn_blocking(move || {
+        server.is_some_and(|server| installed_app::exists(&server))
+    })
+    .await
+    .map_err(|_| "Could not look for the installed app".to_owned())?;
+    Ok(LinkTarget {
+        prefers_app: prefers_installed_app(&app),
+        app_found,
+    })
+}
+
+#[tauri::command]
+pub async fn set_link_target(
+    app: AppHandle,
+    window: WebviewWindow,
+    prefers_app: bool,
+) -> Result<LinkTarget, String> {
+    require_capture_window(&window)?;
+    let value = if prefers_app { "app" } else { "browser" };
+    write_setting(&app, LINK_TARGET_FILE, value)?;
+    get_link_target(app, window).await
 }
 
 fn show_capture_panel_window(app: &AppHandle, window: &WebviewWindow) -> Result<(), String> {
@@ -855,6 +909,12 @@ pub(crate) fn show_without_focus(app: &AppHandle, window: &WebviewWindow) -> Res
 }
 
 fn open_external_url(url: &Url) -> Result<(), String> {
+    require_web_address(url)?;
+    tauri_plugin_opener::open_url(url.as_str(), None::<&str>)
+        .map_err(|_| "Could not open the OpenTodo web page.".to_owned())
+}
+
+fn require_web_address(url: &Url) -> Result<(), String> {
     if !matches!(url.scheme(), "https" | "http")
         || url.host_str().is_none()
         || !url.username().is_empty()
@@ -862,8 +922,7 @@ fn open_external_url(url: &Url) -> Result<(), String> {
     {
         return Err("Only a valid OpenTodo web address can be opened.".into());
     }
-    tauri_plugin_opener::open_url(url.as_str(), None::<&str>)
-        .map_err(|_| "Could not open the OpenTodo web page.".to_owned())
+    Ok(())
 }
 
 fn current_server_origin(state: &DesktopState) -> Result<Url, String> {

@@ -10,7 +10,8 @@ Open Settings with `g s`, `>gs`, or the tray menu.
 | --- | --- |
 | **OpenTodo account** | Shows the connected server; open OpenTodo or change the account |
 | **Quick Add shortcut** | The global shortcut for Quick Add |
-| **Open OpenTodo shortcut** | The global shortcut that opens your browser |
+| **Open OpenTodo shortcut** | The global shortcut that opens your OpenTodo |
+| **Open OpenTodo in** | The [installed app](#opening-opentodo), if there is one, or your default browser |
 | **Tasks in the tray menu** | How often the tray panel updates (1, 5, 15, or 30 minutes), or do not show tasks |
 | **Reminders** | Show the reminder card |
 | **Running timer** | Show it beside the tray icon |
@@ -18,6 +19,22 @@ Open Settings with `g s`, `>gs`, or the tray menu.
 | **New versions** | Check once a day for a newer release, check now, or open its download page |
 
 To record a shortcut, choose **Change shortcut** and press it. It must include a modifier key other than Shift alone.
+
+## Opening OpenTodo
+
+> Not in a release yet: it arrives after `0.4.1-alpha.1`.
+
+**Open OpenTodo** and task links use the web app you installed for your server, when Buddy finds one:
+
+| System | Installed app Buddy recognises |
+| --- | --- |
+| macOS | A Safari web app (**File → Add to Dock**) |
+| Windows | An app installed with Microsoft Edge |
+| Linux | None yet; the default browser is used |
+
+Otherwise, or if the app cannot be started, the link opens in your default browser. Apps installed with Chrome or other browsers are not recognised. On Windows, if the app is already open, a second window appears. The way Buddy asks Edge for a particular page is not a documented interface, so an Edge update could make the app open on its home screen; choose **Default browser** if that happens.
+
+To find the app, Buddy reads the web apps in your `Applications` folder on macOS, or the list of installed packages on Windows. Nothing about them leaves your computer.
 
 ## New versions
 
