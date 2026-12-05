@@ -32,8 +32,8 @@ The app lives in the notification area. Windows may hide the icon behind the **^
 ### Linux
 
 - **AppImage:** `chmod +x OpenTodo*_amd64.AppImage`, then run it.
-- **Debian and Ubuntu:** `sudo apt install ./*OpenTodo*_amd64.deb`
-- **Fedora and similar:** `sudo dnf install ./*OpenTodo*.x86_64.rpm`
+- **Debian and Ubuntu:** `sudo apt install ./Buddy*_amd64.deb`
+- **Fedora and similar:** `sudo dnf install ./Buddy*.x86_64.rpm`
 
 The tray icon needs a desktop environment with status icon support. Some, such as GNOME, need an extension for it. A token is stored through your desktop's secret service, so a keyring must be available.
 
@@ -71,7 +71,7 @@ Quit the app and install the new version over it. Your account and settings are 
 
 ### Coming from OpenTodo Desktop
 
-Previews up to `v0.3.0-alpha.1` were named **OpenTodo Desktop**. Because the name changed, Buddy can be installed beside the old app instead of replacing it. Quit and uninstall OpenTodo Desktop, then install Buddy. The app identifier is unchanged, so your account and settings are meant to carry over; if the uninstaller offers to delete application data, leave that off.
+Previews up to `v0.3.0-alpha.1` were named **OpenTodo Desktop** and used a different app identifier. Buddy is installed as a new application: quit and uninstall OpenTodo Desktop, install Buddy, then connect your server again and set your shortcuts and preferences. The old app can leave behind a settings folder and credential-store entries under the name `dev.local.opentodo.desktop`; delete them by hand and revoke the old API token.
 
 Coming from `v0.1.0-alpha.9` or earlier? That was a different application containing the whole web client. Its unsynchronized data is **not** imported. Confirm that your changes reached the server before removing it.
 
@@ -79,7 +79,7 @@ Coming from `v0.1.0-alpha.9` or earlier? That was a different application contai
 
 Quit the app from its tray menu, then remove it the usual way for your system. Two things can remain, and you can delete them by hand:
 
-- the settings folder, named `dev.local.opentodo.desktop` inside your user configuration directory;
-- the entries named `dev.local.opentodo.desktop` and `dev.local.opentodo.desktop.metadata` in your credential store.
+- the settings folder, named `io.github.giba0.buddy` inside your user configuration directory;
+- the entries named `io.github.giba0.buddy` and `io.github.giba0.buddy.metadata` in your credential store.
 
 Revoke the API token in OpenTodo if you no longer use it.

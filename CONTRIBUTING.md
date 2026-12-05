@@ -2,7 +2,7 @@
 
 Thank you for helping. Bug reports, platform reports from Windows and Linux, documentation fixes, and code are all welcome. Please read the [code of conduct](CODE_OF_CONDUCT.md). For anything larger than a small fix, open an issue first.
 
-The repository does not have a licence for its own code yet. Ask in an issue before investing in a large contribution.
+The project's own code and documentation are under the [MIT licence](LICENSE); contributions are accepted under the same licence. The icons are the exception and stay under AGPL-3.0.
 
 ## Workflow
 

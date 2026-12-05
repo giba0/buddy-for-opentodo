@@ -1,6 +1,6 @@
 # Application Icon
 
-The Buddy for OpenTodo icon is generated from `buddy-app-icon.svg`. It is a modified version of the OpenTodo brand mark, changed on 2026-12-05: the tray was widened and given a face. Like the original, it is distributed under the AGPL-3.0 license; the corresponding license text is included as `LICENSE-OpenTodo.txt`.
+The Buddy for OpenTodo icon is generated from `buddy-app-icon.svg`. It is a modified version of the OpenTodo brand mark, changed on 2026-12-05: the tray was widened and given a face. Like the original, it is distributed under the AGPL-3.0 license, not under the repository's MIT license; the corresponding license text is included as `LICENSE-OpenTodo.txt`.
 
 The OpenTodo press kit says the mark is free to use, share, and adapt under AGPL-3.0: <https://open-todo.app/press-kit/>.
 

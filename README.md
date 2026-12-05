@@ -10,6 +10,7 @@ Capture a task from any app, plan your day, and get back to work.
 [![CI](https://github.com/giba0/buddy-for-opentodo/actions/workflows/ci.yml/badge.svg)](https://github.com/giba0/buddy-for-opentodo/actions/workflows/ci.yml)
 [![Latest preview](https://img.shields.io/github/v/release/giba0/buddy-for-opentodo?include_prereleases&label=preview)](https://github.com/giba0/buddy-for-opentodo/releases/latest)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-informational)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)](LICENSE)
 
 [Download](https://github.com/giba0/buddy-for-opentodo/releases/latest) · [User guide](guide/README.md) · [Keyboard](guide/keyboard.md) · [Troubleshooting](guide/troubleshooting.md)
 
@@ -90,7 +91,7 @@ End-to-end encrypted accounts are not supported. Use the OpenTodo PWA for those.
 
 ## Project status
 
-An early preview. The `v0.3.0-alpha.1` installers still carry the earlier name, OpenTodo Desktop, and its icon; Buddy arrives with the next preview.
+An early preview, `v0.4.0-alpha.1`.
 
 | Platform | Status |
 | --- | --- |
@@ -125,6 +126,6 @@ Built with [Tauri 2](https://tauri.app), Rust, React, and TypeScript. See [Contr
 
 ## Licence and notices
 
-A licence for the project's own code **has not been chosen yet**. Until it is, no permission to copy, modify, or redistribute that code is granted beyond what GitHub's terms allow.
+Buddy's own code and documentation are released under the [MIT licence](LICENSE).
 
-The application icon is derived from OpenTodo and has [its own notice](src-tauri/icons/LICENSE-OpenTodo.txt). Earlier installers (`v0.1.0-alpha.9` and before) bundled the OpenTodo web client; that source, under AGPL-3.0-only with its notices, remains in the [`v0.1.0-alpha.9` tag](https://github.com/giba0/buddy-for-opentodo/tree/v0.1.0-alpha.9). The companion does not contain it.
+The application and menu bar icons are modified versions of the OpenTodo mark and are **not** covered by it: they stay under AGPL-3.0, with [their own notice](src-tauri/icons/LICENSE-OpenTodo.txt). Earlier previews (`v0.1.0-alpha.9` and before) bundled the OpenTodo web client; that source, under AGPL-3.0-only with its notices, remains in the [`v0.1.0-alpha.9` tag](https://github.com/giba0/buddy-for-opentodo/tree/v0.1.0-alpha.9). Buddy does not contain it.

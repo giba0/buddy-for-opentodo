@@ -40,9 +40,9 @@ struct AccountLocator {
 }
 
 #[cfg(target_os = "macos")]
-const TOKEN_KEYCHAIN_SERVICE: &str = "dev.local.opentodo.desktop";
+const TOKEN_KEYCHAIN_SERVICE: &str = "io.github.giba0.buddy";
 #[cfg(target_os = "macos")]
-const LOCATOR_KEYCHAIN_SERVICE: &str = "dev.local.opentodo.desktop.metadata";
+const LOCATOR_KEYCHAIN_SERVICE: &str = "io.github.giba0.buddy.metadata";
 #[cfg(target_os = "macos")]
 const LOCATOR_KEYCHAIN_ACCOUNT: &str = "last-account";
 #[cfg(target_os = "macos")]
@@ -262,7 +262,7 @@ fn save_token(origin: &str, user_id: &str, token: &str) -> Result<(), String> {
 #[cfg(not(target_os = "macos"))]
 fn save_token(origin: &str, user_id: &str, token: &str) -> Result<(), String> {
     credential_entry(
-        "dev.local.opentodo.desktop",
+        "io.github.giba0.buddy",
         &token_keychain_account(origin, user_id),
     )?
     .set_password(token)
@@ -289,7 +289,7 @@ fn save_locator(locator: &AccountLocator) -> Result<(), String> {
 fn save_locator(locator: &AccountLocator) -> Result<(), String> {
     let bytes =
         serde_json::to_vec(locator).map_err(|_| "Could not prepare the saved account reference")?;
-    credential_entry("dev.local.opentodo.desktop.metadata", "last-account")?
+    credential_entry("io.github.giba0.buddy.metadata", "last-account")?
         .set_secret(&bytes)
         .map_err(|_| "Could not save the account reference in the system credential store".into())
 }
@@ -311,7 +311,7 @@ fn load_locator() -> Result<Option<AccountLocator>, String> {
 
 #[cfg(not(target_os = "macos"))]
 fn load_locator() -> Result<Option<AccountLocator>, String> {
-    let bytes = match credential_entry("dev.local.opentodo.desktop.metadata", "last-account")?
+    let bytes = match credential_entry("io.github.giba0.buddy.metadata", "last-account")?
         .get_secret()
     {
         Ok(bytes) => bytes,
@@ -343,7 +343,7 @@ fn load_token(origin: &str, user_id: &str) -> Result<Vec<u8>, String> {
 #[cfg(not(target_os = "macos"))]
 fn load_token(origin: &str, user_id: &str) -> Result<Vec<u8>, String> {
     credential_entry(
-        "dev.local.opentodo.desktop",
+        "io.github.giba0.buddy",
         &token_keychain_account(origin, user_id),
     )?
     .get_secret()
