@@ -19,6 +19,14 @@ export type PlanRow = {
 
 export type DayGroup = { date: string; rows: PlanRow[] };
 
+/** Tasks of a project shown in Anytime before the rest is asked for. */
+export const SHORT_LIST = 5;
+
+export function shortened<Row>(rows: readonly Row[], whole: boolean): { shown: Row[]; more: number } {
+  const shown = whole ? [...rows] : rows.slice(0, SHORT_LIST);
+  return { shown, more: rows.length - shown.length };
+}
+
 /** Consecutive rows of the same day, from a list already in date order. */
 export function byDay(rows: readonly PlanRow[]): DayGroup[] {
   const groups: DayGroup[] = [];

@@ -468,6 +468,8 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .cal-agenda-now { display: flex; align-items: center; gap: 10px; color: oklch(0.5771 0.2152 27.33); font-size: 10.5px; font-weight: 700; }
 .cal-agenda-now span { width: 98px; text-align: right; }
 .cal-agenda-now::after { content: ""; flex: 1; height: 2px; background: currentColor; }
+.plan-more { margin: 4px 0 0 48px; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--accent-hover); font-size: 12px; font-weight: 650; }
+.plan-more:hover { background: var(--sunken); }
 .plan-children { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 14px; }
 .plan-children button { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text); font-size: 12px; }
 .plan-children button:hover { background: var(--sunken); }

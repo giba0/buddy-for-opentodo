@@ -21,6 +21,14 @@ Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. I
 
 The list is read when you open it, kept in memory, and released when you close it. Very large lists are cut to keep the window light; the full list is always in OpenTodo.
 
+## Anytime
+
+`g` `n`, or `>gn` in Quick Add, lists the open tasks with no do date, deadline, start date, or time sector, by project, the Inbox first. Tasks assigned to someone else, and subtasks of a parked or deferred task, stay out. A long project shows its first five; **Show more**, or `+` on one of its rows, shows the rest. `s` gives a task a date and it leaves the list.
+
+<img src="images/anytime.png" alt="Anytime: tasks without a date, grouped by project" width="860">
+
+*Not in a release yet.*
+
 ## Projects and labels
 
 The sidebar lists your projects, as a tree, and your labels, in the order OpenTodo keeps them. Open one to work on its open tasks with the same keys as the other lists: a project by section, with its sub-projects linked above and deferred and Someday tasks under **Later**; a label by project. `q` starts a task already filed there.

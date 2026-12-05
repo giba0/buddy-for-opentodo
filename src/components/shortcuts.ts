@@ -2,7 +2,7 @@
 
 import type { Finding } from "./sidebarModel";
 
-export type PlannerView = "today" | "upcoming" | "inbox" | "agenda" | "day" | "week" | "month" | "quarter" | "plan";
+export type PlannerView = "today" | "upcoming" | "anytime" | "inbox" | "agenda" | "day" | "week" | "month" | "quarter" | "plan";
 
 /** A place the Planner can be opened on: a view, or its sidebar looking for a list. */
 export type PlannerEntry = PlannerView | Finding;
@@ -14,6 +14,7 @@ export type Destination = PlannerEntry | "settings";
 export const GO_TO: readonly { key: string; label?: string; to: Destination; name: string }[] = [
   { key: "t", to: "today", name: "Today" },
   { key: "u", to: "upcoming", name: "Upcoming" },
+  { key: "n", to: "anytime", name: "Anytime" },
   { key: "A", label: "⇧A", to: "agenda", name: "Agenda" },
   { key: "d", to: "day", name: "Day" },
   { key: "w", to: "week", name: "Week" },
@@ -110,7 +111,7 @@ export function plannerShortcuts(mod: string): ShortcutSection[] {
   return [
     {
       name: "Tasks in the list",
-      keys: [["j / k", "Move down and up"], ["Enter", "Open the task"], ...TASK_KEYS, ["F2", "Edit the title"]],
+      keys: [["j / k", "Move down and up"], ["Enter", "Open the task"], ...TASK_KEYS, ["F2", "Edit the title"], ["+", "In Anytime, show all of a project or fewer"]],
     },
     GO_SECTION,
     {

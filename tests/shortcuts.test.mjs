@@ -6,6 +6,7 @@ test("goes to a view with g and a second key", () => {
   assert.deepEqual(chordStep(false, { key: "g" }), { pending: true, used: true });
   assert.equal(chordStep(true, { key: "t" }).to, "today");
   assert.equal(chordStep(true, { key: "i" }).to, "inbox");
+  assert.equal(chordStep(true, { key: "n" }).to, "anytime");
   assert.equal(chordStep(true, { key: "U" }).to, "upcoming");
   assert.equal(chordStep(true, { key: "s" }).to, "settings");
   assert.equal(chordStep(true, { key: "d" }).to, "day");

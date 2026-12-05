@@ -146,6 +146,17 @@ const designList = () => ({
   ],
 });
 
+// Undated tasks, by project.
+const anytimeList = () => {
+  const free = (id, title, extra) => row(id, title, null, extra);
+  const group = (key, name, rows) => ({ key, name, later: false, rows });
+  return { kind: "anytime", id: "", open: 14, done: 0, groups: [
+    group("none", "Inbox", planner.inbox),
+    group("p1", "Work", [free("an1", "Tidy up the shared folder", { estimate: 30 }), free("an2", "Plan the autumn garden", { priority: 1, estimate: 60 })]),
+    group("p2", "Home", ["Fix the shelf", "Sort the photos", "Compare internet plans", "Label the moving boxes", "Find a new recipe", "Repair the lamp", "Donate old books", "Clean the balcony", "Update the insurance"].map((title, index) => free(`an${index + 3}`, title))),
+  ] };
+};
+
 let asked = false;
 const lists = () => [planner.earlier, planner.dueToday, planner.done, planner.upcoming, planner.inbox];
 const find = (id) => lists().flat().find((entry) => entry.id === id);
@@ -174,7 +185,7 @@ const update = (id, change) => {
   }
   return taskFor(id);
 };
-const page = { agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
+const page = { anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
 
 window.__TAURI_INTERNALS__ = {
   invoke: async (command, args) => {
@@ -186,7 +197,7 @@ window.__TAURI_INTERNALS__ = {
       case "capture_timer": return null;
       case "preview_quick_add": return { title: "Prepare the demo", chips: chips(args.line), fields: {}, unmatched: [] };
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
-      case "planner_load": return structuredClone({ ...planner, counts, schedule: calendarData(day(0), day(0)), list: args?.list ? designList() : null, calendar: args?.from ? calendarData(args.from, args.to) : null });
+      case "planner_load": return structuredClone({ ...planner, counts, schedule: calendarData(day(0), day(0)), list: args?.list ? (args.list.kind === "anytime" ? anytimeList() : designList()) : null, calendar: args?.from ? calendarData(args.from, args.to) : null });
       case "move_task": return { applied: true, task: { ...taskFor(args.taskId), due: args.date ?? args.expectedDue } };
       case "change_date": return { applied: true, record: { id: "record", due: args.date }, seriesDue: null };
       case "reopen_date": return null;
@@ -317,6 +328,7 @@ const steps = {
   project: [() => [...document.querySelectorAll(".side-row")].find((item) => item.textContent.startsWith("Design")).click()],
   task: [() => press("Enter")],
   keys: [() => press("?")],
+  anytime: [() => press("g"), () => press("n")],
   agenda: [() => press("g"), () => chord("A", { shiftKey: true })],
   week: [() => press("g"), () => press("w")],
   month: [() => press("g"), () => press("m")],

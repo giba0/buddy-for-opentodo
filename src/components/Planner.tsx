@@ -8,7 +8,7 @@ import { isoDate } from "./lineTokens";
 import { NowNext, type Schedule } from "./NowNext";
 import { PageButtons } from "./PageBar";
 import { MOD_KEY } from "./platform";
-import { byDay, minutesText, movable, type PlanRow } from "./plannerModel";
+import { byDay, minutesText, movable, shortened, SHORT_LIST, type PlanRow } from "./plannerModel";
 import { DateMenu, type DueChange } from "./QuickToolbar";
 import { type Running, useTimerClock } from "./RunningTimer";
 import { PRIORITY_HUES } from "./SearchPanel";
@@ -38,7 +38,22 @@ type PlannerData = {
   schedule: Schedule;
 };
 
-type TaskList = ListRef & {
+/** What a read asks for besides the usual lists. */
+type Wanted = ListRef | { kind: "anytime"; id: "" };
+
+const ANYTIME: Wanted = { kind: "anytime", id: "" };
+const FOLDED_KEY = "buddy.anytimeFolded";
+
+function readFolded(): ReadonlySet<string> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]");
+    return new Set(Array.isArray(saved) ? saved.filter((key): key is string => typeof key === "string" && key.startsWith("anytime:")) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+type TaskList = Wanted & {
   groups: { key: string; name: string; later: boolean; rows: PlanRow[] }[];
   open: number;
   done: number;
@@ -56,6 +71,8 @@ type Group = {
   tone?: "late";
   closed?: boolean;
   movable?: PlanRow[];
+  /** A project's colour, beside its name. */
+  color?: string | null;
 };
 
 type Toast = {
@@ -92,6 +109,7 @@ function lastMode(): CalendarMode {
 const VIEWS: { id: View; key: string; name: string; icon: string }[] = [
   { id: "today", key: "t", name: "Today", icon: "M10 6.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7ZM10 2.500v1.500M10 16v1.500M2.500 10H4M16 10h1.500M4.700 4.700l1 1M14.300 14.300l1 1M15.300 4.700l-1 1M5.700 14.300l-1 1" },
   { id: "upcoming", key: "u", name: "Upcoming", icon: "M3.500 10h12M11.500 6l4 4-4 4" },
+  { id: "anytime", key: "n", name: "Anytime", icon: "M10 3.500 17 7l-7 3.500L3 7ZM3.500 10.500 10 14l6.500-3.500M3.500 13.500 10 17l6.500-3.500" },
   { id: "week", key: "w", name: "Calendar", icon: "M4 5.500h12V16H4ZM4 8.500h12M7 3.500v3M13 3.500v3" },
   { id: "inbox", key: "i", name: "Inbox", icon: "M3.500 11.500 5.500 4h9l2 7.500V16h-13ZM3.500 11.500H7l1 2h4l1-2h3.500" },
 ];
@@ -121,11 +139,20 @@ function dayName(date: string, today: string): string {
 }
 
 /** The read list, once it is the one asked for. */
-const readList = (data: PlannerData | null, wanted: ListRef | null) =>
+const readList = (data: PlannerData | null, wanted: Wanted | null) =>
   (wanted && data?.list?.kind === wanted.kind && data.list.id === wanted.id ? data.list : null);
 
-function groupsFor(view: View, data: PlannerData, wanted: ListRef | null): Group[] {
+function groupsFor(view: View, data: PlannerData, wanted: Wanted | null): Group[] {
   if (calendarMode(view)) return [];
+  if (view === "anytime") {
+    const { projects } = data.suggestions;
+    return (readList(data, wanted)?.groups ?? []).map((group) => ({
+      key: group.key,
+      name: pathText(projects, group.key) || group.name,
+      color: projects.find((project) => project.id === group.key)?.color,
+      rows: group.rows,
+    }));
+  }
   if (view === "list") {
     return (readList(data, wanted)?.groups ?? []).map((group) => ({ key: group.key, name: group.name, rows: group.rows, closed: group.later }));
   }
@@ -170,15 +197,18 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<View>(isFinding(initialView) ? "today" : initialView);
   const [list, setList] = useState<ListRef | null>(null);
-  const wantedList = useRef<ListRef | null>(null);
-  wantedList.current = list;
+  const asked: Wanted | null = view === "anytime" ? ANYTIME : list;
+  const wantedList = useRef<Wanted | null>(null);
+  wantedList.current = asked;
+  /** Projects of Anytime shown whole. */
+  const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
   const [sidebar, setSidebar] = useState(readSidebar);
   const chooseSidebar = (next: SidebarChoices) => {
     setSidebar(next);
     writeSidebar(next);
   };
   const [finding, setFinding] = useState<Finding | null>(isFinding(initialView) ? initialView : null);
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(readFolded);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<Toast | null>(null);
@@ -240,7 +270,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   }, [load]);
 
   // Another list, or another range of the calendar, is another read.
-  const listKey = list ? `${list.kind} ${list.id}` : "";
+  const listKey = asked ? `${asked.kind} ${asked.id}` : "";
   const rangeKey = range ? `${range.from} ${range.to}` : listKey;
   const readRange = useRef(rangeKey);
   useEffect(() => {
@@ -259,11 +289,20 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const groups = data ? groupsFor(view, data, list) : [];
-  const shown = readList(data, list);
+  const groups = data ? groupsFor(view, data, asked) : [];
+  const shown = readList(data, asked);
+  useEffect(() => {
+    localStorage.setItem(FOLDED_KEY, JSON.stringify([...toggled].filter((key) => key.startsWith("anytime:")).slice(0, 500)));
+  }, [toggled]);
   const groupKey = (group: Group) => `${view === "list" ? listKey : view}:${group.key}`;
   const isOpen = (group: Group) => toggled.has(groupKey(group)) === Boolean(group.closed);
-  const visible = groups.flatMap((group) => (isOpen(group) ? group.rows : []));
+  const part = (group: Group) => shortened(group.rows, view !== "anytime" || whole.has(group.key));
+  const toggleWhole = (key: string) => setWhole((current) => {
+    const next = new Set(current);
+    if (!next.delete(key)) next.add(key);
+    return next;
+  });
+  const visible = groups.flatMap((group) => (isOpen(group) ? part(group).shown : []));
   const everyRow: PlanRow[] = data
     ? [...data.earlier, ...data.dueToday, ...data.done, ...data.upcoming, ...data.inbox, ...(data.calendar?.tasks ?? []), ...(data.calendar?.repeats ?? []), ...(data.calendar?.deadlines ?? []), ...(data.list?.groups.flatMap((group) => group.rows) ?? [])]
     : [];
@@ -572,7 +611,13 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       } else if (event.key === "q") addTask();
       else if (event.key === "[") chooseSidebar({ ...sidebar, hidden: !sidebar.hidden });
       else if (event.key === "?") setHelp(true);
-      else if (!row || !rowKey(event, row)) return;
+      else if (event.key === "+" && view === "anytime") {
+        const group = groups.find((entry) => entry.rows.some((item) => item.id === selected));
+        if (!group || group.rows.length <= SHORT_LIST) return;
+        // Shortening keeps the selection on a row that stays.
+        if (whole.has(group.key) && group.rows.findIndex((item) => item.id === selected) >= SHORT_LIST) select(group.rows[SHORT_LIST - 1]!.id);
+        toggleWhole(group.key);
+      } else if (!row || !rowKey(event, row)) return;
       event.preventDefault();
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -582,6 +627,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const counts: Record<View, number> = {
     today: data ? data.earlier.length + data.dueToday.length : 0,
     upcoming: data?.upcomingTotal ?? 0,
+    anytime: 0,
     inbox: data?.inboxTotal ?? 0,
     agenda: 0,
     day: 0,
@@ -596,6 +642,10 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     if (!data) return "";
     if (view === "upcoming") return `${data.upcomingTotal} ${data.upcomingTotal === 1 ? "task" : "tasks"} ahead`;
     if (view === "inbox") return `${data.inboxTotal} ${data.inboxTotal === 1 ? "task" : "tasks"} to sort`;
+    if (view === "anytime") {
+      if (!shown) return "";
+      return `${shown.open} ${shown.open === 1 ? "task" : "tasks"} with no date${groups.length > 1 ? ` · ${groups.length} lists` : ""}`;
+    }
     if (view === "list") {
       if (!shown) return "";
       const path = shown.kind === "project" && data.suggestions.projects.find((project) => project.id === shown.id)?.parentId
@@ -626,7 +676,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const column = (used: (row: PlanRow) => unknown, width: number) => (listed.some(used) ? `${width}px` : "0px");
   const columns = {
     "--time": column((row) => row.time, 42),
-    "--project": view === "inbox" || view === "list" ? "0px" : column((row) => row.project, 118),
+    "--project": view === "inbox" || view === "list" || view === "anytime" ? "0px" : column((row) => row.project, 118),
     "--labels": column((row) => row.labels.length > 0, 140),
     "--estimate": column((row) => row.estimate, 52),
   } as React.CSSProperties;
@@ -671,7 +721,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
           )}
         </button>
         <span className="plan-project">
-          {row.project && view !== "inbox" && view !== "list" && (
+          {row.project && view !== "inbox" && view !== "list" && view !== "anytime" && (
             <>
               <i aria-hidden="true" style={row.projectColor?.startsWith("#") ? { background: row.projectColor } : undefined} />
               <span>{row.project}</span>
@@ -715,6 +765,8 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
 
   const empty = view === "list"
     ? { title: "Nothing open", text: `Press q to add a task ${list?.kind === "label" ? "with this label" : "to this project"}.` }
+    : view === "anytime"
+    ? { title: "Nothing waiting", text: "Tasks without a date appear here." }
     : view === "today"
     ? { title: "All clear", text: "Nothing overdue and nothing left for today." }
     : view === "upcoming"
@@ -867,7 +919,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
             </div>
           )}
 
-          {!data || (view === "list" && !shown) ? (!error && <p className="planner-loading">Loading your tasks…</p>)
+          {!data || ((view === "list" || view === "anytime") && !shown) ? (!error && <p className="planner-loading">Loading your tasks…</p>)
             : groups.every((group) => group.rows.length === 0) ? (
               <div className="tray-empty planner-empty">
                 <span className="tray-empty-mark"><Icon path={CHECK} /></span>
@@ -890,6 +942,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
                       })}
                     >
                       <Icon path="M7.500 5.500 12 10l-4.500 4.500" />
+                      {group.color && <i className="side-dot" style={group.color.startsWith("#") ? { "--hue": group.color } as React.CSSProperties : undefined} aria-hidden="true" />}
                       <span>{group.name}</span>
                       <b>{group.rows.length}</b>
                     </button>
@@ -904,7 +957,12 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
                     ))}
                   </div>
                 )}
-                {(view === "inbox" || isOpen(group)) && <ul>{group.rows.map(renderRow)}</ul>}
+                {(view === "inbox" || isOpen(group)) && <ul>{part(group).shown.map(renderRow)}</ul>}
+                {isOpen(group) && view === "anytime" && group.rows.length > SHORT_LIST && (
+                  <button type="button" className="plan-more" title="Show all or fewer (+)" onClick={() => toggleWhole(group.key)}>
+                    {part(group).more > 0 ? `Show ${part(group).more} more` : "Show fewer"}
+                  </button>
+                )}
               </section>
             ))}
           {hidden > 0 && <p className="planner-loading">{hidden} more in OpenTodo.</p>}

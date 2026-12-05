@@ -341,7 +341,16 @@ pub async fn planner_load(
     let (schedule, calendar) = tokio::join!(schedule, ranged);
     let counts = lists::counts(&tasks, today, &suggestions)?;
     let list = list
-        .map(|wanted| lists::list(&tasks, headings.as_ref(), &wanted, today, &suggestions))
+        .map(|wanted| {
+            lists::list(
+                &tasks,
+                headings.as_ref(),
+                &wanted,
+                &account.user_id,
+                today,
+                &suggestions,
+            )
+        })
         .transpose()?;
     let current = app.state::<AppState>().require_active_account()?;
     if current.key() != account.key() {

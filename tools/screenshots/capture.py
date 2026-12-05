@@ -33,6 +33,7 @@ SCENES = {
     "task": PAGE,
     "keys": PAGE,
     "agenda": PAGE,
+    "anytime": PAGE,
     "week": PAGE,
     "month": PAGE,
     "plan": PAGE,

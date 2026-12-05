@@ -1,5 +1,5 @@
-//! One project or label, as the Planner's sidebar opens it, and the counts the
-//! sidebar shows.
+//! One project or label, as the Planner's sidebar opens it, the tasks that wait
+//! for any time, and the counts the sidebar shows.
 
 use std::collections::{HashMap, HashSet};
 
@@ -17,6 +17,7 @@ use crate::{
 pub enum Kind {
     Project,
     Label,
+    Anytime,
 }
 
 #[derive(Debug, Deserialize)]
@@ -160,6 +161,28 @@ fn nested(mut entries: Vec<Entry>) -> Vec<Row> {
     ordered
 }
 
+/// Whether a task, or one it sits under, is parked or deferred; subtasks go with it.
+fn held(task: &Value, by_id: &HashMap<&str, &Value>, today: NaiveDate) -> bool {
+    let mut current = Some(task);
+    let mut seen = HashSet::new();
+    while let Some(task) = current {
+        if deferred(task, today) {
+            return true;
+        }
+        current = text(task, "parent_id")
+            .filter(|parent| seen.insert(*parent))
+            .and_then(|parent| by_id.get(parent).copied());
+    }
+    false
+}
+
+/// No do date, deadline, start, or time sector: to be done whenever there is time.
+fn any_time(task: &Value) -> bool {
+    ["due", "deadline", "start", "sector"]
+        .iter()
+        .all(|key| task.get(*key).is_none_or(Value::is_null))
+}
+
 /// The sections of a project, in their order.
 fn section_names(response: &Value, project: &str) -> Result<Vec<(String, String)>, String> {
     let mut sections: Vec<(f64, String, String)> = response
@@ -194,6 +217,7 @@ pub fn list(
     response: &Value,
     sections: Option<&Value>,
     wanted: &ListRef,
+    user_id: &str,
     today: NaiveDate,
     suggestions: &CaptureSuggestions,
 ) -> Result<List, String> {
@@ -201,6 +225,7 @@ pub fn list(
     let known = match wanted.kind {
         Kind::Project => suggestions.projects.iter().any(|project| project.id == id),
         Kind::Label => suggestions.labels.iter().any(|label| label.id == id),
+        Kind::Anytime => id.is_empty(),
     };
     if !known {
         return Err("This project or label is no longer available.".into());
@@ -213,7 +238,7 @@ pub fn list(
                 .chain(section_names(sections, id)?)
                 .collect()
         }
-        Kind::Label => std::iter::once((String::new(), "Inbox".to_owned()))
+        Kind::Label | Kind::Anytime => std::iter::once((String::new(), "Inbox".to_owned()))
             .chain(
                 suggestions
                     .projects
@@ -222,6 +247,10 @@ pub fn list(
             )
             .collect(),
     };
+    let by_id: HashMap<&str, &Value> = tasks(response)?
+        .iter()
+        .filter_map(|task| Some((text(task, "id")?, task)))
+        .collect();
     let mut grouped: HashMap<String, Vec<Entry>> = HashMap::new();
     let mut later = Vec::new();
     let (mut open, mut done) = (0, 0);
@@ -232,6 +261,10 @@ pub fn list(
                 .get("labels")
                 .and_then(Value::as_array)
                 .is_some_and(|labels| labels.iter().any(|label| label.as_str() == Some(id))),
+            // Tasks assigned to someone else wait in their project.
+            Kind::Anytime => {
+                planner::is_mine(task, user_id) && any_time(task) && !held(task, &by_id, today)
+            }
         };
         if !belongs {
             continue;
@@ -251,7 +284,7 @@ pub fn list(
         }
         let heading = match wanted.kind {
             Kind::Project => text(task, "section_id"),
-            Kind::Label => text(task, "project_id"),
+            Kind::Label | Kind::Anytime => text(task, "project_id"),
         };
         let key = heading
             .filter(|key| headings.iter().any(|(known, _)| known == key))
@@ -373,6 +406,7 @@ mod tests {
             &account(),
             Some(&sections),
             &wanted,
+            "me",
             today(),
             &suggestions(),
         )
@@ -403,7 +437,7 @@ mod tests {
             kind: Kind::Label,
             id: "call".into(),
         };
-        let found = list(&account(), None, &wanted, today(), &suggestions()).unwrap();
+        let found = list(&account(), None, &wanted, "me", today(), &suggestions()).unwrap();
         assert_eq!(
             shape(&found),
             [
@@ -416,7 +450,36 @@ mod tests {
             kind: Kind::Label,
             id: "gone".into(),
         };
-        assert!(list(&account(), None, &missing, today(), &suggestions()).is_err());
+        assert!(list(&account(), None, &missing, "me", today(), &suggestions()).is_err());
+    }
+
+    #[test]
+    fn lists_undated_tasks_for_any_time() {
+        let account = json!({ "tasks": [
+            { "id": "loose", "title": "Loose" },
+            { "id": "work", "title": "Work", "project_id": "work" },
+            { "id": "dated", "title": "Dated", "due": { "date": "2026-12-09" } },
+            { "id": "due", "title": "Deadline", "deadline": "2026-12-09" },
+            { "id": "started", "title": "Started", "start": "2026-12-01" },
+            { "id": "season", "title": "Sector", "sector": "2026-Q4" },
+            { "id": "parked", "title": "Parked", "start": "someday" },
+            { "id": "under", "title": "Under parked", "parent_id": "parked" },
+            { "id": "step", "title": "Under dated", "parent_id": "dated" },
+            { "id": "theirs", "title": "Theirs", "assignee_id": "other" },
+            { "id": "done", "title": "Done", "completed_at": 1 },
+        ] });
+        let wanted = ListRef {
+            kind: Kind::Anytime,
+            id: String::new(),
+        };
+        let found = list(&account, None, &wanted, "me", today(), &suggestions()).unwrap();
+        assert_eq!(
+            shape(&found),
+            [
+                ("Inbox".to_owned(), rows(&[("loose", 0), ("step", 0)])),
+                ("Work".to_owned(), rows(&[("work", 0)])),
+            ]
+        );
     }
 
     #[test]
