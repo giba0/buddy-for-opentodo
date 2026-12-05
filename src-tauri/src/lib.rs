@@ -1,6 +1,7 @@
 mod account;
 mod desktop;
 mod file_drop;
+mod installed_app;
 mod opentodo_api;
 mod planner;
 mod pointer;
@@ -460,7 +461,9 @@ pub fn run() {
             updates::get_update_status,
             updates::set_update_check,
             updates::check_for_update,
-            updates::open_update_page
+            updates::open_update_page,
+            desktop::get_link_target,
+            desktop::set_link_target
         ])
         .run(tauri::generate_context!())
         .expect("Failed to run Buddy");

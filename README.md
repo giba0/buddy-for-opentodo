@@ -91,12 +91,12 @@ End-to-end encrypted accounts are not supported. Use the OpenTodo PWA for those.
 
 ## Project status
 
-An early preview, `v0.4.1-alpha.1`.
+An early preview, `v0.4.2-alpha.1`.
 
 | Platform | Status |
 | --- | --- |
 | macOS | Tested by the project owner |
-| Windows | Built and checked by CI, not yet confirmed on real machines |
+| Windows | Tested by the project owner |
 | Linux | Built and checked by CI, not yet confirmed on real machines; behaviour may differ between X11 and Wayland |
 
 [Reports from Windows and Linux](https://github.com/giba0/buddy-for-opentodo/issues/new/choose) are especially welcome.

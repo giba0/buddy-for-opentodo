@@ -4,6 +4,7 @@ import { type UpdateStatus, useUpdateStatus } from "./useUpdateStatus";
 
 type ShortcutTarget = "quick-add" | "show-main";
 type ShortcutMap = Record<ShortcutTarget, string>;
+type LinkTarget = { prefersApp: boolean; appFound: boolean };
 type AccountStatus = {
   serverOrigin: string;
   scope: string;
@@ -138,6 +139,23 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
       .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the search setting."));
   }
 
+  const [linkTarget, setLinkTarget] = useState<LinkTarget | null>(null);
+
+  useEffect(() => {
+    void invoke<LinkTarget>("get_link_target")
+      .then(setLinkTarget)
+      .catch(() => setMessage("Could not load the link setting."));
+  }, []);
+
+  function changeLinkTarget(prefersApp: boolean) {
+    void invoke<LinkTarget>("set_link_target", { prefersApp })
+      .then((saved) => {
+        setLinkTarget(saved);
+        setMessage("Link setting saved.");
+      })
+      .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the link setting."));
+  }
+
   const [update, setUpdate] = useUpdateStatus();
   const [checking, setChecking] = useState(false);
 
@@ -232,7 +250,24 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
         </section>
 
         {renderShortcut("quick-add", "Quick Add shortcut", "Open the floating task capture palette from any app. The OpenTodo server parses the task as you type.")}
-        {renderShortcut("show-main", "Open OpenTodo shortcut", "Open the configured OpenTodo PWA in your default browser.")}
+        {renderShortcut("show-main", "Open OpenTodo shortcut", "Open your OpenTodo from any app.")}
+
+        <section className="shortcut-setting" aria-labelledby="link-setting-title">
+          <div>
+            <h2 id="link-setting-title">Open OpenTodo in</h2>
+            <p>{linkTarget === null ? "Looking for an installed app…" : linkTarget.appFound ? "An installed app for your server was found." : "No installed app for your server was found, so the browser is used."}</p>
+          </div>
+          <select
+            className="settings-select"
+            aria-labelledby="link-setting-title"
+            value={linkTarget?.prefersApp === false ? "browser" : "app"}
+            disabled={linkTarget === null}
+            onChange={(event) => changeLinkTarget(event.currentTarget.value === "app")}
+          >
+            <option value="app">Installed app, if any</option>
+            <option value="browser">Default browser</option>
+          </select>
+        </section>
 
         <section className="shortcut-setting" aria-labelledby="tray-setting-title">
           <div>
