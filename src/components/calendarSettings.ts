@@ -29,7 +29,7 @@ export function writeDayHours(hours: number): void {
 export type ColourBy = "project" | "label" | "priority";
 
 /** What the view menu of the calendar holds. */
-export type ViewChoices = { completed: boolean; repeats: boolean; colourBy: ColourBy; planDays: number };
+export type ViewChoices = { completed: boolean; repeats: boolean; deadlines: boolean; colourBy: ColourBy; planDays: number };
 
 const VIEW_KEY = "buddy.calendarShows";
 const COLOURS: readonly ColourBy[] = ["project", "label", "priority"];
@@ -44,6 +44,7 @@ export function readViewChoices(): ViewChoices {
   return {
     completed: saved.completed !== false,
     repeats: saved.repeats !== false,
+    deadlines: saved.deadlines !== false,
     colourBy: COLOURS.find((item) => item === saved.colourBy) ?? "project",
     planDays: PLAN_SPANS.find((days) => days === saved.planDays) ?? DEFAULT_PLAN_DAYS,
   };

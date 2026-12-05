@@ -83,6 +83,8 @@ const meetings = [7, 14, 21].map((weekday) => event(`s${weekday}`, w(weekday), "
 // Tasks over several days: `offset` is the last one.
 const over = (id, title, first, last, extra) => ({ ...on(id, title, w(last), null, extra), first: day(w(first)), starts: day(w(first)) });
 const spans = [over("v1", "Design conference", 1, 3, violet), over("v2", "Move to the new flat", 4, 8, home), over("v3", "Annual report", 16, 18, work)];
+const dueBy = (id, title, weekday, extra) => ({ ...on(id, title, w(weekday), null, extra), deadline: day(w(weekday)), due: null });
+const deadlines = [dueBy("dl1", "Send the invoice", 2, work), dueBy("dl2", "File the tax form", 4, home), dueBy("dl3", "Renew the passport", 21, home), dueBy("dl4", "Book the venue", 24, violet)];
 const calendarData = (from, to) => ({
   from, to,
   tasks: [
@@ -93,7 +95,7 @@ const calendarData = (from, to) => ({
     on("w5", "Design the landing page", w(2), 960, { ...violet, priority: 2, estimate: 120 }),
     on("w6", "Prepare the demo", w(3), 615, { ...work, priority: 2, estimate: 90 }),
     on("d", "Plan the sprint", 0, 540, { ...work, priority: 2, estimate: 45 }),
-    on("a", "Compare the hosting options and their running costs", 0, 840, { ...work, priority: 1, estimate: 60, labels: [{ name: "research", color: "#8b5cf6" }] }),
+    on("a", "Compare the hosting options and their running costs", 0, 840, { ...work, priority: 1, estimate: 60, deadline: day(0), labels: [{ name: "research", color: "#8b5cf6" }] }),
     on("c", "Book the train tickets", 0, 1050, { ...home, estimate: 30 }),
     on("e", "Review the release notes", 0, null, { ...work, priority: 3 }),
     on("x1", "Call the bank about the card", 0, null, home),
@@ -116,6 +118,7 @@ const calendarData = (from, to) => ({
     event("e9", w(5), "Birthday party", 900, 1080, "c2"), event("e10", w(6), "Family visit", null, null, "c2"),
     ...meetings,
   ].filter((entry) => entry.day >= from && entry.day <= to),
+  deadlines: deadlines.filter((entry) => entry.day >= from && entry.day <= to),
   calendars: [{ id: "c1", name: "Team", color: "#8b5cf6" }, { id: "c2", name: "Family", color: "#ea580c" }],
   eventsState: "ready", repeatsPartial: false, truncated: false,
 });

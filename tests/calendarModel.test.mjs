@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addMonths, cellItems, columns, dateReason, dayLoad, daysText, movedSpan, onePerKey, spanNote, spanRows, monthDays, planPage, quarterStep, unplanned, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, monthOrder, moved, movedByDays, plannedMinutes, pressure, rangeFor, rangeTitle, resized, sizeReason, visibleItems } from "../src/components/calendarModel.ts";
+import { addMonths, cascade, dueOnDeadline, cellItems, columns, dateReason, dayLoad, daysText, movedSpan, onePerKey, spanNote, spanRows, monthDays, planPage, quarterStep, unplanned, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, monthOrder, moved, movedByDays, plannedMinutes, pressure, rangeFor, rangeTitle, resized, sizeReason, visibleItems } from "../src/components/calendarModel.ts";
 
 const task = (id, day, start, extra = {}) => ({ id, title: id, day, start, priority: 4, estimate: null, completed: false, recurring: false, ...extra });
 const event = (key, day, start, end, extra = {}) => ({ key, day, start, end, title: key, calendarId: "a", free: false, ...extra });
-const data = (parts) => ({ tasks: [], events: [], repeats: [], ...parts });
+const data = (parts) => ({ tasks: [], events: [], repeats: [], deadlines: [], ...parts });
 
 test("weeks start on Monday and cross months and years", () => {
   assert.deepEqual(rangeFor("week", "2026-12-04").days.slice(0, 2), ["2026-11-30", "2026-12-01"]);
@@ -145,8 +145,8 @@ test("capacity and the view menu", () => {
     repeats: [task("r", "2026-12-04", 800)],
     events: [event("m", "2026-12-04", 900, 960)],
   }), ["2026-12-04"], new Set());
-  assert.deepEqual(visibleItems(items, { completed: false, repeats: false }).map((item) => item.key), ["open", "m"]);
-  assert.equal(visibleItems(items, { completed: true, repeats: true }).length, 4);
+  assert.deepEqual(visibleItems(items, { completed: false, repeats: false, deadlines: true }).map((item) => item.key), ["open", "m"]);
+  assert.equal(visibleItems(items, { completed: true, repeats: true, deadlines: true }).length, 4);
 });
 
 test("the plan covers the coming days and pages by its length", () => {
@@ -224,4 +224,30 @@ test("arrows move the days of a task or one of its ends", () => {
   assert.deepEqual(movedSpan(span, "ArrowLeft", "last", true), { first: "2026-12-01", last: "2026-12-01" });
   assert.deepEqual(movedSpan({ first: "2026-12-01", last: "2026-12-01" }, "ArrowLeft", "last", true), { first: "2026-12-01", last: "2026-12-01" });
   assert.deepEqual(movedSpan(span, "ArrowRight", "first", false), { first: "2026-12-02", last: "2026-12-02" });
+});
+
+test("deadlines mark their day unless the task is planned on it, and never count", () => {
+  const items = itemsFor(data({
+    tasks: [task("same", "2026-12-04", null, { deadline: "2026-12-04", estimate: 30 })],
+    deadlines: [task("same", "2026-12-04", null), task("other", "2026-12-04", null, { estimate: 60 })],
+  }), ["2026-12-04"], new Set());
+  assert.deepEqual(items.map((item) => item.key), ["deadline-other", "same"]);
+  assert.deepEqual(monthOrder(items).map((item) => item.key), ["same", "deadline-other"]);
+  assert.ok(dueOnDeadline(items[1]));
+  assert.equal(plannedMinutes(items), 30);
+  assert.equal(fixedReason(items[0]), "Deadlines are not moved on the calendar. Press d to change it.");
+  assert.equal(visibleItems(items, { completed: true, repeats: true, deadlines: false }).length, 1);
+});
+
+test("stacks overlapping blocks, keeping the title below readable", () => {
+  const layers = cascade([
+    { key: "long", start: 540, end: 720 },
+    { key: "inside", start: 600, end: 660 },
+    { key: "after", start: 720, end: 750 },
+  ]);
+  assert.deepEqual(layers.get("long"), { left: 0, clear: 60, room: 1, order: 0 });
+  assert.equal(layers.get("inside").left, 22);
+  assert.equal(layers.get("after").left, 0);
+  const near = cascade([{ key: "a", start: 600, end: 660 }, { key: "b", start: 615, end: 690 }]);
+  assert.deepEqual([near.get("a").room, near.get("b").left], [0.4, 40]);
 });

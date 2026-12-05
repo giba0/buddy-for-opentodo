@@ -59,6 +59,7 @@ export function CalendarMenu({ choices, calendars, hidden, startOnCalendars, onC
       >
         {item("completed", "Show completed tasks", choices.completed, () => onChoose({ ...choices, completed: !choices.completed }))}
         {item("repeats", "Show repeating dates", choices.repeats, () => onChoose({ ...choices, repeats: !choices.repeats }))}
+        {item("deadlines", "Show deadlines", choices.deadlines, () => onChoose({ ...choices, deadlines: !choices.deadlines }))}
         {onPlanInbox && <p className="popover-title">Plan shows</p>}
         {onPlanInbox && PLAN_SPANS.map((days) => item(`span-${days}`, `${days} days`, choices.planDays === days, () => onChoose({ ...choices, planDays: days })))}
         <p className="popover-title">Colour by</p>

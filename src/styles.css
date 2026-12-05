@@ -608,11 +608,16 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .cal-block.event.free { border-style: dashed; background: transparent; box-shadow: none; }
 .cal-block.repeat { border: 1px dashed color-mix(in oklab, var(--c) 60%, #fff); background: color-mix(in oklab, var(--c) 5%, #fff); }
 .cal-block.repeat .cal-block-title span { color: var(--muted); font-weight: 550; }
-.cal-block[data-selected] { z-index: 3; outline: 2px solid var(--accent); box-shadow: 0 4px 12px -3px #0000003d; }
+.cal-block { z-index: var(--z, 1); }
+.cal-block.over { outline: 1.5px solid #fff; }
+.cal-block.over.event.free { background: #fff; }
+/* A stacked block must hide the one under it, so it does not fade with its day. */
+.cal-column[data-past] .cal-block.over:not([data-selected]) { opacity: 1; }
+.cal-block[data-selected] { z-index: 40; outline: 2px solid var(--accent); box-shadow: 0 4px 12px -3px #0000003d; }
 .cal-chip[data-selected] { outline: 2px solid var(--accent); outline-offset: -1px; }
 .cal-block[data-origin], .cal-chip[data-origin] { opacity: .35; }
 .cal-block[data-busy], .cal-chip[data-busy] { opacity: .5; }
-.cal-block.ghost { z-index: 4; border: 1.5px dashed var(--accent); background: color-mix(in oklab, var(--accent) 18%, #fff); box-shadow: 0 10px 22px -8px #0000004d; }
+.cal-block.ghost { z-index: 41; border: 1.5px dashed var(--accent); background: color-mix(in oklab, var(--accent) 18%, #fff); box-shadow: 0 10px 22px -8px #0000004d; }
 .cal-block.ghost .cal-block-title span, .cal-block.ghost small { color: var(--accent-hover); font-weight: 650; }
 .cal .cal-check { display: grid; width: 11px; height: 11px; flex: 0 0 11px; margin-top: 1px; place-items: center; padding: 0; border: 1.6px solid var(--hue); border-radius: 50%; background: color-mix(in oklab, var(--hue) 9%, #fff); }
 .cal .cal-chip .cal-check { margin-top: 0; }
@@ -733,6 +738,8 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .cal-item.bar.done span { color: var(--muted); text-decoration: line-through; }
 .cal-gap { display: block; height: 18px; flex: 0 0 18px; }
 .cal-chip em { color: var(--muted); font-size: 11px; font-style: normal; }
+.cal-diamond { display: inline-block; width: 7px; height: 7px; flex: 0 0 7px; margin-right: 5px; background: #d97706; transform: rotate(45deg); }
+.cal-chip.deadline, .cal-item.deadline, .cal-plan-item.deadline { border: 1px solid #fcd34d; background: #fffbeb; color: #92400e; font-weight: 650; }
 .cal-quarter { display: grid; flex: 1; min-height: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 6px 12px 10px; }
 .cal-quarter section { display: flex; min-width: 0; min-height: 0; flex-direction: column; }
 .cal-quarter-name { align-self: flex-start; padding: 2px 0 4px; border: 0; background: transparent; font-size: 13px; font-weight: 700; }
