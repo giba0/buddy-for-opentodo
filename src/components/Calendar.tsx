@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import {
   addDays, addMonths, clock, columns, dateReason, dayLabel, firstChoice, fixedReason, isoWeek, itemsFor, length,
   meetingMinutes, monthOrder, moved, movedByDays, nextQuarter, planPage, plannedMinutes, rangeFor, rangeTitle,
-  quarterStep, resized, sizeReason, title, unplanned, daysBetween, daysText, movedSpan, onePerKey, spanNote, spanOf, spanRows, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
+  quarterStep, resized, sizeReason, title, unplanned, cascade, dueOnDeadline, daysBetween, daysText, movedSpan, onePerKey, spanNote, spanOf, spanRows, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
   type DateAction, type Days, type Item, type Place, type SpanPart,
 } from "./calendarModel";
 import { CalendarMenu } from "./CalendarMenu";
@@ -254,7 +254,7 @@ export function Calendar(props: Props) {
   const begin = (item: Item | undefined, reason: (item: Item) => string | null): Move | null => {
     if (!item) return null;
     const refused = reason(item);
-    if (refused || item.kind === "event") {
+    if (refused || item.kind === "event" || item.kind === "deadline") {
       props.onMessage(refused ?? "This cannot be changed.");
       return null;
     }
@@ -329,7 +329,7 @@ export function Calendar(props: Props) {
   const actOnDate = (item: Item | undefined, action: DateAction) => {
     if (!item) return;
     const reason = dateReason(item, action);
-    if (reason || item.kind === "event") return props.onMessage(reason ?? "This cannot be changed.");
+    if (reason || item.kind === "event" || item.kind === "deadline") return props.onMessage(reason ?? "This cannot be changed.");
     if (!props.busy.has(item.task.id)) props.onDate(item.task, action);
   };
 
@@ -354,7 +354,7 @@ export function Calendar(props: Props) {
   };
 
   const open = (item: Item) => {
-    if (item.kind === "task") props.onOpen(item.task.id);
+    if (item.kind === "task" || item.kind === "deadline") props.onOpen(item.task.id);
     else setDetail(item.key);
   };
 
@@ -445,9 +445,10 @@ export function Calendar(props: Props) {
       else if (event.key === "Enter") {
         if (onControl || !current) return false;
         open(current);
-      } else if (current?.kind === "task") return props.onRowKey(event, current.task);
+      } else if (current?.kind === "task" || (current?.kind === "deadline" && event.key === "d")) return props.onRowKey(event, current.task);
       else if (current && ["c", "y", "s", "d", "m", "L", "F2", "1", "2", "3", "4"].includes(event.key)) {
-        props.onMessage(current.kind === "event" ? "Events of other calendars are read-only." : "Open the series to change this.");
+        props.onMessage(current.kind === "event" ? "Events of other calendars are read-only."
+          : current.kind === "deadline" ? "Press Enter to open the task, or d to change the deadline." : "Open the series to change this.");
       }
       else return false;
       return true;
@@ -469,13 +470,14 @@ export function Calendar(props: Props) {
   const kindClass = (item: Item) => {
     if (item.kind === "event") return item.event.free ? "event free" : "event";
     if (item.kind === "repeat") return "repeat";
+    if (item.kind === "deadline") return "deadline";
     return item.task.completed ? "task done" : item.start !== null && !item.task.estimate ? "task noest" : "task";
   };
 
   const describe = (item: Item) => {
     const when = spanOf(item) ? spanNote(item) : item.start === null ? "Any time" : span(item.start, item.end!);
     const parts = [when, dayLabel(item.day, { weekday: "long", month: "long", day: "numeric" })];
-    return `${title(item)}, ${parts.join(", ")}${item.kind === "repeat" ? ", coming date of a repeating task" : item.kind === "event" ? ", event" : ""}`;
+    return `${title(item)}, ${parts.join(", ")}${item.kind === "repeat" ? ", coming date of a repeating task" : item.kind === "event" ? ", event" : item.kind === "deadline" ? ", deadline" : dueOnDeadline(item) ? ", due on its deadline" : ""}`;
   };
 
   const check = (item: Item) => item.kind === "task" && (
@@ -519,8 +521,11 @@ export function Calendar(props: Props) {
     </div>
   );
 
+  const mark = (item: Item) => (item.kind === "deadline" || dueOnDeadline(item)) && <i className="cal-diamond" aria-hidden="true" />;
+
   const name = (item: Item) => (
     <>
+      {mark(item)}
       {title(item)}
       {item.kind !== "event" && (item.kind === "repeat" || item.task.recurring) && " ↻"}
     </>
@@ -564,9 +569,9 @@ export function Calendar(props: Props) {
     `cal-plan-item ${kindClass(item)}`,
     { "--c": color(item) } as CSSProperties,
     <>
-      <b>{title(item)}</b>
+      <b>{mark(item)}{title(item)}</b>
       <small>
-        {spanOf(item) ? spanNote(item) : [
+        {item.kind === "deadline" ? "Deadline" : spanOf(item) ? spanNote(item) : [
           item.start === null ? (item.kind === "event" ? "All day" : "Any time") : clock(item.start),
           item.kind === "event"
             ? item.start === null ? null : minutesText(item.end! - item.start)
@@ -613,31 +618,39 @@ export function Calendar(props: Props) {
 
   const blocks = (day: string) => {
     const timed = items.filter((item) => item.day === day && item.start !== null);
-    const slots = columns(timed.map((item) => ({ key: item.key, start: item.start!, end: item.end! })));
+    const spans = timed.map((item) => ({ key: item.key, start: item.start!, end: item.end! }));
+    const stacked = mode === "week";
+    const slots = columns(spans);
+    const layers = cascade(spans);
     return timed.map((item) => {
       const slot = slots.get(item.key)!;
+      const layer = layers.get(item.key)!;
       const height = Math.max(((item.end! - item.start!) / 60) * HOUR - 2, 19);
-      const narrow = mode === "week" && slot.columns > 1;
-      const short = height < 32;
+      // Under another that starts almost with it, only one line of title fits.
+      const covered = stacked && layer.room < 1;
+      const narrow = covered || (stacked && layer.left >= 35);
+      const short = height < 32 || covered;
+      const visible = stacked && layer.clear !== null && layer.room === 1 ? Math.min(height, (layer.clear / 60) * HOUR) : height;
       const sub = item.kind === "event"
         ? item.event.free ? "Free" : [span(item.start!, item.end!), mode === "day" ? item.event.location : null].filter(Boolean).join(" · ")
         : [clock(item.start!), item.task.estimate ? minutesText(item.task.estimate) : null, mode === "day" ? item.task.project : null].filter(Boolean).join(" · ");
       return entry(
         item,
-        `cal-block ${kindClass(item)}${short ? " short" : ""}`,
+        `cal-block ${kindClass(item)}${short ? " short" : ""}${stacked && layer.left > 0 ? " over" : ""}`,
         {
           "--c": color(item),
           top: (item.start! / 60) * HOUR + 1,
           height,
-          left: `calc(${(100 * slot.column) / slot.columns}% + 2px)`,
-          width: `calc(${100 / slot.columns}% - 4px)`,
+          left: `calc(${stacked ? layer.left : (100 * slot.column) / slot.columns}% + 2px)`,
+          width: `calc(${stacked ? 100 - layer.left : 100 / slot.columns}% - 4px)`,
+          "--z": stacked ? layer.order + 1 : 1,
         } as CSSProperties,
         <>
-          <div className="cal-block-title">
+          <div className="cal-block-title" style={stacked && layer.room < 1 ? { width: `${layer.room * 100}%` } : undefined}>
             {!narrow && check(item)}
-            <span style={short ? undefined : { WebkitLineClamp: Math.max(1, Math.floor((height - (narrow ? 6 : 20)) / 14)) }}>{name(item)}</span>
+            <span style={short ? undefined : { WebkitLineClamp: Math.max(1, Math.floor((visible - (visible < height ? 4 : 20)) / 14)) }}>{name(item)}</span>
           </div>
-          {!short && !narrow && <small>{sub}</small>}
+          {!short && visible === height && <small>{sub}</small>}
         </>,
       );
     });
@@ -697,7 +710,7 @@ export function Calendar(props: Props) {
 
   /** The item as the move or resize in progress would leave it. */
   const previewed = (item: Item): Item => {
-    if (!move || move.first || item.kind === "event" || item.key !== selected && item.task.id !== move.task.id) return item;
+    if (!move || move.first || item.kind === "event" || item.kind === "deadline" || item.key !== selected && item.task.id !== move.task.id) return item;
     const { start, day } = move.to;
     return {
       ...item,
@@ -722,6 +735,13 @@ export function Calendar(props: Props) {
       ];
     }
     const task = item.task;
+    if (item.kind === "deadline") {
+      return [
+        ["Deadline", formatDay(item.day)],
+        ["Do", task.due ? formatDay(task.due.slice(0, 10)) : "No date"],
+        ...(task.project ? [["Project", task.project] as [string, string]] : []),
+      ];
+    }
     const days = spanOf(item);
     return [
       days
@@ -735,7 +755,7 @@ export function Calendar(props: Props) {
     ];
   };
 
-  const heading = (item: Item) => (item.kind === "event" ? "Event" : item.kind === "repeat" ? "Coming date" : "Selected task");
+  const heading = (item: Item) => (item.kind === "event" ? "Event" : item.kind === "repeat" ? "Coming date" : item.kind === "deadline" ? "Deadline" : "Selected task");
 
   const facts = (item: Item) => (
     <>
@@ -756,6 +776,7 @@ export function Calendar(props: Props) {
   const spanKeys: [string, ...string[]][] = [["Move the days", "←", "→"], ["Last day", "⇧←", "⇧→"], ["First day", `${alt}⇧←`, `${alt}⇧→`]];
   const spanned = move ? move.first !== undefined : current !== undefined && spanOf(current) !== undefined && !fixedReason(current);
   const sideKeys: [string, ...string[]][] | null = spanned ? [...spanKeys, ...(move ? [["Save", "Enter"], ["Cancel", "Esc"]] : [["Open the task", "Enter"]]) as [string, ...string[]][]]
+    : !move && current?.kind === "deadline" ? [["Change the deadline", "d"], ["Open the task", "Enter"]]
     : move ? [
     ...(move.kind === "task" ? [["Length, 15 minutes", "⇧↑", "⇧↓"] as [string, ...string[]]] : []),
     ...(move.kind === "task" && move.task.recurring ? [] : [["Time, 15 minutes", "↑", "↓"], ["One day", "←", "→"]] as [string, ...string[]][]),
@@ -976,6 +997,7 @@ export function Calendar(props: Props) {
           {current && key("Open", "Enter")}
           {current?.kind === "task" && key(current.task.completed ? "Reopen" : "Complete", "c")}
           {current?.kind === "repeat" && key("Complete date", "c")}
+          {current?.kind === "deadline" && key("Deadline", "d")}
           {(current?.kind === "repeat" || seriesDate) && key("Skip", "⇧K")}
           {current?.kind !== "repeat" && !seriesDate && !spanned && key("Add here", "q")}
           <span className="cal-space" />

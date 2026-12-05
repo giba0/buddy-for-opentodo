@@ -126,6 +126,8 @@ pub struct Calendar {
     tasks: Vec<Entry>,
     events: Vec<Event>,
     repeats: Vec<Entry>,
+    /// Open tasks on the day they must be finished by.
+    deadlines: Vec<Entry>,
     calendars: Vec<Feed>,
     events_state: EventsState,
     /// Some coming dates of repeating tasks could not be listed.
@@ -139,6 +141,7 @@ impl Calendar {
         self.tasks
             .iter()
             .chain(&self.repeats)
+            .chain(&self.deadlines)
             .map(|entry| entry.row.id.clone())
     }
 }
@@ -355,6 +358,34 @@ fn entries<Z: TimeZone>(
         })
         .collect();
     found.sort_by(|a, b| (&a.day, a.start, &a.row.id).cmp(&(&b.day, b.start, &b.row.id)));
+    found
+}
+
+/// This user's open tasks whose deadline falls in the range. A deadline is a
+/// bare date, so no time zone moves it.
+fn deadlines(
+    tasks: &Value,
+    user_id: &str,
+    range: Range,
+    suggestions: &CaptureSuggestions,
+) -> Vec<Entry> {
+    let mut found: Vec<Entry> = list(tasks, "tasks")
+        .filter(|task| planner::is_mine(task, user_id))
+        .filter_map(|task| {
+            let day = parse_date(task.get("deadline")?.as_str()?)?;
+            range.contains(day).then_some(())?;
+            let row = planner::row(task, suggestions).filter(|row| !row.completed)?;
+            Some(Entry {
+                row,
+                day: date_text(day),
+                start: None,
+                occurrence: None,
+                first: None,
+                starts: None,
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| (&a.day, &a.row.id).cmp(&(&b.day, &b.row.id)));
     found
 }
 
@@ -638,8 +669,11 @@ pub async fn load(
         Ok(None) => (EventsState::Off, Default::default()),
         Err(_) => (EventsState::Failed, Default::default()),
     };
+    let mut deadlines = deadlines(tasks, user_id, range, suggestions);
     let mut tasks = entries(tasks, user_id, range, suggestions, &Local);
-    let truncated = tasks.len() > MAX_TASKS || events.len() > MAX_EVENTS;
+    let truncated =
+        tasks.len() > MAX_TASKS || events.len() > MAX_EVENTS || deadlines.len() > MAX_TASKS;
+    deadlines.truncate(MAX_TASKS);
     tasks.truncate(MAX_TASKS);
     events.truncate(MAX_EVENTS);
     // A moved or edited date is a task of its own; it is not drawn twice.
@@ -657,6 +691,7 @@ pub async fn load(
         tasks,
         events,
         repeats,
+        deadlines,
         calendars,
         events_state,
         repeats_partial,
@@ -670,8 +705,8 @@ mod tests {
     use serde_json::json;
 
     use super::{
-        due_for, entries, events, next_page, placement_fields, projected, series, Length, Range,
-        Span,
+        deadlines, due_for, entries, events, next_page, placement_fields, projected, series,
+        Length, Range, Span,
     };
     use crate::opentodo_api::CaptureSuggestions;
 
@@ -793,6 +828,22 @@ mod tests {
             &local()
         )
         .is_err());
+    }
+
+    #[test]
+    fn lists_open_deadlines_of_the_range() {
+        let list = json!({ "tasks": [
+            { "id": "due", "title": "due", "deadline": "2026-12-02" },
+            { "id": "done", "title": "done", "deadline": "2026-12-02", "completed_at": 1 },
+            { "id": "later", "title": "later", "deadline": "2026-12-20" },
+            { "id": "theirs", "title": "theirs", "deadline": "2026-12-02", "assignee_id": "them" },
+        ] });
+        let found = deadlines(&list, "me", week(), &suggestions());
+        let ids: Vec<_> = found
+            .iter()
+            .map(|entry| (entry.row.id.as_str(), entry.day.as_str()))
+            .collect();
+        assert_eq!(ids, [("due", "2026-12-02")]);
     }
 
     #[test]

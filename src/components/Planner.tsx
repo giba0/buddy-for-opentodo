@@ -229,7 +229,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const isOpen = (group: Group) => toggled.has(`${view}:${group.key}`) === Boolean(group.closed);
   const visible = groups.flatMap((group) => (isOpen(group) ? group.rows : []));
   const everyRow: PlanRow[] = data
-    ? [...data.earlier, ...data.dueToday, ...data.done, ...data.upcoming, ...data.inbox, ...(data.calendar?.tasks ?? []), ...(data.calendar?.repeats ?? [])]
+    ? [...data.earlier, ...data.dueToday, ...data.done, ...data.upcoming, ...data.inbox, ...(data.calendar?.tasks ?? []), ...(data.calendar?.repeats ?? []), ...(data.calendar?.deadlines ?? [])]
     : [];
 
   const hold = (id: string, held: boolean) => setBusy((current) => {
@@ -463,7 +463,8 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const rowKey = (event: KeyboardEvent, row: PlanRow): boolean => {
     if (busy.has(row.id)) return false;
     const anchor = () => document.querySelector<HTMLElement>(`#plan-${CSS.escape(row.id)} .plan-date`)
-      ?? document.getElementById(`plan-${row.id}`);
+      ?? document.getElementById(`plan-${row.id}`)
+      ?? document.getElementById(`plan-deadline-${row.id}`);
     if (event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) setOpened({ id: row.id });
     else if (event.key === "c") setCompleted(row, !row.completed);
     else if (event.key === "y") toggleTimer(row);

@@ -12,14 +12,17 @@ const NAMED = 6;
 const count = (amount: number, name: string) => `${amount} ${name}${amount === 1 ? "" : "s"}`;
 
 /** "7h 45m planned · 1 event", with the tasks counted when none has an estimate. */
-export function daySummary(items: readonly Item[]): string {
+export function daySummary(all: readonly Item[]): string {
+  const items = all.filter((item) => item.kind !== "deadline");
   const planned = plannedMinutes(items);
   const events = items.filter((item) => item.kind === "event").length;
   const tasks = items.length - events;
+  const deadlines = all.length - items.length;
   return [
     planned > 0 ? `${minutesText(planned)} planned` : null,
     planned === 0 && tasks > 0 ? count(tasks, "task") : null,
     events > 0 ? count(events, "event") : null,
+    deadlines > 0 ? count(deadlines, "deadline") : null,
   ].filter(Boolean).join(" · ") || "nothing planned";
 }
 
@@ -62,7 +65,8 @@ export function CalendarQuarter({ months, today, chosen, firstDay, items, dayMin
               {Array.from({ length: blank }, (_, index) => <span key={`before-${index}`} />)}
               {days.map((day) => {
                 const all = byDay.get(day) ?? [];
-                const bars = all.filter((item) => item.kind !== "event");
+                const bars = all.filter((item) => item.kind === "task" || item.kind === "repeat");
+                const events = all.some((item) => item.kind === "event");
                 const room = bars.length > ROOM ? ROOM : bars.length;
                 const strain = day >= today ? pressure(plannedMinutes(all), meetingMinutes(all), dayMinutes) : undefined;
                 const label = `${dayLabel(day, { weekday: "long", month: "long", day: "numeric" })}: ${daySummary(all)}${strain === "over" ? ", over the day" : strain === "tight" ? ", over the day with meetings" : ""}`;
@@ -84,8 +88,8 @@ export function CalendarQuarter({ months, today, chosen, firstDay, items, dayMin
                     onClick={() => onDay(day)}
                   >
                     <b>{Number(day.slice(8))}</b>
-                    {strain ? <i className="dot" data-pressure={strain} /> : all.length > bars.length && <i className="ring" />}
-                    {strain && all.length > bars.length && <i className="ring second" />}
+                    {strain ? <i className="dot" data-pressure={strain} /> : events && <i className="ring" />}
+                    {strain && events && <i className="ring second" />}
                     {bars.slice(0, room).map((item) => (
                       <i
                         key={item.key}

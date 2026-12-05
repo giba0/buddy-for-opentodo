@@ -75,9 +75,17 @@ A task that [spans days](https://open-todo.app/docs/tasks-that-span-days/) in Op
 
 **Enter** saves and **⌘ Z** puts the days back. Make a task span days, or change its start date, in OpenTodo. The coming dates of a repeating task of this kind show on one day each.
 
+### Deadlines
+
+An open task's [deadline](https://open-todo.app/docs/deadlines-and-start-dates/) is marked with an amber diamond on its day: above **Any time** in Day and Week, at the end of the day in Month, and in the day's column in Plan. When the task is planned for that same day, the diamond sits on the task. With a mark selected, **Enter** opens the task and `d` changes the deadline. Marks cannot be moved and do not count as planned time.
+
+### Overlapping blocks
+
+In Week, a block that overlaps another is drawn inset over it. The selected block comes to the front. Day shows them side by side.
+
 ### What the calendar shows
 
-The **⋯** button (`v`) holds choices of this computer: whether completed tasks and coming repeating dates are shown, whether tasks are coloured by project, by their first label, or by priority, how many days the Plan has, and which other calendars appear. Planned time counts what is shown.
+The **⋯** button (`v`) holds choices of this computer: whether completed tasks, coming repeating dates, and deadlines are shown, whether tasks are coloured by project, by their first label, or by priority, how many days the Plan has, and which other calendars appear. Planned time counts what is shown.
 
 ### Other calendars
 
@@ -97,7 +105,7 @@ The coming dates of a repeating task are drawn with a dashed edge, as the server
 
 The block on the series' own date can be completed (`c`), skipped (**⇧ K**), and made shorter or longer; the length applies to the series. Completing or skipping it moves the series on, which cannot be undone here. Moving it, and changing the rule, stay in OpenTodo. A server without this list, or more than 40 repeating tasks in a range, leaves some out, and the calendar says so.
 
-Deadline markers, filters, and drag and drop are not in the companion yet or stay in OpenTodo.
+Filters and drag and drop are not in the companion yet or stay in OpenTodo.
 
 ## Work on a task from the list
 

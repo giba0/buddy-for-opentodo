@@ -39,6 +39,8 @@ export type CalendarData = {
   tasks: CalendarTask[];
   events: CalendarEvent[];
   repeats: CalendarTask[];
+  /** Open tasks on the day they must be finished by. */
+  deadlines: CalendarTask[];
   calendars: CalendarFeed[];
   eventsState: "ready" | "off" | "failed";
   repeatsPartial: boolean;
@@ -49,6 +51,7 @@ export type CalendarData = {
 export type Item =
   | { kind: "task"; key: string; day: string; start: number | null; end: number | null; task: CalendarTask; span?: Days }
   | { kind: "repeat"; key: string; day: string; start: number | null; end: number | null; task: CalendarTask }
+  | { kind: "deadline"; key: string; day: string; start: null; end: null; task: CalendarTask }
   | { kind: "event"; key: string; day: string; start: number | null; end: number | null; event: CalendarEvent };
 
 export type Place = { day: string; start: number | null };
@@ -257,7 +260,7 @@ export function onePerKey(items: readonly Item[]): Item[] {
   return items.filter((item) => !seen.has(item.key) && Boolean(seen.add(item.key)));
 }
 
-const ORDER = { event: 0, task: 1, repeat: 2 } as const;
+const ORDER = { event: 0, deadline: 1, task: 2, repeat: 3 } as const;
 
 function compare(a: Item, b: Item): number {
   // All-day items come first: events, then tasks, then coming dates.
@@ -279,13 +282,18 @@ export function itemsFor(data: CalendarData, days: readonly string[], hidden: Re
     .filter((event) => !hidden.has(event.calendarId))
     .map((event) => ({ kind: "event", key: event.key, day: event.day, start: event.start, end: event.end, event }));
   const tasks = data.tasks.flatMap((task) => (task.first ? pieces(task, task.first, days) : [taskItem("task", task)]));
-  const all = [...events, ...tasks, ...data.repeats.map((task) => taskItem("repeat", task))];
+  // A task planned on its deadline carries the mark itself.
+  const planned = new Set(data.tasks.map((task) => `${task.id} ${task.day}`));
+  const deadlines: Item[] = data.deadlines.filter((task) => !planned.has(`${task.id} ${task.day}`))
+    .map((task) => ({ kind: "deadline", key: `deadline-${task.id}`, day: task.day, start: null, end: null, task }));
+  const all = [...events, ...deadlines, ...tasks, ...data.repeats.map((task) => taskItem("repeat", task))];
   return days.flatMap((day) => all.filter((item) => item.day === day).sort(compare));
 }
 
 /** A day of the Month reads: all-day events, then by time, then tasks without one. */
 export function monthOrder(items: readonly Item[]): Item[] {
-  const group = (item: Item) => (spanOf(item) ? -1 : item.start !== null ? 1 : item.kind === "event" ? 0 : 2);
+  // Deadlines close the day.
+  const group = (item: Item) => (spanOf(item) ? -1 : item.kind === "deadline" ? 3 : item.start !== null ? 1 : item.kind === "event" ? 0 : 2);
   return [...items].sort((a, b) => a.day.localeCompare(b.day) || group(a) - group(b) || compare(a, b));
 }
 
@@ -323,12 +331,12 @@ export function unplanned(rows: readonly PlanRow[]): PlanRow[] {
   return rows.filter((row) => !row.completed && !row.recurring && row.due === null);
 }
 
-export type Shown = { completed: boolean; repeats: boolean };
+export type Shown = { completed: boolean; repeats: boolean; deadlines: boolean };
 
 /** The items the view menu leaves visible. */
 export function visibleItems(items: readonly Item[], shown: Shown): Item[] {
   return items.filter((item) =>
-    item.kind === "event" || (item.kind === "repeat" ? shown.repeats : shown.completed || !item.task.completed));
+    item.kind === "event" || (item.kind === "deadline" ? shown.deadlines : item.kind === "repeat" ? shown.repeats : shown.completed || !item.task.completed));
 }
 
 export type Slot = { column: number; columns: number };
@@ -363,7 +371,7 @@ export function columns(blocks: readonly { key: string; start: number; end: numb
 export function plannedMinutes(items: readonly Item[]): number {
   return items.reduce((total, item) =>
     // The estimate of a task over several days counts on its last one.
-    item.kind === "event" || item.task.completed || (spanOf(item) && item.day !== spanOf(item)!.last) ? total : total + (item.task.estimate ?? 0), 0);
+    item.kind === "event" || item.kind === "deadline" || item.task.completed || (spanOf(item) && item.day !== spanOf(item)!.last) ? total : total + (item.task.estimate ?? 0), 0);
 }
 
 /** Time taken by timed busy events, counting overlaps once. */
@@ -383,9 +391,56 @@ export function meetingMinutes(items: readonly Item[]): number {
   return total;
 }
 
+const DEADLINE_REASON = "Deadlines are not moved on the calendar. Press d to change it.";
+
+/** Whether a task is planned on the very day of its deadline. */
+export function dueOnDeadline(item: Item): boolean {
+  return item.kind === "task" && !item.task.completed && item.task.deadline === item.day;
+}
+
+/** How far under a block another must start to leave its title readable. */
+const CLEAR_MINUTES = 30;
+
+export type Layer = {
+  /** Where the block starts across its column, in percent; it runs to the end. */
+  left: number;
+  /** Minutes of the block above the first one drawn over it. */
+  clear: number | null;
+  /** Share of its width left for a title when another starts almost with it. */
+  room: number;
+  order: number;
+};
+
+/** Insets each overlapping block over the one before it, as a stack. */
+export function cascade(blocks: readonly { key: string; start: number; end: number }[]): Map<string, Layer> {
+  const placed = new Map<string, Layer>();
+  const sorted = [...blocks].sort((a, b) => a.start - b.start || b.end - a.end);
+  let running: { key: string; start: number; end: number }[] = [];
+  sorted.forEach((block, order) => {
+    running = running.filter((other) => other.end > block.start);
+    const under = running.reduce<{ key: string; start: number } | null>(
+      (top, other) => (top === null || placed.get(other.key)!.left >= placed.get(top.key)!.left ? other : top), null);
+    let left = 0;
+    if (under) {
+      const below = placed.get(under.key)!;
+      const gap = block.start - under.start;
+      const near = gap < CLEAR_MINUTES;
+      left = Math.min(70, below.left + (near ? (100 - below.left) * 0.4 : 22));
+      if (below.clear === null) {
+        below.clear = gap;
+        if (near) below.room = Math.max(0, left - below.left) / (100 - below.left);
+      }
+    }
+    placed.set(block.key, { left, clear: null, room: 1, order });
+    running.push({ ...block, end: Math.max(block.end, block.start + STEP_MINUTES) });
+  });
+  return placed;
+}
+
 /** Why an item cannot be placed from here, or null when it can. A coming date moves alone. */
 export function fixedReason(item: Item): string | null {
   if (item.kind === "event") return "Events of other calendars are read-only.";
+  if (item.kind === "deadline") return DEADLINE_REASON;
   if (item.kind === "repeat") return null;
   if (item.task.recurring) return "This is the series’ own date. Move a coming date, or change it in OpenTodo.";
   if (item.task.completed) return "Reopen the task before moving it.";
@@ -395,6 +450,7 @@ export function fixedReason(item: Item): string | null {
 /** Why an item's length cannot be changed from here, or null when it can. */
 export function sizeReason(item: Item): string | null {
   if (item.kind === "event") return "Events of other calendars are read-only.";
+  if (item.kind === "deadline") return DEADLINE_REASON;
   if (item.kind === "repeat") return "Change the length on the series’ own date; it applies to its dates.";
   if (item.task.completed) return "Reopen the task before changing it.";
   if (spanOf(item)) return "A task over several days has no block to stretch.";
@@ -406,6 +462,7 @@ export type DateAction = "complete" | "skip";
 /** Why one date cannot be completed or skipped, or null when it can. */
 export function dateReason(item: Item, action: DateAction): string | null {
   if (item.kind === "event") return "Events of other calendars are read-only.";
+  if (item.kind === "deadline") return "This marks a deadline. Open the task to complete it.";
   if (item.kind === "task" && !item.task.recurring) return action === "skip" ? "Only a repeating task has dates to skip." : null;
   if (item.task.completed) return "This date is already done.";
   return item.task.occurrence ? null : "This date cannot be changed here.";
