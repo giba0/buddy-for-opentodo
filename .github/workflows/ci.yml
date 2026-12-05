@@ -1,9 +1,8 @@
 name: Continuous integration
 
 on:
-  # Branches are checked by their pull request; pushes run on main only.
-  push:
-    branches: [main]
+  # Changes are checked by their pull request, which must be up to date with
+  # main before it merges, so main is not checked again.
   pull_request:
   workflow_dispatch:
 

@@ -65,6 +65,7 @@ The owner approved this REST-only companion direction on 2026-12-04. Companion p
 - Measure release builds and the full process tree for performance claims; record hardware, OS, scenarios, and sample size.
 - Distinguish passed, failed, unrun, and blocked checks. Never mark a task complete without its acceptance evidence.
 - Do not stage generated dependencies or build output.
+- Owner rule, 2026-12-05: one pull request per context, as for an issue. Keep further work on the same context in its pull request, give another context its own, and push when the work is ready.
 - Use Conventional Commits 1.0.0 and SemVer 2.0.0 as defined in the tracked policies. Do not create releases, publish store submissions, or push without authorization.
 - Do not scaffold product code during a planning-only task.
 
