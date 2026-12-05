@@ -11,6 +11,7 @@ import { GoCard, ShortcutSheet, useGoChord } from "./ShortcutHelp";
 import { isTyping, plannerShortcuts, type Destination, type PlannerView } from "./shortcuts";
 import { formatDay, type TaskMenu } from "./TaskProperties";
 import { TaskView } from "./TaskView";
+import { useUpdateStatus } from "./useUpdateStatus";
 
 type PlannerData = {
   today: string;
@@ -105,6 +106,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   onClose: () => void;
 }) {
   const [data, setData] = useState<PlannerData | null>(null);
+  const [update] = useUpdateStatus();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<View>(initialView);
@@ -259,6 +261,12 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     const height = popover.offsetHeight;
     popover.style.top = `${Math.max(8, Math.min(dating.top, window.innerHeight - height - 8))}px`;
   }, [dating]);
+
+  const openUpdate = () => {
+    void invoke("open_update_page")
+      .then(onClose)
+      .catch((reason: unknown) => setToast({ text: problem(reason, "Could not open the download page."), failed: true }));
+  };
 
   const openApp = () => {
     void invoke("open_configured_pwa")
@@ -497,6 +505,12 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
           </button>
         ))}
         <span className="planner-nav-space" data-tauri-drag-region />
+        {update?.available && (
+          <button type="button" className="planner-view planner-update" title={`Download Buddy ${update.available}`} onClick={openUpdate}>
+            <Icon path="M10 3v9M6.5 8.5 10 12l3.500-3.500M4 16h12" />
+            <span>Update available</span>
+          </button>
+        )}
         <button type="button" className="planner-view" onClick={() => setHelp(true)}>
           <Icon path="M3 6h14v8H3ZM6 9h.01M9 9h.01M12 9h.01M14 9h.01M7 11.500h6" />
           <span>Shortcuts</span>

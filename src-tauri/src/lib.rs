@@ -10,6 +10,7 @@ mod task_view;
 mod timer;
 mod tray_panel;
 mod tray_tasks;
+mod updates;
 
 use std::{collections::HashSet, sync::Mutex};
 
@@ -351,7 +352,8 @@ pub fn run() {
         .manage(tray_panel::TrayPanel::default())
         .manage(timer::Timer::default())
         .manage(reminders::Reminders::default())
-        .manage(planner::Planner::default());
+        .manage(planner::Planner::default())
+        .manage(updates::Updates::default());
 
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_nspanel::init());
@@ -454,7 +456,11 @@ pub fn run() {
             desktop::get_search_completed,
             desktop::set_search_completed,
             desktop::get_show_main_shortcut,
-            desktop::set_show_main_shortcut
+            desktop::set_show_main_shortcut,
+            updates::get_update_status,
+            updates::set_update_check,
+            updates::check_for_update,
+            updates::open_update_page
         ])
         .run(tauri::generate_context!())
         .expect("Failed to run Buddy");

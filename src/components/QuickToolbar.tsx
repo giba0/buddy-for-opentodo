@@ -67,7 +67,7 @@ export function DateMenu({ onDue, selected, withTime = true, clearLabel = "Clear
       <input
         className="picker-input"
         aria-label="Type a date"
-        placeholder="Type a date: fri, next week, 2026-12-31"
+        placeholder="Type a date: fri, next week…"
         autoComplete="off"
         spellCheck={false}
         autoFocus={autoFocus}

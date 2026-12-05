@@ -131,24 +131,12 @@ pub fn restore_account() -> AccountRestoreResult {
             };
         }
     };
-    let token = match load_token(origin.as_str(), &locator.user_id) {
-        Ok(token) => token,
-        Err(message) => {
-            return AccountRestoreResult::NeedsReconnect {
-                server_url: origin.as_str().to_owned(),
-                message,
-            };
-        }
-    };
-    let _token = match String::from_utf8(token) {
-        Ok(token) => token,
-        Err(_) => {
-            return AccountRestoreResult::NeedsReconnect {
-                server_url: origin.as_str().to_owned(),
-                message: "The saved credential is invalid. Enter it again to reconnect.".into(),
-            };
-        }
-    };
+    if let Err(message) = load_token(origin.as_str(), &locator.user_id) {
+        return AccountRestoreResult::NeedsReconnect {
+            server_url: origin.as_str().to_owned(),
+            message,
+        };
+    }
     let (scope, encrypted) = match (locator.scope, locator.encrypted) {
         (Some(scope), Some(encrypted)) => (scope, encrypted),
         _ => {
@@ -181,9 +169,7 @@ pub fn restore_account() -> AccountRestoreResult {
 }
 
 pub fn token_for_api(origin: &str, user_id: &str) -> Result<String, String> {
-    let token = load_token(origin, user_id)?;
-    String::from_utf8(token)
-        .map_err(|_| "The saved credential is invalid. Reconnect this account.".into())
+    load_token(origin, user_id)
 }
 
 fn describe_transport_error(error: reqwest::Error, token: &str) -> String {
@@ -326,8 +312,8 @@ fn load_locator() -> Result<Option<AccountLocator>, String> {
 }
 
 #[cfg(target_os = "macos")]
-fn load_token(origin: &str, user_id: &str) -> Result<Vec<u8>, String> {
-    security_framework::passwords::get_generic_password(
+fn load_token(origin: &str, user_id: &str) -> Result<String, String> {
+    let bytes = security_framework::passwords::get_generic_password(
         TOKEN_KEYCHAIN_SERVICE,
         &token_keychain_account(origin, user_id),
     )
@@ -335,18 +321,21 @@ fn load_token(origin: &str, user_id: &str) -> Result<Vec<u8>, String> {
         if error.code() == ERR_SEC_ITEM_NOT_FOUND {
             "No saved token exists for this server account; enter it again to reconnect".into()
         } else {
-            "Could not access the saved token in the system keychain".into()
+            "Could not access the saved token in the system keychain".to_owned()
         }
-    })
+    })?;
+    String::from_utf8(bytes)
+        .map_err(|_| "The saved credential is invalid. Reconnect this account.".into())
 }
 
 #[cfg(not(target_os = "macos"))]
-fn load_token(origin: &str, user_id: &str) -> Result<Vec<u8>, String> {
+fn load_token(origin: &str, user_id: &str) -> Result<String, String> {
+    // Read it the way it was saved: Windows stores a password as UTF-16.
     credential_entry(
         "io.github.giba0.buddy",
         &token_keychain_account(origin, user_id),
     )?
-    .get_secret()
+    .get_password()
     .map_err(|_| "Could not access the saved token in the system credential store".into())
 }
 
@@ -417,6 +406,23 @@ mod tests {
         let decoded: AccountLocator = serde_json::from_slice(&encoded).unwrap();
         assert_eq!(decoded, locator);
         assert!(!String::from_utf8(encoded).unwrap().contains("ot_secret"));
+    }
+
+    /// Runs against the real Windows Credential Manager, with an invented token.
+    #[cfg(windows)]
+    #[test]
+    fn saved_token_reads_back_as_the_same_text() {
+        let origin = format!("https://roundtrip-{}.example.test", std::process::id());
+        save_token(&origin, "user-test", "ot_test_token").unwrap();
+        let loaded = load_token(&origin, "user-test");
+        credential_entry(
+            "io.github.giba0.buddy",
+            &token_keychain_account(&origin, "user-test"),
+        )
+        .unwrap()
+        .delete_credential()
+        .unwrap();
+        assert_eq!(loaded.unwrap(), "ot_test_token");
     }
 
     #[test]

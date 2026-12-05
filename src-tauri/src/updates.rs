@@ -1,0 +1,276 @@
+//! Tells the user when a newer Buddy release exists. It only asks GitHub for the
+//! list of releases; downloading and installing stay with the user.
+
+use std::{
+    sync::Mutex,
+    time::{Duration, SystemTime},
+};
+
+use semver::Version;
+use serde::{Deserialize, Serialize};
+use tauri::{
+    menu::{Menu, MenuItem},
+    AppHandle, Manager, WebviewWindow,
+};
+
+use crate::desktop;
+
+const RELEASES_URL: &str =
+    "https://api.github.com/repos/giba0/buddy-for-opentodo/releases?per_page=5";
+/// The page opened for a version. Addresses in the response are never used.
+const RELEASE_PAGE: &str = "https://github.com/giba0/buddy-for-opentodo/releases/tag/v";
+const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
+const SETTING_FILE: &str = "update-check.txt";
+const FIRST_CHECK_AFTER: Duration = Duration::from_secs(15);
+const WAKE_EVERY: Duration = Duration::from_secs(60 * 60);
+const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+pub const MENU_ID: &str = "download-update";
+
+#[derive(Default)]
+pub struct Updates {
+    available: Mutex<Option<Version>>,
+    last_check: Mutex<Option<SystemTime>>,
+    tray_menu: Mutex<Option<Menu<tauri::Wry>>>,
+    tray_item: Mutex<Option<MenuItem<tauri::Wry>>>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateStatus {
+    current: &'static str,
+    available: Option<String>,
+    enabled: bool,
+}
+
+#[derive(Deserialize)]
+struct Release {
+    tag_name: String,
+    #[serde(default)]
+    draft: bool,
+}
+
+/// The highest published version above `current`. Previews count, because every
+/// release so far is one.
+fn newer_release(body: &[u8], current: &Version) -> Result<Option<Version>, String> {
+    let releases: Vec<Release> =
+        serde_json::from_slice(body).map_err(|_| "The list of releases was not understood")?;
+    Ok(releases
+        .iter()
+        .filter(|release| !release.draft)
+        .filter_map(|release| release.tag_name.strip_prefix('v'))
+        .filter_map(|tag| Version::parse(tag).ok())
+        .filter(|version| version > current)
+        .max())
+}
+
+async fn fetch_newer_release() -> Result<Option<Version>, String> {
+    let unreachable = |_| "Could not check for a new version".to_owned();
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(10))
+        .user_agent("buddy-for-opentodo")
+        .build()
+        .map_err(unreachable)?;
+    let mut response = client
+        .get(RELEASES_URL)
+        .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+        .send()
+        .await
+        .map_err(unreachable)?;
+    if !response.status().is_success() {
+        return Err("Could not check for a new version".into());
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(unreachable)? {
+        if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
+            return Err("The list of releases is too large".into());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    let current = Version::parse(env!("CARGO_PKG_VERSION"))
+        .map_err(|_| "Could not read the installed version")?;
+    newer_release(&body, &current)
+}
+
+fn enabled(app: &AppHandle) -> bool {
+    desktop::read_setting(app, SETTING_FILE).is_none_or(|value| value != "off")
+}
+
+fn status(app: &AppHandle) -> UpdateStatus {
+    let available = app
+        .state::<Updates>()
+        .available
+        .lock()
+        .ok()
+        .and_then(|version| version.as_ref().map(Version::to_string));
+    UpdateStatus {
+        current: env!("CARGO_PKG_VERSION"),
+        available,
+        enabled: enabled(app),
+    }
+}
+
+/// Remembers the answer and shows or removes the tray menu entry for it.
+fn publish(app: &AppHandle, version: Option<Version>) {
+    let updates = app.state::<Updates>();
+    if let Ok(mut available) = updates.available.lock() {
+        available.clone_from(&version);
+    }
+    let (Ok(menu), Ok(mut item)) = (updates.tray_menu.lock(), updates.tray_item.lock()) else {
+        return;
+    };
+    let Some(menu) = menu.as_ref() else {
+        return;
+    };
+    if let Some(old) = item.take() {
+        let _ = menu.remove(&old);
+    }
+    if let Some(version) = version {
+        let label = format!("Download Buddy {version}\u{2026}");
+        if let Ok(new) = MenuItem::with_id(app, MENU_ID, label, true, None::<&str>) {
+            if menu.insert(&new, 0).is_ok() {
+                *item = Some(new);
+            }
+        }
+    }
+}
+
+async fn check(app: &AppHandle) -> Result<(), String> {
+    if let Ok(mut last) = app.state::<Updates>().last_check.lock() {
+        *last = Some(SystemTime::now());
+    }
+    let version = fetch_newer_release().await?;
+    // The setting may have been turned off while waiting.
+    if enabled(app) {
+        publish(app, version);
+    }
+    Ok(())
+}
+
+/// A day of wall-clock time, so that a computer that slept still checks.
+fn due(last: Option<SystemTime>, now: SystemTime) -> bool {
+    last.is_none_or(|last| {
+        now.duration_since(last)
+            .map_or(true, |passed| passed >= CHECK_EVERY)
+    })
+}
+
+pub fn start(app: &AppHandle, tray_menu: Menu<tauri::Wry>) {
+    if let Ok(mut menu) = app.state::<Updates>().tray_menu.lock() {
+        *menu = Some(tray_menu);
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(FIRST_CHECK_AFTER).await;
+        loop {
+            let last = app
+                .state::<Updates>()
+                .last_check
+                .lock()
+                .ok()
+                .and_then(|last| *last);
+            if enabled(&app) && due(last, SystemTime::now()) {
+                // Offline or rate limited: the next day will do.
+                let _ = check(&app).await;
+            }
+            tokio::time::sleep(WAKE_EVERY).await;
+        }
+    });
+}
+
+pub fn open_release_page(app: &AppHandle) -> Result<(), String> {
+    let version = status(app).available.ok_or("No newer version is known")?;
+    tauri_plugin_opener::open_url(format!("{RELEASE_PAGE}{version}"), None::<&str>)
+        .map_err(|_| "Could not open the download page".to_owned())
+}
+
+#[tauri::command]
+pub fn get_update_status(app: AppHandle, window: WebviewWindow) -> Result<UpdateStatus, String> {
+    desktop::require_capture_window(&window)?;
+    Ok(status(&app))
+}
+
+#[tauri::command]
+pub async fn set_update_check(
+    app: AppHandle,
+    window: WebviewWindow,
+    enabled: bool,
+) -> Result<UpdateStatus, String> {
+    desktop::require_capture_window(&window)?;
+    desktop::write_setting(&app, SETTING_FILE, if enabled { "on" } else { "off" })?;
+    if enabled {
+        let _ = check(&app).await;
+    } else {
+        publish(&app, None);
+    }
+    Ok(status(&app))
+}
+
+#[tauri::command]
+pub async fn check_for_update(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<UpdateStatus, String> {
+    desktop::require_capture_window(&window)?;
+    if !enabled(&app) {
+        return Err("Turn on version checks first".into());
+    }
+    check(&app).await?;
+    Ok(status(&app))
+}
+
+#[tauri::command]
+pub fn open_update_page(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+    desktop::require_capture_window(&window)?;
+    open_release_page(&app)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn version(text: &str) -> Version {
+        Version::parse(text).unwrap()
+    }
+
+    #[test]
+    fn offers_the_highest_newer_published_version() {
+        let body = br#"[
+            {"tag_name":"v0.4.2-alpha.1","draft":false},
+            {"tag_name":"v0.9.0","draft":true},
+            {"tag_name":"v0.5.0-alpha.1"},
+            {"tag_name":"nightly"},
+            {"tag_name":"v0.4.0-alpha.1"}
+        ]"#;
+        assert_eq!(
+            newer_release(body, &version("0.4.1-alpha.1")).unwrap(),
+            Some(version("0.5.0-alpha.1"))
+        );
+        assert_eq!(
+            newer_release(body, &version("0.5.0-alpha.1")).unwrap(),
+            None
+        );
+    }
+
+    #[test]
+    fn a_final_release_is_newer_than_its_previews() {
+        let body = br#"[{"tag_name":"v0.4.1"}]"#;
+        assert_eq!(
+            newer_release(body, &version("0.4.1-alpha.1")).unwrap(),
+            Some(version("0.4.1"))
+        );
+    }
+
+    #[test]
+    fn an_unexpected_answer_is_an_error() {
+        assert!(newer_release(br#"{"message":"rate limited"}"#, &version("0.4.1")).is_err());
+    }
+
+    #[test]
+    fn checks_once_a_day() {
+        let now = SystemTime::now();
+        assert!(due(None, now));
+        assert!(!due(Some(now - Duration::from_secs(3600)), now));
+        assert!(due(Some(now - CHECK_EVERY), now));
+    }
+}

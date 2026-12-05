@@ -9,7 +9,7 @@ use std::{
     },
 };
 
-use crate::{planner, reminders, search, timer, tray_panel, tray_tasks};
+use crate::{planner, reminders, search, timer, tray_panel, tray_tasks, updates};
 use opentodo_core::ServerOrigin;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -422,6 +422,11 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         "quit" => app.exit(0),
         "tray-tasks" => tray_panel::show(app),
         "planner" => show_page(app, Page::Planner),
+        updates::MENU_ID => {
+            if let Err(error) = updates::open_release_page(app) {
+                eprintln!("{error}");
+            }
+        }
         _ => {}
     })
     .build(app)?;
@@ -431,6 +436,7 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     tray_tasks::start(app.handle());
     timer::start(app.handle());
     reminders::start(app.handle());
+    updates::start(app.handle(), menu.clone());
 
     let capture_shortcut = Shortcut::from_str(&stored_shortcut)?;
     let show_main_shortcut = Shortcut::from_str(&show_main_shortcut)?;
@@ -653,6 +659,8 @@ pub fn show_capture_window(app: &AppHandle) {
             .maximizable(false)
             .decorations(false)
             .transparent(true)
+            // The window is larger than the card; Windows would outline all of it.
+            .shadow(false)
             .always_on_top(true)
             .skip_taskbar(true)
             .visible(false)

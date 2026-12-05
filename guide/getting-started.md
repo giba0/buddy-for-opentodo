@@ -67,6 +67,8 @@ If the shortcut does nothing, another app may be using it: choose a different on
 
 ## Upgrade
 
+From `0.4.1-alpha.1`, Buddy tells you when a [newer release](settings-and-privacy.md#new-versions) exists. It does not install it for you.
+
 Quit the app and install the new version over it. Your account and settings are kept.
 
 ### Coming from OpenTodo Desktop

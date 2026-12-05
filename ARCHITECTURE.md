@@ -41,6 +41,7 @@ The API is the only task-write path in the companion. There is no local task dat
 - The token is saved in the platform credential manager (macOS Keychain; Windows and Linux use the configured keyring backend). The server origin and non-secret settings are stored in the application configuration directory.
 - Rust reads the token only when making API requests. Typed IPC returns account metadata but never the token. Bounded task lists go only to the tray panel and the Planner page.
 - Tauri capabilities are assigned by window label. The floating window, the tray panel, and the reminder card each receive only their required commands. There is no arbitrary shell, filesystem, SQL, or network proxy command exposed to the WebView.
+- The only request outside the configured server asks GitHub for this repository's releases, once a day and on request, without credentials. Redirects are disabled, the response is size-bounded, only version tags are read, and the page opened is built from a parsed version. The user can turn it off.
 - Server text and parser responses are untrusted. Task IDs and external URLs are validated before constructing a deep link or opening a browser URL.
 
 The companion needs a network connection to preview and create tasks. The PWA may provide its own offline behavior when already installed and initialized, but the companion does not proxy captures to that local cache. API scope discovery and the minimum OpenTodo server version remain release-compatibility items.

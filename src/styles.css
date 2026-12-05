@@ -262,6 +262,26 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .task-sheet .toolbar-popover { clear: both; }
 .toolbar-popover .date-times button[aria-pressed="true"] { background: var(--accent); color: #fff; }
 .toolbar-popover .date-custom button:only-child { grid-column: 1 / -1; }
+/* Date picker. It sits inside the input row, so its fields must outrank the row's large input. */
+.quick-toolbar .toolbar-popover[data-menu="date"] { width: 304px; max-height: 436px; padding: 8px; }
+.date-menu .picker-input { position: static; height: 30px; margin: 0 0 6px; padding: 0 9px; border: 1px solid var(--border); border-radius: 8px; background: #fff; font-size: 12.5px; font-weight: 400; letter-spacing: 0; }
+.date-menu .picker-input::placeholder { color: var(--faint); }
+.date-menu .picker-input:focus, .date-menu .picker-input:focus-visible { border-color: var(--accent); outline: 0; box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent) 16%, transparent); }
+.date-menu .date-quick { gap: 4px; }
+.date-menu .date-quick button, .date-menu .date-times button, .date-menu .date-custom button { min-height: 26px; border: 1px solid var(--border); }
+.date-menu .date-month { margin-top: 6px; }
+.date-menu .date-month strong { order: -1; padding-left: 6px; font-weight: 650; }
+.date-menu .date-month button { width: 28px; color: var(--muted); }
+.date-menu .date-month button:first-child { margin-left: auto; }
+.date-menu .date-grid { gap: 1px 2px; font-variant-numeric: tabular-nums; }
+.date-menu .date-grid span { padding: 1px 0; font-weight: 600; }
+.date-menu .date-times { gap: 4px; margin-top: 6px; padding-top: 6px; font-variant-numeric: tabular-nums; }
+.date-menu .date-custom { gap: 4px; margin-top: 5px; }
+.date-menu .date-custom input { position: static; width: 100%; height: 28px; padding: 0 8px; border: 1px solid var(--border); border-radius: 7px; background: #fff; font-size: 12px; font-weight: 400; letter-spacing: 0; }
+.date-menu .date-custom input:focus-visible { border-color: var(--accent); outline: 0; }
+.date-menu .date-custom button:disabled { cursor: default; }
+.date-menu .date-custom + .date-custom { padding-top: 5px; border-top: 1px solid var(--border); }
+.date-menu .date-custom + .date-custom button { border-color: transparent; color: var(--muted); }
 .settings-select { min-height: 32px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); font: inherit; font-size: 13px; }
 .tray-shell { width: 100%; height: 100vh; padding: 4px 8px 16px; color: var(--text); -webkit-user-select: none; user-select: none; }
 .tray-card { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 14px; background: #fff; box-shadow: 0 8px 20px -4px oklch(0.2126 0.03 265 / 0.22), 0 1px 4px oklch(0.2126 0.03 265 / 0.1); }
@@ -517,3 +537,9 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .planner-view kbd { opacity: .85; }
 .task-property > span:last-child kbd { margin-left: auto; }
 .task-property small + kbd { margin-left: 4px; }
+
+.planner-update { color: var(--accent); background: color-mix(in oklab, var(--accent) 10%, transparent); font-weight: 600; }
+.update-control { display: flex; flex: 0 0 auto; flex-direction: column; align-items: flex-end; gap: 8px; }
+
+/* Windows and Linux draw cards with an edge instead of a shadow, which cannot be verified there. */
+html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .reminder-card) { border-color: oklch(0.8 0.008 258); box-shadow: none; }
