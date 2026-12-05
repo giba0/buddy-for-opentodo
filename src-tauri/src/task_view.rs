@@ -6,13 +6,14 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::{
-    account, desktop, opentodo_api, opentodo_api::Owner, planner, search, tray_tasks,
+    account, calendar, desktop, opentodo_api, opentodo_api::Owner, planner, search, tray_tasks,
     ActiveAccount, AppState,
 };
 
 const MAX_LABELS: usize = 64;
 const MAX_TITLE_CHARS: usize = 500;
 const MAX_DUE_WORDS_CHARS: usize = 40;
+const REPEATING_DATES: &str = "Change the dates of a repeating task in OpenTodo.";
 
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -176,7 +177,7 @@ fn edit_fields(edit: &TaskEdit, task: &Value, parsed_due: Option<&Value>) -> Res
             .and_then(Value::as_str)
             .is_some_and(|rule| !rule.is_empty())
         {
-            Err("Change the dates of a repeating task in OpenTodo.".to_owned())
+            Err(REPEATING_DATES.to_owned())
         } else {
             Ok(json!({ "due": due }))
         }
@@ -401,6 +402,49 @@ pub async fn add_task_link(
         &idempotency_key,
     )
     .await
+}
+
+/// Places the task on a local day and time, as chosen on the calendar. Nothing is
+/// written when its date had changed since it was shown.
+#[tauri::command]
+pub async fn move_task(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    task_id: String,
+    expected_due: Option<String>,
+    date: String,
+    time: Option<String>,
+) -> Result<TaskChange, String> {
+    let fetched = fetch(&window, &state, &task_id).await?;
+    let current = fetched.task;
+    if current.completed || current.due != expected_due {
+        return Ok(TaskChange {
+            applied: false,
+            task: current,
+        });
+    }
+    if current.recurrence.is_some() {
+        return Err(REPEATING_DATES.into());
+    }
+    let due = calendar::due_for(
+        fetched.raw.get("due"),
+        &date,
+        time.as_deref(),
+        &chrono::Local,
+    )?;
+    let response = opentodo_api::patch_task(
+        &fetched.account.server_origin,
+        &fetched.token,
+        &task_id,
+        &json!({ "due": due }),
+        None,
+    )
+    .await?;
+    Ok(TaskChange {
+        applied: true,
+        task: updated(&app, &response)?,
+    })
 }
 
 /// Completes or reopens the task as it was shown. Reading it first keeps a retry

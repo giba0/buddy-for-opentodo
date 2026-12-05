@@ -1,0 +1,624 @@
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
+import {
+  addDays, clock, columns, dayLabel, firstChoice, fixedReason, isoWeek, itemsFor, length, meetingMinutes, moved,
+  nextQuarter, plannedMinutes, rangeFor, rangeTitle, title, type Arrow, type CalendarData, type CalendarMode,
+  type CalendarTask, type Item, type Place,
+} from "./calendarModel";
+import { minutesText, type PlanRow } from "./plannerModel";
+import { PRIORITY_HUES } from "./SearchPanel";
+import { arrowFocus } from "./ShortcutHelp";
+import { formatDay } from "./TaskProperties";
+
+const HOUR = 41;
+const OPENING_HOUR = 8;
+const LANE_ROWS = { day: 6, week: 3 };
+const HIDDEN_KEY = "buddy.hiddenCalendars";
+const CHECK = "M5.5 10.5l3 3 6-6.5";
+
+export type CalendarHandle = {
+  /** A single key on the calendar; true when it was used. */
+  handle: (event: KeyboardEvent) => boolean;
+  /** Escape: leaves a move or a card; false when there was nothing to leave. */
+  cancel: () => boolean;
+  moving: () => boolean;
+  selectedRow: () => PlanRow | undefined;
+};
+
+type Move = { task: CalendarTask; from: Place; to: Place; saving: boolean };
+
+type Props = {
+  ref: Ref<CalendarHandle>;
+  /** The data of the last read, which may still be of another range. */
+  data: CalendarData | null;
+  today: string;
+  mode: CalendarMode;
+  cursor: string;
+  late: number;
+  done: number;
+  loading: boolean;
+  busy: ReadonlySet<string>;
+  actions: ReactNode;
+  alert: ReactNode;
+  onMode: (mode: CalendarMode) => void;
+  onCursor: (day: string) => void;
+  onOpen: (taskId: string) => void;
+  onOpenInWeb: (taskId: string) => void;
+  onRowKey: (event: KeyboardEvent, row: PlanRow) => boolean;
+  onComplete: (row: PlanRow) => void;
+  onMove: (row: PlanRow, from: Place, to: Place) => Promise<void>;
+  onAdd: (day: string) => void;
+  onMessage: (text: string) => void;
+};
+
+function Icon({ path }: { path: string }) {
+  return <svg viewBox="0 0 20 20" aria-hidden="true"><path d={path} /></svg>;
+}
+
+function readHidden(): ReadonlySet<string> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]");
+    return new Set(Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function minutesNow(): number {
+  const now = new Date();
+  return now.getHours() * 60 + now.getMinutes();
+}
+
+/** "today 15:15", "Wed, Dec 9" */
+export function placeText(place: Place): string {
+  const day = formatDay(place.day);
+  const name = ["Today", "Tomorrow", "Yesterday"].includes(day) ? day.toLowerCase() : day;
+  return place.start === null ? `${name}, any time` : `${name} at ${clock(place.start)}`;
+}
+
+const span = (start: number, end: number) => `${clock(start)} – ${end === 1440 ? "24:00" : clock(end)}`;
+
+/** Scrolls only as far as needed. The day names and the lane stay on top of the grid. */
+function reveal(element: HTMLElement, scroller: HTMLElement | null) {
+  const lane = element.closest<HTMLElement>(".cal-lane");
+  const box = lane ?? scroller;
+  if (!box) return;
+  const covered = lane ? 0 : box.querySelector<HTMLElement>(".cal-top")?.offsetHeight ?? 0;
+  const outer = box.getBoundingClientRect();
+  const inner = element.getBoundingClientRect();
+  const above = inner.top - (outer.top + covered + 6);
+  const below = inner.bottom - (outer.bottom - 6);
+  if (above < 0) box.scrollTop += above;
+  else if (below > 0) box.scrollTop += Math.min(below, above);
+}
+
+function taskColor(task: CalendarTask): string {
+  return task.projectColor?.startsWith("#") ? task.projectColor : "#64748b";
+}
+
+export function Calendar(props: Props) {
+  const { data, today, mode, cursor } = props;
+  const range = rangeFor(mode, cursor);
+  const ready = data !== null && data.from === range.from && data.to === range.to;
+  const [hidden, setHidden] = useState(readHidden);
+  const items = ready ? itemsFor(data, range.days, hidden) : [];
+  const [selected, setSelected] = useState<string | null>(null);
+  const [move, setMove] = useState<Move | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [now, setNow] = useState(minutesNow);
+  const scroller = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(minutesNow()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // A range opens on the working day, whatever its all-day lane holds.
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = OPENING_HOUR * HOUR - 8;
+  }, [mode, ready]);
+
+  const current = items.find((item) => item.key === selected);
+  const keys = items.map((item) => item.key).join(" ");
+  useEffect(() => {
+    if (!ready || move || items.some((item) => item.key === selected)) return;
+    setSelected(firstChoice(items, today, minutesNow()));
+  }, [keys, ready, move]);
+
+  // Keeps what is selected, or being moved, in view.
+  useEffect(() => {
+    const id = move ? "cal-ghost" : selected ? `plan-${selected}` : null;
+    const element = id ? document.getElementById(id) : null;
+    if (element) reveal(element, scroller.current);
+  }, [selected, move?.to.day, move?.to.start, ready]);
+
+  const leaveDay = (day: string) => {
+    if (!range.days.includes(day)) props.onCursor(day);
+  };
+
+  const cancelMove = () => {
+    if (!move || move.saving) return;
+    setMove(null);
+    leaveDay(move.from.day);
+  };
+
+  const save = async () => {
+    if (!move || move.saving) return;
+    if (move.to.day === move.from.day && move.to.start === move.from.start) return cancelMove();
+    setMove({ ...move, saving: true });
+    setSelected(move.task.id);
+    await props.onMove(move.task, move.from, move.to);
+    setMove(null);
+  };
+
+  /** Starts a move of an item, or says why it stays. */
+  const grab = (item: Item | undefined, arrow?: Arrow) => {
+    if (!item) return;
+    const reason = fixedReason(item);
+    if (reason || item.kind !== "task") return props.onMessage(reason ?? "This cannot be moved.");
+    if (props.busy.has(item.task.id)) return;
+    const from = { day: item.day, start: item.start };
+    const to = arrow ? moved(from, arrow, item.day === today ? nextQuarter(minutesNow()) : null) : from;
+    setMove({ task: item.task, from, to, saving: false });
+    leaveDay(to.day);
+  };
+
+  const nudge = (arrow: Arrow) => {
+    if (!move || move.saving) return;
+    const to = moved(move.to, arrow, move.to.day === today ? nextQuarter(minutesNow()) : null);
+    setMove({ ...move, to });
+    leaveDay(to.day);
+  };
+
+  const unschedule = (item: Item | undefined) => {
+    if (!item) return;
+    const reason = fixedReason(item);
+    if (reason || item.kind !== "task") return props.onMessage(reason ?? "This cannot be moved.");
+    if (item.start === null) return props.onMessage("This task has no time.");
+    if (!props.busy.has(item.task.id)) void props.onMove(item.task, { day: item.day, start: item.start }, { day: item.day, start: null });
+  };
+
+  const turn = (direction: 1 | -1) => {
+    setSelected(null);
+    props.onCursor(addDays(cursor, direction * (mode === "day" ? 1 : 7)));
+  };
+
+  const goToday = () => {
+    setSelected(null);
+    props.onCursor(today);
+  };
+
+  const focusDay = current?.day ?? (range.days.includes(today) ? today : range.from);
+
+  const open = (item: Item) => {
+    if (item.kind === "task") props.onOpen(item.task.id);
+    else setDetail(item.key);
+  };
+
+  const shown = detail ? items.find((item) => item.key === detail) : undefined;
+
+  useImperativeHandle(props.ref, () => ({
+    moving: () => move !== null,
+    selectedRow: () => (current?.kind === "task" && !move ? current.task : undefined),
+    cancel: () => {
+      if (move) cancelMove();
+      else if (shown) setDetail(null);
+      else if (picking) setPicking(false);
+      else return false;
+      return true;
+    },
+    handle: (event) => {
+      const arrow = event.key.startsWith("Arrow") ? (event.key as Arrow) : null;
+      // A header button keeps Enter for itself.
+      const onControl = event.target instanceof HTMLButtonElement;
+      if (move) {
+        if (arrow) nudge(arrow);
+        else if (event.key === "Enter") void save();
+        else if (event.key === "u") setMove({ ...move, to: { ...move.to, start: null } });
+        return true;
+      }
+      if (shown) {
+        if (event.key === "Enter" && !onControl) {
+          setDetail(null);
+          if (shown.kind === "repeat") props.onOpen(shown.task.id);
+        } else return false;
+        return true;
+      }
+      if (event.key === "j" || event.key === "k") {
+        const index = items.findIndex((item) => item.key === selected);
+        const next = index < 0 ? 0 : index + (event.key === "j" ? 1 : -1);
+        const target = items[Math.max(0, Math.min(next, items.length - 1))];
+        if (target) setSelected(target.key);
+      } else if (arrow) {
+        if (current) grab(current, arrow);
+        else if (items[0]) setSelected(items[0].key);
+      } else if (event.key === "p") grab(current);
+      else if (event.key === "u") unschedule(current);
+      else if (event.key === "[") turn(-1);
+      else if (event.key === "]") turn(1);
+      else if (event.key === "t") goToday();
+      else if (event.key === "q") props.onAdd(focusDay);
+      else if (event.key === "a" && data && data.calendars.length > 0) setPicking(true);
+      else if (event.key === "Enter") {
+        if (onControl || !current) return false;
+        open(current);
+      } else if (current?.kind === "task") return props.onRowKey(event, current.task);
+      else if (current && ["c", "y", "s", "d", "m", "L", "F2", "1", "2", "3", "4"].includes(event.key)) props.onMessage(fixedReason(current)!);
+      else return false;
+      return true;
+    },
+  }));
+
+  const toggleCalendar = (id: string) => {
+    setHidden((before) => {
+      const next = new Set(before);
+      if (!next.delete(id)) next.add(id);
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify([...next]));
+      return next;
+    });
+  };
+
+  const feed = (id: string) => data?.calendars.find((calendar) => calendar.id === id);
+  const color = (item: Item) => (item.kind === "event" ? feed(item.event.calendarId)?.color ?? "#64748b" : taskColor(item.task));
+
+  const kindClass = (item: Item) => {
+    if (item.kind === "event") return item.event.free ? "event free" : "event";
+    if (item.kind === "repeat") return "repeat";
+    return item.task.completed ? "task done" : item.start !== null && !item.task.estimate ? "task noest" : "task";
+  };
+
+  const describe = (item: Item) => {
+    const parts = [item.start === null ? "Any time" : span(item.start, item.end!), dayLabel(item.day, { weekday: "long", month: "long", day: "numeric" })];
+    return `${title(item)}, ${parts.join(", ")}${item.kind === "repeat" ? ", coming date of a repeating task" : item.kind === "event" ? ", event" : ""}`;
+  };
+
+  const check = (item: Item) => item.kind === "task" && (
+    <button
+      type="button"
+      tabIndex={-1}
+      className="cal-check"
+      data-hue={PRIORITY_HUES[item.task.priority - 1]}
+      data-priority={item.task.priority}
+      aria-label={`${item.task.completed ? "Reopen" : "Complete"} ${item.task.title}`}
+      disabled={props.busy.has(item.task.id)}
+      onClick={(event) => {
+        event.stopPropagation();
+        props.onComplete(item.task);
+      }}
+    >
+      <Icon path={CHECK} />
+    </button>
+  );
+
+  const entry = (item: Item, className: string, style: CSSProperties, content: ReactNode) => (
+    <div
+      key={item.key}
+      id={`plan-${item.key}`}
+      role="button"
+      tabIndex={-1}
+      className={className}
+      style={style}
+      aria-label={describe(item)}
+      title={title(item)}
+      data-selected={(!move && item.key === selected) || undefined}
+      data-origin={(move && item.kind === "task" && item.task.id === move.task.id) || undefined}
+      data-busy={(item.kind !== "event" && props.busy.has(item.task.id)) || undefined}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => { if (!move) setSelected(item.key); }}
+      onDoubleClick={() => { if (!move) open(item); }}
+    >
+      {content}
+    </div>
+  );
+
+  const name = (item: Item) => (
+    <>
+      {title(item)}
+      {item.kind !== "event" && (item.kind === "repeat" || item.task.recurring) && " ↻"}
+    </>
+  );
+
+  const chip = (item: Item) => entry(
+    item,
+    `cal-chip ${kindClass(item)}`,
+    { "--c": color(item) } as CSSProperties,
+    <>
+      {check(item)}
+      <span>{name(item)}</span>
+    </>,
+  );
+
+  const laneItems = (day: string) => items.filter((item) => item.day === day && item.start === null);
+  const limit = LANE_ROWS[mode];
+  const laneOpen = expanded || range.days.some((day) => laneItems(day).findIndex((item) => item.key === selected) >= limit);
+
+  const blocks = (day: string) => {
+    const timed = items.filter((item) => item.day === day && item.start !== null);
+    const slots = columns(timed.map((item) => ({ key: item.key, start: item.start!, end: item.end! })));
+    return timed.map((item) => {
+      const slot = slots.get(item.key)!;
+      const height = Math.max(((item.end! - item.start!) / 60) * HOUR - 2, 19);
+      const narrow = mode === "week" && slot.columns > 1;
+      const short = height < 32;
+      const sub = item.kind === "event"
+        ? item.event.free ? "Free" : [span(item.start!, item.end!), mode === "day" ? item.event.location : null].filter(Boolean).join(" · ")
+        : [clock(item.start!), item.task.estimate ? minutesText(item.task.estimate) : null, mode === "day" ? item.task.project : null].filter(Boolean).join(" · ");
+      return entry(
+        item,
+        `cal-block ${kindClass(item)}${short ? " short" : ""}`,
+        {
+          "--c": color(item),
+          top: (item.start! / 60) * HOUR + 1,
+          height,
+          left: `calc(${(100 * slot.column) / slot.columns}% + 2px)`,
+          width: `calc(${100 / slot.columns}% - 4px)`,
+        } as CSSProperties,
+        <>
+          <div className="cal-block-title">
+            {!narrow && check(item)}
+            <span style={short ? undefined : { WebkitLineClamp: Math.max(1, Math.floor((height - (narrow ? 6 : 20)) / 14)) }}>{name(item)}</span>
+          </div>
+          {!short && !narrow && <small>{sub}</small>}
+        </>,
+      );
+    });
+  };
+
+  const ghost = move && (
+    move.to.start === null ? (
+      <div id="cal-ghost" className="cal-chip ghost"><span>{move.task.title}</span></div>
+    ) : (
+      <div
+        id="cal-ghost"
+        className="cal-block ghost"
+        style={{ top: (move.to.start / 60) * HOUR + 1, height: Math.max((length(move.task) / 60) * HOUR - 2, 32), left: 2, width: "calc(100% - 4px)" }}
+      >
+        <div className="cal-block-title"><span style={{ WebkitLineClamp: 1 }}>{move.task.title}</span></div>
+        <small>
+          {span(move.to.start, Math.min(1440, move.to.start + length(move.task)))}
+          {move.from.start !== null && ` · was ${clock(move.from.start)}`}
+        </small>
+      </div>
+    )
+  );
+
+  const total = plannedMinutes(items);
+  const week = isoWeek(range.from);
+  const summary = !ready
+    ? props.loading ? "Loading…" : ""
+    : mode === "week"
+      ? [`Week ${week.week}`, week.year, total > 0 ? `${minutesText(total)} planned` : null].filter(Boolean).join(" · ")
+      : [
+        range.from === today && props.done > 0 ? `${props.done} done` : null,
+        total > 0 ? `${minutesText(total)} of tasks` : null,
+        meetingMinutes(items) > 0 ? `${minutesText(meetingMinutes(items))} of meetings` : null,
+      ].filter(Boolean).join(" · ") || "Nothing planned";
+
+  const notes = ready ? [
+    data.eventsState === "failed" ? "Events of your other calendars could not be read." : null,
+    data.repeatsPartial ? "Some coming dates of repeating tasks are not shown." : null,
+    data.truncated ? "This range holds more than Buddy shows." : null,
+  ].filter(Boolean) : [];
+
+  const properties = (item: Item): [string, string][] => {
+    const when = item.start === null ? "Any time" : span(item.start, item.end!);
+    if (item.kind === "event") {
+      const { begins, ends, location, free, calendarId } = item.event;
+      const spans = begins.slice(0, 10) !== ends.slice(0, 10);
+      const days = spans ? `${formatDay(begins.slice(0, 10))} ${begins.slice(11)} – ${formatDay(ends.slice(0, 10))} ${ends.slice(11)}`.replace(/\s+/g, " ").trim() : null;
+      return [
+        ["When", days ?? `${formatDay(item.day)}, ${when.toLowerCase() === "any time" ? "all day" : when}`],
+        ...(location ? [["Where", location] as [string, string]] : []),
+        ["Calendar", feed(calendarId)?.name ?? "Calendar"],
+        ...(free ? [["Shown as", "Free"] as [string, string]] : []),
+      ];
+    }
+    const task = item.task;
+    return [
+      ["Do", `${formatDay(item.day)}${item.start === null ? "" : ` ${when}`}`],
+      ...(task.estimate ? [["Estimate", minutesText(task.estimate)] as [string, string]] : []),
+      ...(task.project ? [["Project", task.project] as [string, string]] : []),
+      ...(task.priority < 4 ? [["Priority", String(task.priority)] as [string, string]] : []),
+      ...(task.labels.length > 0 ? [["Labels", task.labels.map((label) => label.name).join(", ")] as [string, string]] : []),
+      ...(task.deadline ? [["Deadline", formatDay(task.deadline)] as [string, string]] : []),
+    ];
+  };
+
+  const heading = (item: Item) => (item.kind === "event" ? "Event" : item.kind === "repeat" ? "Coming date" : "Selected task");
+
+  const facts = (item: Item) => (
+    <>
+      <h2>{heading(item)}</h2>
+      <h3>{title(item)}</h3>
+      <dl>
+        {properties(item).map(([term, value]) => (
+          <div key={term}><dt>{term}</dt><dd>{value}</dd></div>
+        ))}
+      </dl>
+      {item.kind === "repeat" && <p>A repeating task. This date is shown ahead and cannot be changed here.</p>}
+      {item.kind === "event" && <p>Read-only. Edit it in its own calendar.</p>}
+    </>
+  );
+
+  const key = (does: string, ...names: string[]) => (
+    <span>{names.map((text) => <kbd key={text}>{text}</kbd>)} {does}</span>
+  );
+
+  return (
+    <main className="cal">
+      <header className="cal-head" data-tauri-drag-region>
+        <div className="cal-title" data-tauri-drag-region>
+          <h1 data-tauri-drag-region>{rangeTitle(mode, cursor)}</h1>
+          <p data-tauri-drag-region>
+            {summary}
+            {ready && props.late > 0 && range.days.includes(today) && <em>{props.late} late</em>}
+          </p>
+        </div>
+        <div className="cal-modes" role="group" aria-label="Calendar view">
+          {(["day", "week"] as const).map((item) => (
+            <button type="button" key={item} aria-pressed={mode === item} title={`${item === "day" ? "Day" : "Week"} (g ${item[0]})`} onClick={() => props.onMode(item)}>
+              {item === "day" ? "Day" : "Week"}
+            </button>
+          ))}
+        </div>
+        <div className="cal-step">
+          <button type="button" aria-label={`Previous ${mode}`} title={`Previous ${mode} ([)`} onClick={() => turn(-1)}><Icon path="M12 5.500 7.500 10l4.500 4.500" /></button>
+          <button type="button" className="cal-today" title="Today (t)" onClick={goToday}>Today</button>
+          <button type="button" aria-label={`Next ${mode}`} title={`Next ${mode} (])`} onClick={() => turn(1)}><Icon path="M8 5.500 12.500 10 8 14.500" /></button>
+        </div>
+        {data && data.calendars.length > 0 && (
+          <button type="button" className="cal-icon" aria-label="Calendars" title="Calendars (a)" aria-expanded={picking} onClick={() => setPicking(!picking)}>
+            <Icon path="M10 6.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7ZM2.500 10s2.700-5 7.500-5 7.500 5 7.500 5-2.700 5-7.500 5-7.500-5-7.500-5Z" />
+          </button>
+        )}
+        {props.actions}
+      </header>
+
+      {picking && data && (
+        <>
+          <div className="planner-shade" onMouseDown={() => setPicking(false)} />
+          <div
+            className="toolbar-popover cal-calendars"
+            role="dialog"
+            aria-label="Calendars"
+            onKeyDown={(event) => {
+              event.stopPropagation();
+              if (event.key === "Escape") setPicking(false);
+              else arrowFocus(event);
+            }}
+          >
+            <p className="popover-title">Show on this computer</p>
+            {data.calendars.map((calendar, index) => (
+              <button
+                type="button"
+                key={calendar.id}
+                className="toolbar-item"
+                autoFocus={index === 0}
+                aria-pressed={!hidden.has(calendar.id)}
+                onClick={() => toggleCalendar(calendar.id)}
+              >
+                <i style={calendar.color ? { background: calendar.color } : undefined} />
+                <span>{calendar.name}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {props.alert}
+      {notes.length > 0 && <p className="cal-note" role="status">{notes.join(" ")}</p>}
+
+      <div className="cal-body" data-mode={mode} style={{ "--n": range.days.length } as CSSProperties}>
+        <div className="cal-main">
+          <div className="cal-scroll" ref={scroller}>
+            <div className="cal-top">
+              <div className="cal-columns cal-days">
+                <span />
+                {range.days.map((day) => {
+                  const planned = plannedMinutes(items.filter((item) => item.day === day));
+                  return (
+                    <button
+                      type="button"
+                      key={day}
+                      className="cal-day"
+                      tabIndex={mode === "day" ? -1 : 0}
+                      data-today={day === today || undefined}
+                      data-past={day < today || undefined}
+                      onClick={() => {
+                        props.onCursor(day);
+                        props.onMode("day");
+                      }}
+                    >
+                      {dayLabel(day, { weekday: "short" })}
+                      <b>{Number(day.slice(8))}</b>
+                      {mode === "week" && planned > 0 && <small>{minutesText(planned)}</small>}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="cal-columns cal-lane" data-open={laneOpen || undefined}>
+                <span>Any time</span>
+                {range.days.map((day) => {
+                  const all = laneItems(day);
+                  const visible = laneOpen ? all : all.slice(0, limit);
+                  return (
+                    <div key={day}>
+                      {visible.map(chip)}
+                      {all.length > visible.length && <button type="button" className="cal-more" onClick={() => setExpanded(true)}>+{all.length - visible.length} more</button>}
+                      {expanded && all.length > limit && <button type="button" className="cal-more" onClick={() => setExpanded(false)}>Show less</button>}
+                      {move && move.to.day === day && move.to.start === null && ghost}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="cal-columns cal-grid" style={{ height: 24 * HOUR }}>
+              <div className="cal-hours">
+                {Array.from({ length: 23 }, (_, index) => <span key={index} style={{ top: (index + 1) * HOUR }}>{clock((index + 1) * 60)}</span>)}
+              </div>
+              {range.days.map((day) => (
+                <div key={day} className="cal-column" data-today={day === today || undefined} data-past={day < today || undefined}>
+                  {blocks(day)}
+                  {move && move.to.day === day && move.to.start !== null && ghost}
+                  {day === today && <div className="cal-now" style={{ top: (now / 60) * HOUR }} aria-hidden="true" />}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        {mode === "day" && (
+          <aside className="cal-side">
+            {current ? facts(current) : <p>{ready ? "Nothing on this day. Press q to add a task." : ""}</p>}
+            {current?.kind === "task" && !fixedReason(current) && (
+              <div className="cal-side-keys">
+                <span>15 minutes <span><kbd>↑</kbd> <kbd>↓</kbd></span></span>
+                <span>One day <span><kbd>←</kbd> <kbd>→</kbd></span></span>
+                <span>Remove the time <kbd>u</kbd></span>
+                <span>Pick a date <kbd>s</kbd></span>
+              </div>
+            )}
+          </aside>
+        )}
+      </div>
+
+      {move ? (
+        <footer className="cal-hints moving" role="status">
+          <strong>{move.saving ? "Saving…" : `Moving to ${placeText(move.to)}`}</strong>
+          <span className="cal-space" />
+          <button type="button" onClick={() => void save()}><kbd>Enter</kbd> Save</button>
+          <button type="button" onClick={cancelMove}><kbd>Esc</kbd> Cancel</button>
+        </footer>
+      ) : (
+        <footer className="cal-hints">
+          {key("Select", "j", "k")}
+          {current && !fixedReason(current) && key("Move", "←", "↑", "↓", "→")}
+          {current && key("Open", "Enter")}
+          {current?.kind === "task" && key(current.task.completed ? "Reopen" : "Complete", "c")}
+          {key("Add here", "q")}
+          <span className="cal-space" />
+          {key(mode === "day" ? "Day" : "Week", "[", "]")}
+          {key("Today", "t")}
+          {key("All keys", "?")}
+        </footer>
+      )}
+
+      {shown && (
+        <div className="shortcut-shade" onMouseDown={(event) => { if (event.target === event.currentTarget) setDetail(null); }}>
+          <div className="cal-card" role="dialog" aria-label={heading(shown)}>
+            {facts(shown)}
+            <div className="cal-card-actions">
+              <button type="button" onClick={() => setDetail(null)}>Close <kbd>Esc</kbd></button>
+              {shown.kind === "repeat" && (
+                <>
+                  <button type="button" onClick={() => props.onOpenInWeb(shown.task.id)}>Open in OpenTodo</button>
+                  <button type="button" className="cal-card-main" onClick={() => { setDetail(null); props.onOpen(shown.task.id); }}>Open the series <kbd>Enter</kbd></button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

@@ -6,7 +6,7 @@ Buddy for OpenTodo is an unofficial companion for [OpenTodo](https://open-todo.a
 
 1. [Getting started](getting-started.md): install, create a token, connect, upgrade, uninstall.
 2. [Quick Add and notes](quick-add.md): capture tasks and notes, commands, search.
-3. [Planner and tasks](planner.md): Today, Upcoming, Inbox, and the task screen.
+3. [Planner and tasks](planner.md): Today, Upcoming, Calendar, Inbox, and the task screen.
 4. [Keyboard](keyboard.md): every shortcut.
 5. [Timers, reminders, and tray](timers-reminders-tray.md).
 6. [Settings and privacy](settings-and-privacy.md).

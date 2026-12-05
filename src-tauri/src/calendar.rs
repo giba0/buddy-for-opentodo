@@ -1,0 +1,635 @@
+//! The Day and Week calendar of the Planner: this user's dated tasks, the
+//! read-only events of their other calendars, and the coming dates of repeating
+//! tasks as the server computes them. Read on demand and never stored.
+
+use std::collections::HashMap;
+
+use chrono::{
+    DateTime, Duration, Local, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike,
+};
+use chrono_tz::Tz;
+use serde::Serialize;
+use serde_json::{json, Value};
+
+use crate::{
+    opentodo_api::{self, CaptureSuggestions},
+    planner::{self, Row},
+};
+
+const MAX_RANGE_DAYS: i64 = 7;
+const MAX_TASKS: usize = 600;
+const MAX_EVENTS: usize = 600;
+/// Each repeating task costs one request.
+const MAX_SERIES: usize = 40;
+const SERIES_AT_ONCE: usize = 4;
+const MAX_TEXT_CHARS: usize = 300;
+/// A block without a length of its own, as in OpenTodo.
+const DEFAULT_MINUTES: i64 = 30;
+const DAY_MINUTES: u32 = 24 * 60;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Range {
+    from: NaiveDate,
+    to: NaiveDate,
+}
+
+impl Range {
+    pub fn parse(from: &str, to: &str) -> Result<Self, String> {
+        let range = parse_date(from)
+            .zip(parse_date(to))
+            .map(|(from, to)| Self { from, to });
+        range
+            .filter(|range| (0..MAX_RANGE_DAYS).contains(&(range.to - range.from).num_days()))
+            .ok_or_else(|| "The calendar range is invalid.".into())
+    }
+
+    fn contains(&self, day: NaiveDate) -> bool {
+        (self.from..=self.to).contains(&day)
+    }
+}
+
+/// A task on a day of the range, at its local time when it has one.
+#[derive(Debug, Serialize)]
+pub struct Entry {
+    #[serde(flatten)]
+    row: Row,
+    day: String,
+    /// Minutes after local midnight.
+    start: Option<u32>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Event {
+    key: String,
+    day: String,
+    /// Absent for an event that fills the day.
+    start: Option<u32>,
+    end: Option<u32>,
+    title: String,
+    location: Option<String>,
+    calendar_id: String,
+    free: bool,
+    /// The whole event in local time, for its details.
+    begins: String,
+    ends: String,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Feed {
+    id: String,
+    name: String,
+    color: Option<String>,
+}
+
+#[derive(Debug, Default, Serialize, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum EventsState {
+    #[default]
+    Ready,
+    /// The server offers no calendar feeds.
+    Off,
+    Failed,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Calendar {
+    from: String,
+    to: String,
+    tasks: Vec<Entry>,
+    events: Vec<Event>,
+    repeats: Vec<Entry>,
+    calendars: Vec<Feed>,
+    events_state: EventsState,
+    /// Some coming dates of repeating tasks could not be listed.
+    repeats_partial: bool,
+    /// Tasks or events left out to keep the list bounded.
+    truncated: bool,
+}
+
+impl Calendar {
+    pub fn task_ids(&self) -> impl Iterator<Item = String> + '_ {
+        self.tasks
+            .iter()
+            .chain(&self.repeats)
+            .map(|entry| entry.row.id.clone())
+    }
+}
+
+fn parse_date(value: &str) -> Option<NaiveDate> {
+    (value.len() == 10)
+        .then(|| NaiveDate::parse_from_str(value, "%Y-%m-%d").ok())
+        .flatten()
+}
+
+fn parse_time(value: &str) -> Option<NaiveTime> {
+    NaiveTime::parse_from_str(value.get(..5)?, "%H:%M").ok()
+}
+
+fn date_text(day: NaiveDate) -> String {
+    day.format("%Y-%m-%d").to_string()
+}
+
+/// The first instant a local time stands for; a time skipped by a clock change
+/// counts as the hour after it.
+fn instant<Z: TimeZone>(zone: &Z, local: NaiveDateTime) -> Option<DateTime<Z>> {
+    match zone.from_local_datetime(&local) {
+        LocalResult::Single(at) | LocalResult::Ambiguous(at, _) => Some(at),
+        LocalResult::None => zone
+            .from_local_datetime(&(local + Duration::hours(1)))
+            .earliest(),
+    }
+}
+
+/// A date and time written for `tz` (floating without one) as they read in `target`.
+fn shown_in<Z: TimeZone>(local: NaiveDateTime, tz: Option<&str>, target: &Z) -> NaiveDateTime {
+    tz.and_then(|name| name.parse::<Tz>().ok())
+        .and_then(|zone| instant(&zone, local))
+        .map_or(local, |at| at.with_timezone(target).naive_local())
+}
+
+/// The day and time of a `{date, time?, tz?}` value as read in `target`.
+fn moment<Z: TimeZone>(value: &Value, target: &Z) -> Option<(NaiveDate, Option<NaiveTime>)> {
+    let text = |key: &str| value.get(key).and_then(Value::as_str);
+    let date = parse_date(text("date")?)?;
+    match text("time").and_then(parse_time) {
+        Some(time) => {
+            let shown = shown_in(date.and_time(time), text("tz"), target);
+            Some((shown.date(), Some(shown.time())))
+        }
+        None => Some((date, None)),
+    }
+}
+
+fn minutes(time: NaiveTime) -> u32 {
+    time.hour() * 60 + time.minute()
+}
+
+/// The `due` to write when a task is placed on a local day and time. A task kept
+/// in a time zone stays in it, and one without a time loses its zone.
+pub fn due_for<Z: TimeZone>(
+    current: Option<&Value>,
+    date: &str,
+    time: Option<&str>,
+    local: &Z,
+) -> Result<Value, String> {
+    let day = parse_date(date).ok_or("That is not a valid date.")?;
+    let mut due = current
+        .filter(|due| due.is_object())
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    let had_time = due.get("time").is_some_and(Value::is_string);
+    let zone = due
+        .get("tz")
+        .and_then(Value::as_str)
+        .filter(|_| had_time)
+        .and_then(|name| name.parse::<Tz>().ok());
+    let fields = due.as_object_mut().ok_or("The date is invalid.")?;
+    let Some(time) = time else {
+        fields.remove("time");
+        fields.remove("tz");
+        fields.insert("date".into(), json!(date_text(day)));
+        return Ok(due);
+    };
+    let time = (time.len() == 5)
+        .then(|| parse_time(time))
+        .flatten()
+        .ok_or("The time is invalid.")?;
+    let mut written = day.and_time(time);
+    match zone {
+        Some(zone) => {
+            if let Some(at) = instant(local, written) {
+                written = at.with_timezone(&zone).naive_local();
+            }
+        }
+        None if !had_time => {
+            fields.remove("tz");
+        }
+        None => {}
+    }
+    fields.insert("date".into(), json!(date_text(written.date())));
+    fields.insert("time".into(), json!(written.format("%H:%M").to_string()));
+    Ok(due)
+}
+
+fn list<'a>(response: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
+    response
+        .get(key)
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+}
+
+/// This user's tasks whose do date falls in the range, completed ones included.
+fn entries<Z: TimeZone>(
+    tasks: &Value,
+    user_id: &str,
+    range: Range,
+    suggestions: &CaptureSuggestions,
+    local: &Z,
+) -> Vec<Entry> {
+    let mut found: Vec<Entry> = list(tasks, "tasks")
+        .filter(|task| planner::is_mine(task, user_id))
+        .filter_map(|task| {
+            let (day, time) = moment(task.get("due")?, local)?;
+            range.contains(day).then_some(())?;
+            Some(Entry {
+                row: planner::row(task, suggestions)?,
+                day: date_text(day),
+                start: time.map(minutes),
+            })
+        })
+        .collect();
+    found.sort_by(|a, b| (&a.day, a.start, &a.row.id).cmp(&(&b.day, b.start, &b.row.id)));
+    found
+}
+
+fn bounded(value: Option<&Value>) -> Option<String> {
+    let text = value?.as_str()?.trim();
+    (!text.is_empty()).then(|| text.chars().take(MAX_TEXT_CHARS).collect())
+}
+
+fn feeds(response: &Value) -> Vec<Feed> {
+    list(response, "subscriptions")
+        .filter(|feed| feed.get("enabled") != Some(&Value::Bool(false)))
+        .filter_map(|feed| {
+            Some(Feed {
+                id: bounded(feed.get("id"))?,
+                name: bounded(feed.get("name")).unwrap_or_else(|| "Calendar".into()),
+                color: bounded(feed.get("color")).filter(|color| {
+                    color.len() == 7
+                        && color.starts_with('#')
+                        && color[1..].bytes().all(|byte| byte.is_ascii_hexdigit())
+                }),
+            })
+        })
+        .take(64)
+        .collect()
+}
+
+/// One piece for each day of the range an event covers. All-day ends are exclusive.
+fn pieces<Z: TimeZone>(event: &Value, index: usize, range: Range, local: &Z) -> Option<Vec<Event>> {
+    let (first_day, first_time) = moment(event.get("start")?, local)?;
+    let (end_day, end_time) = event
+        .get("end")
+        .and_then(|end| moment(end, local))
+        .unwrap_or((first_day, None));
+    let all_day = event.get("allDay") == Some(&Value::Bool(true)) || first_time.is_none();
+    let (begins, ends, last_day, times) = if all_day {
+        let last = end_day.pred_opt()?.max(first_day);
+        (date_text(first_day), date_text(last), last, None)
+    } else {
+        let start = first_day.and_time(first_time?);
+        let given = end_time.map(|time| end_day.and_time(time));
+        let end = given
+            .filter(|end| *end > start)
+            .unwrap_or_else(|| start + Duration::minutes(DEFAULT_MINUTES));
+        // Ending at midnight does not reach into the next day.
+        let last = (end - Duration::minutes(1)).date();
+        let text = |at: NaiveDateTime| at.format("%Y-%m-%d %H:%M").to_string();
+        (text(start), text(end), last, Some((start, end)))
+    };
+    let title = bounded(event.get("summary")).unwrap_or_else(|| "Busy".into());
+    let location = bounded(event.get("location"));
+    let calendar_id = bounded(event.get("subscriptionId"))?;
+    let free = event.get("free") == Some(&Value::Bool(true));
+    let mut day = first_day.max(range.from);
+    let mut found = Vec::new();
+    while day <= last_day.min(range.to) {
+        let (mut start, mut end) = (None, None);
+        if let Some((from, until)) = times {
+            let low = if from.date() == day {
+                minutes(from.time())
+            } else {
+                0
+            };
+            let high = if until.date() == day {
+                minutes(until.time())
+            } else {
+                DAY_MINUTES
+            };
+            // A day covered from end to end reads as an all-day event.
+            if (low, high) != (0, DAY_MINUTES) {
+                (start, end) = (Some(low), Some(high));
+            }
+        }
+        found.push(Event {
+            key: format!("e{index}-{}", date_text(day)),
+            day: date_text(day),
+            start,
+            end,
+            title: title.clone(),
+            location: location.clone(),
+            calendar_id: calendar_id.clone(),
+            free,
+            begins: begins.clone(),
+            ends: ends.clone(),
+        });
+        day = day.succ_opt()?;
+    }
+    Some(found)
+}
+
+fn events<Z: TimeZone>(response: &Value, range: Range, local: &Z) -> (Vec<Feed>, Vec<Event>) {
+    let feeds = feeds(response);
+    let mut found: Vec<Event> = list(response, "events")
+        .enumerate()
+        .filter_map(|(index, event)| pieces(event, index, range, local))
+        .flatten()
+        .filter(|event| feeds.iter().any(|feed| feed.id == event.calendar_id))
+        .collect();
+    found.sort_by(|a, b| {
+        (&a.day, a.start, a.end, &a.title).cmp(&(&b.day, b.start, b.end, &b.title))
+    });
+    (feeds, found)
+}
+
+/// Open repeating tasks that may have coming dates inside the range, nearest first.
+fn series(
+    tasks: &Value,
+    user_id: &str,
+    range: Range,
+    today: NaiveDate,
+    suggestions: &CaptureSuggestions,
+) -> Vec<Row> {
+    if range.to < today {
+        return Vec::new();
+    }
+    let mut found: Vec<(NaiveDate, Row)> = list(tasks, "tasks")
+        .filter(|task| planner::is_mine(task, user_id))
+        .filter_map(|task| {
+            let day = parse_date(task.get("due")?.get("date")?.as_str()?)?;
+            let row = planner::row(task, suggestions)?;
+            // A zone can move a date by a day.
+            (row.recurring && !row.completed && day <= range.to + Duration::days(1))
+                .then_some((day, row))
+        })
+        .collect();
+    found.sort_by(|a, b| (a.0, &a.1.id).cmp(&(b.0, &b.1.id)));
+    found.into_iter().map(|(_, row)| row).collect()
+}
+
+/// The dates the server projects for a series. Dates with a record of their own
+/// are tasks already, and the current one is the series itself.
+fn projected<Z: TimeZone>(
+    response: &Value,
+    row: &Row,
+    range: Range,
+    today: NaiveDate,
+    local: &Z,
+) -> Vec<Entry> {
+    list(response, "occurrences")
+        .filter(|occurrence| occurrence.get("state").and_then(Value::as_str) == Some("projected"))
+        .filter_map(|occurrence| {
+            let (day, time) = moment(occurrence, local)?;
+            (range.contains(day) && day >= today).then(|| Entry {
+                row: row.clone(),
+                day: date_text(day),
+                start: time.map(minutes),
+            })
+        })
+        .take(MAX_RANGE_DAYS as usize)
+        .collect()
+}
+
+async fn read_repeats(
+    server_origin: &str,
+    token: &str,
+    series: Vec<Row>,
+    range: Range,
+    today: NaiveDate,
+) -> (Vec<Entry>, bool) {
+    let mut partial = series.len() > MAX_SERIES;
+    let series: Vec<Row> = series.into_iter().take(MAX_SERIES).collect();
+    // A day either side, for series kept in another zone.
+    let from = date_text(range.from.max(today) - Duration::days(1));
+    let to = date_text(range.to + Duration::days(1));
+    let mut found = Vec::new();
+    for group in series.chunks(SERIES_AT_ONCE) {
+        let requests: Vec<_> = group
+            .iter()
+            .map(|row| {
+                let (origin, token, id) =
+                    (server_origin.to_owned(), token.to_owned(), row.id.clone());
+                let (from, to) = (from.clone(), to.clone());
+                tauri::async_runtime::spawn(async move {
+                    opentodo_api::list_occurrences(&origin, &token, &id, &from, &to).await
+                })
+            })
+            .collect();
+        for (row, request) in group.iter().zip(requests) {
+            match request.await {
+                Ok(Ok(response)) => {
+                    found.extend(projected(&response, row, range, today, &Local));
+                }
+                _ => partial = true,
+            }
+        }
+    }
+    found.sort_by(|a, b| (&a.day, a.start, &a.row.id).cmp(&(&b.day, b.start, &b.row.id)));
+    (found, partial)
+}
+
+/// Builds the calendar around a task list already read. Events and coming dates
+/// that cannot be read are reported, never fatal.
+pub async fn load(
+    server_origin: &str,
+    token: &str,
+    user_id: &str,
+    range: Range,
+    today: NaiveDate,
+    tasks: &Value,
+    suggestions: &CaptureSuggestions,
+) -> Calendar {
+    let before = date_text(range.from - Duration::days(1));
+    let after = date_text(range.to + Duration::days(1));
+    let repeating = series(tasks, user_id, range, today, suggestions);
+    let (feed_response, (repeats, repeats_partial)) = tokio::join!(
+        opentodo_api::list_calendar_events(server_origin, token, &before, &after),
+        read_repeats(server_origin, token, repeating, range, today),
+    );
+    let (events_state, (calendars, mut events)) = match feed_response {
+        Ok(Some(response)) => (EventsState::Ready, events(&response, range, &Local)),
+        Ok(None) => (EventsState::Off, Default::default()),
+        Err(_) => (EventsState::Failed, Default::default()),
+    };
+    let mut tasks = entries(tasks, user_id, range, suggestions, &Local);
+    let truncated = tasks.len() > MAX_TASKS || events.len() > MAX_EVENTS;
+    tasks.truncate(MAX_TASKS);
+    events.truncate(MAX_EVENTS);
+    // A moved or edited date is a task of its own; it is not drawn twice.
+    let mut taken: HashMap<(&str, &str), ()> = HashMap::new();
+    for entry in &tasks {
+        taken.insert((&entry.row.id, &entry.day), ());
+    }
+    let repeats = repeats
+        .into_iter()
+        .filter(|entry| !taken.contains_key(&(entry.row.id.as_str(), entry.day.as_str())))
+        .collect();
+    Calendar {
+        from: date_text(range.from),
+        to: date_text(range.to),
+        tasks,
+        events,
+        repeats,
+        calendars,
+        events_state,
+        repeats_partial,
+        truncated,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{FixedOffset, NaiveDate};
+    use serde_json::json;
+
+    use super::{due_for, entries, events, projected, series, Range};
+    use crate::opentodo_api::CaptureSuggestions;
+
+    fn suggestions() -> CaptureSuggestions {
+        CaptureSuggestions {
+            projects: Vec::new(),
+            labels: Vec::new(),
+        }
+    }
+
+    /// UTC-3 all year, whatever machine runs the tests.
+    fn local() -> FixedOffset {
+        FixedOffset::west_opt(3 * 3600).unwrap()
+    }
+
+    fn week() -> Range {
+        Range::parse("2026-11-30", "2026-12-06").unwrap()
+    }
+
+    fn day(day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 12, day).unwrap()
+    }
+
+    #[test]
+    fn accepts_up_to_a_week() {
+        assert!(Range::parse("2026-12-04", "2026-12-04").is_ok());
+        for (from, to) in [
+            ("2026-12-04", "2026-12-03"),
+            ("2026-12-01", "2026-12-08"),
+            ("soon", "2026-12-08"),
+        ] {
+            assert!(Range::parse(from, to).is_err(), "{from} {to}");
+        }
+    }
+
+    #[test]
+    fn places_tasks_by_their_local_do_date() {
+        let list = json!({ "tasks": [
+            { "id": "zoned", "title": "Call", "due": { "date": "2026-12-05", "time": "01:00", "tz": "Europe/Zurich" } },
+            { "id": "floating", "title": "Run", "due": { "date": "2026-12-04", "time": "07:30" } },
+            { "id": "dated", "title": "Pay", "due": { "date": "2026-12-04" }, "completed_at": 5 },
+            { "id": "deadline", "title": "Only a deadline", "deadline": "2026-12-04" },
+            { "id": "later", "title": "Later", "due": { "date": "2026-12-20" } },
+            { "id": "theirs", "title": "Theirs", "assignee_id": "other", "due": { "date": "2026-12-04" } },
+            { "id": "skipped", "title": "Skipped", "skipped": true, "due": { "date": "2026-12-04" } },
+        ] });
+        let found = entries(&list, "me", week(), &suggestions(), &local());
+        let placed: Vec<_> = found
+            .iter()
+            .map(|entry| (entry.row.id.as_str(), entry.day.as_str(), entry.start))
+            .collect();
+        assert_eq!(
+            placed,
+            [
+                ("dated", "2026-12-04", None),
+                ("floating", "2026-12-04", Some(450)),
+                ("zoned", "2026-12-04", Some(21 * 60)),
+            ]
+        );
+    }
+
+    #[test]
+    fn splits_events_into_days() {
+        let response = json!({
+            "subscriptions": [
+                { "id": "a", "name": "Family", "color": "#ea580c", "enabled": true },
+                { "id": "off", "name": "Off", "color": "red", "enabled": false },
+            ],
+            "events": [
+                { "subscriptionId": "a", "summary": "Visit", "allDay": true,
+                  "start": { "date": "2026-12-05" }, "end": { "date": "2026-12-07" } },
+                { "subscriptionId": "a", "summary": "Night", "free": true,
+                  "start": { "date": "2026-12-01", "time": "23:00" }, "end": { "date": "2026-12-02", "time": "01:00" } },
+                { "subscriptionId": "a", "summary": "Abroad",
+                  "start": { "date": "2026-12-03", "time": "12:00", "tz": "UTC" }, "end": { "date": "2026-12-03", "time": "13:00", "tz": "UTC" } },
+                { "subscriptionId": "off", "summary": "Hidden", "start": { "date": "2026-12-03" }, "end": { "date": "2026-12-04" } },
+            ],
+        });
+        let (feeds, found) = events(&response, week(), &local());
+        assert_eq!(feeds.len(), 1);
+        let placed: Vec<_> = found
+            .iter()
+            .map(|event| {
+                (
+                    event.title.as_str(),
+                    event.day.as_str(),
+                    event.start,
+                    event.end,
+                )
+            })
+            .collect();
+        assert_eq!(
+            placed,
+            [
+                ("Night", "2026-12-01", Some(1380), Some(1440)),
+                ("Night", "2026-12-02", Some(0), Some(60)),
+                ("Abroad", "2026-12-03", Some(540), Some(600)),
+                ("Visit", "2026-12-05", None, None),
+                ("Visit", "2026-12-06", None, None),
+            ]
+        );
+        assert_eq!(found[3].ends, "2026-12-06");
+    }
+
+    #[test]
+    fn draws_only_projected_dates_from_today() {
+        let list = json!({ "tasks": [
+            { "id": "s", "title": "Study", "recurrence": "every day", "due": { "date": "2026-12-04", "time": "18:00" } },
+            { "id": "far", "title": "Far", "recurrence": "every day", "due": { "date": "2026-12-20" } },
+            { "id": "once", "title": "Once", "due": { "date": "2026-12-04" } },
+        ] });
+        let found = series(&list, "me", week(), day(4), &suggestions());
+        assert_eq!(found.len(), 1);
+        assert!(series(&list, "me", week(), day(10), &suggestions()).is_empty());
+        let response = json!({ "occurrences": [
+            { "date": "2026-12-04", "time": "18:00", "state": "current" },
+            { "date": "2026-12-05", "time": "18:00", "state": "projected" },
+            { "date": "2026-12-06", "state": "skipped" },
+            { "date": "2026-12-09", "state": "projected" },
+        ] });
+        let coming = projected(&response, &found[0], week(), day(4), &local());
+        assert_eq!(coming.len(), 1);
+        assert_eq!(
+            (coming[0].day.as_str(), coming[0].start),
+            ("2026-12-05", Some(1080))
+        );
+    }
+
+    #[test]
+    fn keeps_a_zoned_task_in_its_zone() {
+        let zoned = json!({ "date": "2026-12-04", "time": "13:00", "tz": "UTC" });
+        assert_eq!(
+            due_for(Some(&zoned), "2026-12-04", Some("22:30"), &local()).unwrap(),
+            json!({ "date": "2026-12-05", "time": "01:30", "tz": "UTC" })
+        );
+        assert_eq!(
+            due_for(Some(&zoned), "2026-12-06", None, &local()).unwrap(),
+            json!({ "date": "2026-12-06" })
+        );
+        let dated = json!({ "date": "2026-12-04", "tz": "UTC" });
+        assert_eq!(
+            due_for(Some(&dated), "2026-12-04", Some("09:00"), &local()).unwrap(),
+            json!({ "date": "2026-12-04", "time": "09:00" })
+        );
+        assert!(due_for(None, "2026-12-04", Some("25:00"), &local()).is_err());
+        assert!(due_for(None, "soon", None, &local()).is_err());
+    }
+}

@@ -372,6 +372,7 @@ export function QuickAddPalette() {
   }, []);
 
   const plannerView = useRef<PlannerView>("today");
+  const caretAtStart = useRef(false);
   const cardRef = useRef<HTMLElement>(null);
   const barSize = useRef({ width: 732, height: 148 });
   const growFrom = useRef<string | null>(null);
@@ -678,6 +679,16 @@ export function QuickAddPalette() {
     goPage("planner");
   }
 
+  /** Back to the bar, with a day already on an empty line. */
+  function addOn(day?: string) {
+    if (day && !line.trim()) {
+      applyLine(` ${day}`);
+      setCaret(0);
+      caretAtStart.current = true;
+    }
+    goPage(null);
+  }
+
   function runCommand(command: PaletteCommand, rest: string) {
     resetTask();
     setStatus("");
@@ -686,7 +697,7 @@ export function QuickAddPalette() {
     else if (command.id === "find") setSearchStart(rest);
     else if (command.id === "stop") void stopTimer();
     else if (command.id === "planner" || command.id === "today") openPlanner("today");
-    else if (command.id === "upcoming" || command.id === "inbox") openPlanner(command.id);
+    else if (command.id === "upcoming" || command.id === "inbox" || command.id === "day" || command.id === "week") openPlanner(command.id);
     else if (command.id === "settings") goPage("settings");
     else if (rest) applyLine(rest);
   }
@@ -704,6 +715,9 @@ export function QuickAddPalette() {
     if (page !== null || noteTitle !== null || searchStart !== null || trayTask !== null || !refocusAfterNote.current) return;
     refocusAfterNote.current = false;
     inputRef.current?.focus();
+    // The title is typed in front of the day.
+    if (caretAtStart.current) inputRef.current?.setSelectionRange(0, 0);
+    caretAtStart.current = false;
   }, [noteTitle, page, searchStart, trayTask]);
 
   useEffect(() => {
@@ -914,7 +928,7 @@ export function QuickAddPalette() {
               pinned={pinned}
               onTogglePin={() => changePin(!pinned)}
               onUnsaved={reportUnsaved}
-              onQuickAdd={() => goPage(null)}
+              onQuickAdd={addOn}
               onSettings={() => goPage("settings")}
               onClose={() => void dismiss()}
             />

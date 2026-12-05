@@ -1,4 +1,4 @@
-export type PaletteCommandId = "note" | "find" | "timer" | "stop" | "planner" | "today" | "upcoming" | "inbox" | "settings";
+export type PaletteCommandId = "note" | "find" | "timer" | "stop" | "planner" | "today" | "upcoming" | "day" | "week" | "inbox" | "settings";
 
 export type PaletteCommand = {
   id: PaletteCommandId;
@@ -16,9 +16,11 @@ export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
   { id: "find", alias: "f", name: "Find", hint: "Search your tasks" },
   { id: "timer", alias: "t", name: "Timer", hint: "Time a task of yours, or a new one" },
   { id: "stop", alias: "s", name: "Stop", hint: "Stop the running timer", confirm: true },
-  { id: "planner", alias: "p", name: "Planner", hint: "Today, upcoming, and inbox", confirm: true },
+  { id: "planner", alias: "p", name: "Planner", hint: "Today, upcoming, calendar, and inbox", confirm: true },
   { id: "today", alias: "gt", name: "Today", hint: "Go to Today", confirm: true, goTo: true },
   { id: "upcoming", alias: "gu", name: "Upcoming", hint: "Go to Upcoming", confirm: true, goTo: true },
+  { id: "day", alias: "gd", name: "Day", hint: "Go to the calendar day", confirm: true, goTo: true },
+  { id: "week", alias: "gw", name: "Week", hint: "Go to the calendar week", confirm: true, goTo: true },
   { id: "inbox", alias: "gi", name: "Inbox", hint: "Go to the Inbox", confirm: true, goTo: true },
   { id: "settings", alias: "gs", name: "Settings", hint: "Go to Settings", confirm: true, goTo: true },
 ];

@@ -1,5 +1,5 @@
-//! The Planner page of the floating window: today, upcoming, and inbox tasks. The
-//! list is read when the page asks, held only in memory, sent to that window
+//! The Planner page of the floating window: today, upcoming, and inbox tasks, and
+//! the calendar. What it shows is read when the page asks, held only in memory, sent to that window
 //! alone, and released when it is dismissed.
 
 use std::{collections::HashSet, sync::Mutex};
@@ -9,7 +9,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
-use crate::{account, desktop, opentodo_api, timer, AppState};
+use crate::{account, calendar, desktop, opentodo_api, timer, AppState};
 
 const MAX_ROWS: usize = 300;
 const MAX_ROW_LABELS: usize = 8;
@@ -25,8 +25,8 @@ struct Listed {
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Row {
-    id: String,
+pub struct Row {
+    pub id: String,
     title: String,
     priority: u64,
     /// The day the task belongs to: its do date or deadline, whichever is first.
@@ -34,10 +34,10 @@ struct Row {
     time: Option<String>,
     due: Option<String>,
     deadline: Option<String>,
-    recurring: bool,
+    pub recurring: bool,
     subtask: bool,
     has_description: bool,
-    completed: bool,
+    pub completed: bool,
     project: Option<String>,
     project_color: Option<String>,
     labels: Vec<Tag>,
@@ -76,6 +76,7 @@ pub struct PlannerData {
     sections: Sections,
     suggestions: opentodo_api::CaptureSuggestions,
     timer: Option<timer::Running>,
+    calendar: Option<calendar::Calendar>,
 }
 
 fn parse_day(value: Option<&Value>) -> Option<NaiveDate> {
@@ -84,7 +85,14 @@ fn parse_day(value: Option<&Value>) -> Option<NaiveDate> {
         .and_then(|date| NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
 }
 
-fn row(task: &Value, suggestions: &opentodo_api::CaptureSuggestions) -> Option<Row> {
+/// A task assigned to someone else is theirs to plan.
+pub fn is_mine(task: &Value, user_id: &str) -> bool {
+    task.get("assignee_id")
+        .and_then(Value::as_str)
+        .is_none_or(|assignee| assignee == user_id)
+}
+
+pub fn row(task: &Value, suggestions: &opentodo_api::CaptureSuggestions) -> Option<Row> {
     let text = |key: &str| task.get(key).and_then(Value::as_str);
     let present = |key: &str| task.get(key).is_some_and(|value| !value.is_null());
     if present("deleted_at") || task.get("skipped") == Some(&Value::Bool(true)) {
@@ -182,11 +190,7 @@ fn plan(
     let today_text = today.format("%Y-%m-%d").to_string();
     let mut sections = Sections::default();
     for task in tasks {
-        if task
-            .get("assignee_id")
-            .and_then(Value::as_str)
-            .is_some_and(|assignee| assignee != user_id)
-        {
+        if !is_mine(task, user_id) {
             continue;
         }
         let Some(row) = row(task, suggestions) else {
@@ -269,8 +273,17 @@ pub fn notify(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub async fn planner_load(app: AppHandle, window: WebviewWindow) -> Result<PlannerData, String> {
+pub async fn planner_load(
+    app: AppHandle,
+    window: WebviewWindow,
+    from: Option<String>,
+    to: Option<String>,
+) -> Result<PlannerData, String> {
     desktop::require_capture_window(&window)?;
+    let range = match (from, to) {
+        (Some(from), Some(to)) => Some(calendar::Range::parse(&from, &to)?),
+        _ => None,
+    };
     let account = app.state::<AppState>().require_active_account()?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     let (list, suggestions) = tokio::try_join!(
@@ -281,6 +294,21 @@ pub async fn planner_load(app: AppHandle, window: WebviewWindow) -> Result<Plann
     let sections = plan(&list, &account.user_id, today, &suggestions, |ms| {
         DateTime::from_timestamp_millis(ms).map(|at| at.with_timezone(&Local).date_naive())
     })?;
+    let calendar = match range {
+        Some(range) => Some(
+            calendar::load(
+                &account.server_origin,
+                &token,
+                &account.user_id,
+                range,
+                today,
+                &list,
+                &suggestions,
+            )
+            .await,
+        ),
+        None => None,
+    };
     let current = app.state::<AppState>().require_active_account()?;
     if current.key() != account.key() {
         return Err("The account changed. Refresh the Planner.".into());
@@ -295,6 +323,7 @@ pub async fn planner_load(app: AppHandle, window: WebviewWindow) -> Result<Plann
     .into_iter()
     .flatten()
     .map(|row| row.id.clone())
+    .chain(calendar.iter().flat_map(calendar::Calendar::task_ids))
     .collect();
     *app.state::<Planner>()
         .0
@@ -308,6 +337,7 @@ pub async fn planner_load(app: AppHandle, window: WebviewWindow) -> Result<Plann
         sections,
         suggestions,
         timer: timer::current(&app),
+        calendar,
     })
 }
 

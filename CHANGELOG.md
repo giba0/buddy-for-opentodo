@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- A calendar in the Planner, by day and by week: tasks by their do date and time, read-only events of your other calendars, and the coming dates of repeating tasks. Select, open, complete, and add tasks from the keyboard; move a task with the arrows and save with Enter, with Undo. Open it with `g d`, `g w`, `>gd`, or `>gw`.
+
 ### Changed
 
 - **Open OpenTodo** and task links open in the web app installed for your server, when there is one: a Safari web app on macOS, or a Microsoft Edge app on Windows. Otherwise the default browser is used, as before. Settings has a choice to always use the browser. On Windows, an app that is already open gets a second window.

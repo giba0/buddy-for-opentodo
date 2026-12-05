@@ -59,6 +59,46 @@ const chips = (line) => [["due", "friday 10:00"], ["project", "#Work"], ["label"
   .filter(([, word]) => line.includes(word))
   .map(([kind, word]) => ({ kind, text: word, start: line.indexOf(word), end: line.indexOf(word) + word.length }));
 
+// The calendar shows the week around today.
+const monday = -((new Date().getDay() + 6) % 7);
+const on = (id, title, offset, start, extra = {}) => ({ ...row(id, title, offset, { ...extra, time: start === null ? null : `${pad(Math.floor(start / 60))}:${pad(start % 60)}` }), day: day(offset), start });
+const w = (weekday) => monday + weekday;
+const violet = { project: "Design", projectColor: "#8b5cf6" };
+const event = (key, offset, title, start, end, calendarId, extra = {}) => ({ key, day: day(offset), start, end, title, location: null, calendarId, free: false, begins: `${day(offset)}`, ends: `${day(offset)}`, ...extra });
+const calendarData = (from, to) => ({
+  from, to,
+  tasks: [
+    on("w1", "Write the proposal", w(0), 630, { ...work, priority: 1, estimate: 90, completed: true }),
+    on("w2", "Migrate the database", w(1), 540, { ...work, priority: 2, estimate: 120, completed: w(1) < 0 }),
+    on("w3", "Review pull requests", w(1), 900, { ...work, priority: 3, estimate: 90 }),
+    on("w4", "Reply to customers", w(2), 570, { ...work, priority: 3, estimate: 60 }),
+    on("w5", "Design the landing page", w(2), 960, { ...violet, priority: 2, estimate: 120 }),
+    on("w6", "Prepare the demo", w(3), 615, { ...work, priority: 2, estimate: 90 }),
+    on("d", "Plan the sprint", 0, 540, { ...work, priority: 2, estimate: 45 }),
+    on("a", "Compare the hosting options and their running costs", 0, 840, { ...work, priority: 1, estimate: 60, labels: [{ name: "research", color: "#8b5cf6" }] }),
+    on("c", "Book the train tickets", 0, 1050, { ...home, estimate: 30 }),
+    on("e", "Review the release notes", 0, null, { ...work, priority: 3 }),
+    on("x1", "Call the bank about the card", 0, null, home),
+    on("x2", "Groceries", w(5), null, home),
+    on("x3", "Fix the bike", w(5), 600, { ...home, priority: 3, estimate: 60 }),
+    on("x4", "Plan next week", w(6), null, { ...work, priority: 3 }),
+    on("x5", "Back up the photos", w(6), null, home),
+    on("x6", "Pack the bags", w(6), 1020, home),
+    on("x7", "Water the plants", w(3), null, { ...home, priority: 2, recurring: true }),
+  ].filter((entry) => entry.day >= from && entry.day <= to),
+  repeats: [on("s", "Study", 0, 1080, { ...home, recurring: true, estimate: 45 }), on("r", "Morning run", w(6), 510, { ...home, recurring: true, estimate: 45 })]
+    .filter((entry) => entry.day >= from && entry.day <= to),
+  events: [
+    event("e1", w(0), "Conference", null, null, "c1"), event("e2", w(0), "Weekly sync", 540, 600, "c1"),
+    event("e3", w(1), "Dentist", 780, 840, "c2"), event("e4", w(2), "Lunch and learn", 720, 780, "c1", { free: true }),
+    event("e5", w(3), "Interview", 600, 660, "c1"), event("e6", 0, "Design review", 660, 720, "c1", { location: "Meeting room 2" }),
+    event("e7", 0, "Release day", null, null, "c1"), event("e8", w(5), "Family visit", null, null, "c2"),
+    event("e9", w(5), "Birthday party", 900, 1080, "c2"), event("e10", w(6), "Family visit", null, null, "c2"),
+  ].filter((entry) => entry.day >= from && entry.day <= to),
+  calendars: [{ id: "c1", name: "Team", color: "#8b5cf6" }, { id: "c2", name: "Family", color: "#ea580c" }],
+  eventsState: "ready", repeatsPartial: false, truncated: false,
+});
+
 let asked = false;
 const lists = () => [planner.earlier, planner.dueToday, planner.done, planner.upcoming, planner.inbox];
 const find = (id) => lists().flat().find((entry) => entry.id === id);
@@ -87,7 +127,7 @@ const update = (id, change) => {
   }
   return taskFor(id);
 };
-const page = { "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
+const page = { week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
 
 window.__TAURI_INTERNALS__ = {
   invoke: async (command, args) => {
@@ -98,7 +138,8 @@ window.__TAURI_INTERNALS__ = {
       case "capture_suggestions": return structuredClone(suggestions);
       case "capture_timer": return null;
       case "preview_quick_add": return { title: "Prepare the demo", chips: chips(args.line), fields: {}, unmatched: [] };
-      case "planner_load": return structuredClone(planner);
+      case "planner_load": return structuredClone({ ...planner, calendar: args?.from ? calendarData(args.from, args.to) : null });
+      case "move_task": return { applied: true, task: { ...taskFor(args.taskId), due: args.date } };
       case "get_task": return taskFor(args.taskId);
       case "create_quick_add": return { id: "z", title: "Prepare the demo", warnings: [] };
       case "set_task_completed": return { applied: true, task: complete(args.taskId, args.completed ?? true) };
@@ -225,6 +266,8 @@ const steps = {
   upcoming: [() => press("g"), () => press("u")],
   task: [() => press("Enter")],
   keys: [() => press("?")],
+  week: [() => press("g"), () => press("w")],
+  day: [() => press("g"), () => press("d"), () => press("ArrowUp"), () => press("ArrowUp"), () => press("ArrowUp")],
 }[scene] ?? [];
 setTimeout(() => window.dispatchEvent(new Event("buddy-for-opentodo-activate-capture")), 200);
 steps.forEach((step, index) => setTimeout(step, 1000 + index * 700));

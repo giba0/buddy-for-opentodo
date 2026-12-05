@@ -48,7 +48,8 @@ The request carries no token, server address, or task data. As with any web requ
 | --- | --- |
 | API token | Your operating system's credential store |
 | Server address and settings | Small files in the app's configuration folder |
-| Tasks, projects, labels, search results | In memory only |
+| Last calendar view and hidden calendars | The app's web view storage |
+| Tasks, projects, labels, search results, calendar events | In memory only |
 | Unsaved note or text | In memory only; quitting discards it |
 
 There is no task database, offline queue, or copy of your workspace.
@@ -56,5 +57,7 @@ There is no task database, offline queue, or copy of your workspace.
 ## What is sent, and to whom
 
 The companion talks to **your OpenTodo server** over HTTPS, using your token. The project runs no server of its own and adds no analytics. The one other connection is the [check for new versions](#new-versions), which you can turn off. Links you open go to your default browser.
+
+While the [calendar](planner.md#calendar) is open, Buddy reads from your server the tasks, the events of your other calendars, and the coming dates of repeating tasks for the days on screen.
 
 The token is read only by the native part of the app. It is never given back to the window you type in, written to a settings file, put in a URL, or logged. Requests that carry it do not follow redirects.

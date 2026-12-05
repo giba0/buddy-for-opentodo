@@ -1,6 +1,6 @@
 /** Keys shared with the OpenTodo web app, so the same habits work in both. */
 
-export type PlannerView = "today" | "upcoming" | "inbox";
+export type PlannerView = "today" | "upcoming" | "inbox" | "day" | "week";
 
 export type Destination = PlannerView | "settings";
 
@@ -8,6 +8,8 @@ export type Destination = PlannerView | "settings";
 export const GO_TO: readonly { key: string; to: Destination; name: string }[] = [
   { key: "t", to: "today", name: "Today" },
   { key: "u", to: "upcoming", name: "Upcoming" },
+  { key: "d", to: "day", name: "Day" },
+  { key: "w", to: "week", name: "Week" },
   { key: "i", to: "inbox", name: "Inbox" },
   { key: "s", to: "settings", name: "Settings" },
 ];
@@ -101,6 +103,21 @@ export function plannerShortcuts(mod: string): ShortcutSection[] {
     {
       name: "Everywhere",
       keys: [["q", "Add a task"], [`${mod} K`, "Find a task"], [`${mod} Z`, "Undo a completion"], [`${mod} R`, "Refresh"], ["Esc", "Back to Quick Add"], ["?", "This list"]],
+    },
+  ];
+}
+
+export function calendarShortcuts(mod: string): ShortcutSection[] {
+  return [
+    {
+      name: "On the calendar",
+      keys: [["j / k", "Select"], ["Enter", "Open"], ["Arrows", "Move: 15 minutes or a day"], ["p", "Start a move"], ["Enter / Esc", "Save or cancel a move"], ["u", "Remove the time"], ["[ / ]", "Previous or next"], ["t", "Today"], ["q", "Add a task on this day"], ["a", "Choose calendars"]],
+    },
+    { name: "This task", keys: [...TASK_KEYS, ["F2", "Edit the title"]] },
+    GO_SECTION,
+    {
+      name: "Everywhere",
+      keys: [[`${mod} K`, "Find a task"], [`${mod} Z`, "Undo"], [`${mod} R`, "Refresh"], ["Esc", "Back to Quick Add"], ["?", "This list"]],
     },
   ];
 }

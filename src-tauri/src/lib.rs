@@ -1,4 +1,5 @@
 mod account;
+mod calendar;
 mod desktop;
 mod file_drop;
 mod installed_app;
@@ -425,6 +426,7 @@ pub fn run() {
             search::clear_search_index,
             tray_tasks::take_requested_task,
             planner::planner_load,
+            task_view::move_task,
             desktop::set_capture_page,
             desktop::take_requested_page,
             reminders::reminder_data,

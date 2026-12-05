@@ -8,6 +8,8 @@ test("goes to a view with g and a second key", () => {
   assert.equal(chordStep(true, { key: "i" }).to, "inbox");
   assert.equal(chordStep(true, { key: "U" }).to, "upcoming");
   assert.equal(chordStep(true, { key: "s" }).to, "settings");
+  assert.equal(chordStep(true, { key: "d" }).to, "day");
+  assert.equal(chordStep(true, { key: "w" }).to, "week");
 });
 
 test("an unknown second key ends the chord and does nothing else", () => {
