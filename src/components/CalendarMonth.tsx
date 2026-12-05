@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import {
-  cellItems, dayLabel, meetingMinutes, plannedMinutes, pressure, type Item,
+  cellItems, dayLabel, meetingMinutes, plannedMinutes, pressure, spanOf, spanRows, type Item,
 } from "./calendarModel";
 import { minutesText } from "./plannerModel";
 
@@ -29,10 +29,26 @@ export function CalendarMonth({ days, month, today, items, selected, dayMinutes,
         {days.slice(0, 7).map((day) => <span key={day}>{dayLabel(day, { weekday: "short" })}</span>)}
       </div>
       <div className="cal-month-days" style={{ gridTemplateRows: `repeat(${days.length / 7}, minmax(0, 1fr))` }}>
-        {days.map((day) => {
+        {days.map((day, index) => {
           const all = items.filter((item) => item.day === day);
           const incoming = ghostDay === day;
-          const { shown, more } = cellItems(all, selected, incoming ? ROOM - 1 : ROOM);
+          const room = incoming ? ROOM - 1 : ROOM;
+          // Pieces of a bar keep one row across the week, with a gap where a day has none.
+          const start = index - (index % 7);
+          const { rows, count } = spanRows(items, days.slice(start, start + 7));
+          const chosen = selected === null ? undefined : rows.get(selected);
+          const lanes = Array.from({ length: Math.min(count, room - 1) }, (_, row) => {
+            const wanted = chosen !== undefined && chosen >= room - 1 && row === room - 2 ? chosen : row;
+            return all.find((item) => spanOf(item) && rows.get(item.key) === wanted);
+          });
+          while (lanes.length > 0 && !lanes[lanes.length - 1]) lanes.pop();
+          const others = all.filter((item) => !spanOf(item));
+          const unshown = all.length - others.length - lanes.filter(Boolean).length;
+          const space = room - lanes.length;
+          // Hidden bars share the "+N more" line.
+          const fitted = cellItems(others, selected, unshown > 0 && others.length >= space ? space - 1 : space);
+          const shown = fitted.shown;
+          const more = fitted.more + unshown;
           const planned = day >= today ? plannedMinutes(all) : 0;
           return (
             <div
@@ -52,6 +68,7 @@ export function CalendarMonth({ days, month, today, items, selected, dayMinutes,
                   </small>
                 )}
               </div>
+              {lanes.map((item, row) => (item ? render(item) : <i key={`gap-${row}`} className="cal-gap" />))}
               {shown.map(render)}
               {incoming && ghost}
               {more > 0 && <button type="button" className="cal-more" onClick={() => onDay(day)}>+{more} more</button>}

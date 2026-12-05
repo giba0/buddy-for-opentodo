@@ -80,6 +80,9 @@ const later = [
 const weekly = [7, 8, 9, 10, 11, 14, 15, 16, 17, 18].map((weekday) => timed("s", "Study", weekday, 18, 45, { ...home, recurring: true }));
 const meetings = [7, 14, 21].map((weekday) => event(`s${weekday}`, w(weekday), "Weekly sync", 540, 600, "c1"))
   .concat(event("m8", w(8), "Interview", 840, 900, "c1"), event("m11", w(11), "Team lunch", 750, 840, "c2"), event("m25", w(25), "Holiday", null, null, "c2"));
+// Tasks over several days: `offset` is the last one.
+const over = (id, title, first, last, extra) => ({ ...on(id, title, w(last), null, extra), first: day(w(first)), starts: day(w(first)) });
+const spans = [over("v1", "Design conference", 1, 3, violet), over("v2", "Move to the new flat", 4, 8, home), over("v3", "Annual report", 16, 18, work)];
 const calendarData = (from, to) => ({
   from, to,
   tasks: [
@@ -101,7 +104,8 @@ const calendarData = (from, to) => ({
     on("x6", "Pack the bags", w(6), 1020, home),
     on("x7", "Water the plants", w(3), null, { ...home, priority: 2, recurring: true }),
     ...later,
-  ].filter((entry) => entry.day >= from && entry.day <= to),
+  ].filter((entry) => entry.day >= from && entry.day <= to)
+    .concat(spans.filter((entry) => entry.first <= to && entry.day >= from)),
   repeats: [on("s", "Study", 0, 1080, { ...home, recurring: true, estimate: 45 }), on("r", "Morning run", w(6), 510, { ...home, recurring: true, estimate: 45 }), ...weekly]
     .filter((entry) => entry.day >= from && entry.day <= to),
   events: [

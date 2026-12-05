@@ -11,6 +11,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 - Settings for the first day of the week and the length of a day, against which planned time is shown.
 - A read-only Quarter (`g q`, `>gq`): the three months side by side, with bars for each day, rings for events, a mark on days over their length, and the keyboard to choose and open a day.
 - A Plan of the coming 3, 7, 14, or 21 days (`g ⇧C`, `>gc`) with planned time against the length of a day, and planning of Inbox tasks onto those days from the keyboard (`l`), with Undo.
+- Tasks over several days on the calendar, from their start date to their do date: bars in Week and Month and a place such as "Day 2 of 3" in Day and Plan. Arrows move all the days; with Shift, the last day; with Shift and Alt (Option), the first.
 - A Month calendar (`g m`, `>gm`), and a view menu (`v`) to hide completed tasks or repeating dates, colour tasks by project, label, or priority, and choose calendars.
 
 ### Changed

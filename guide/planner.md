@@ -63,6 +63,18 @@ The Plan shows the coming days from today: 14, or 3, 7, or 21 chosen in the view
 
 `l` puts the Inbox tasks that have no do date beside the days. **↑ ↓** pick a task, **← →** pick a day from today on, and **Enter** gives the task that date; the next one is then selected. **⌘ Z** takes the date away again. **Esc** closes the list. While it is open, eight days are shown at a time.
 
+### Tasks over several days
+
+A task that [spans days](https://open-todo.app/docs/tasks-that-span-days/) in OpenTodo, from its start date to its do date, is drawn on each of them: as a bar above **Any time** in Week and across the weeks in Month, and as an item marked **Day 2 of 3** in Day and Plan. It never takes a block of the grid; a time of day shows on its last day as **until 17:00**. Its estimate counts on the last day only.
+
+| Key | Action |
+| --- | --- |
+| **← →**, and **↑ ↓** in Month and Plan | Move all its days, by a day or a week |
+| **⇧ ← →** | Move the last day |
+| **⌥ ⇧ ← →** (**Alt ⇧ ← →** on Windows and Linux) | Move the first day |
+
+**Enter** saves and **⌘ Z** puts the days back. Make a task span days, or change its start date, in OpenTodo. The coming dates of a repeating task of this kind show on one day each.
+
 ### What the calendar shows
 
 The **⋯** button (`v`) holds choices of this computer: whether completed tasks and coming repeating dates are shown, whether tasks are coloured by project, by their first label, or by priority, how many days the Plan has, and which other calendars appear. Planned time counts what is shown.
@@ -85,7 +97,7 @@ The coming dates of a repeating task are drawn with a dashed edge, as the server
 
 The block on the series' own date can be completed (`c`), skipped (**⇧ K**), and made shorter or longer; the length applies to the series. Completing or skipping it moves the series on, which cannot be undone here. Moving it, and changing the rule, stay in OpenTodo. A server without this list, or more than 40 repeating tasks in a range, leaves some out, and the calendar says so.
 
-Tasks over several days, deadline markers, filters, and drag and drop are not in the companion yet or stay in OpenTodo.
+Deadline markers, filters, and drag and drop are not in the companion yet or stay in OpenTodo.
 
 ## Work on a task from the list
 

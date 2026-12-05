@@ -711,6 +711,28 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .cal-inbox small { display: block; color: var(--muted); font-size: 10.5px; }
 .cal-inbox p { color: var(--muted); font-size: 12px; }
 .cal-menu .cal-menu-last { border-top: 1px solid var(--border); border-radius: 0 0 7px 7px; }
+.cal-bars { row-gap: 3px; padding: 4px 0 1px; background: var(--raised); }
+.cal-bar-task { display: flex; min-width: 0; height: 22px; align-items: center; gap: 5px; margin: 0 3px; padding: 0 7px; background: color-mix(in oklab, var(--c) 22%, #fff); font-size: 11.5px; font-weight: 650; white-space: nowrap; cursor: default; }
+.cal-bar-task > span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.cal-bar-task small { color: var(--muted); font-size: 10.5px; font-weight: 500; }
+.cal-bar-task.opens { border-radius: 6px 0 0 6px; box-shadow: inset 3px 0 0 var(--c); }
+.cal-bar-task.closes { border-radius: 0 6px 6px 0; }
+.cal-bar-task.opens.closes { border-radius: 6px; }
+.cal-bar-task.resumes { margin-left: 0; }
+.cal-bar-task.resumes::before { content: "‹"; }
+.cal-bar-task.goes-on { margin-right: 0; }
+.cal-bar-task.goes-on::after { content: "›"; }
+.cal-bar-task.done > span { color: var(--muted); text-decoration: line-through; }
+.cal-bar-task[data-selected] { outline: 2px solid var(--accent); outline-offset: -1px; }
+.cal-bar-task[data-moving], .cal-item.bar[data-moving], .cal-plan-item[data-moving], .cal-chip[data-moving] { background: color-mix(in oklab, var(--accent) 22%, #fff); outline: 1.5px dashed var(--accent); outline-offset: -1px; }
+.cal-bar-task[data-busy] { opacity: .5; }
+.cal-item.bar { margin: 0 -4px; border: 0; border-radius: 0; background: color-mix(in oklab, var(--c) 22%, #fff); box-shadow: none; font-weight: 650; }
+.cal-item.bar.opens { margin-left: 0; border-radius: 5px 0 0 5px; box-shadow: inset 3px 0 0 var(--c); }
+.cal-item.bar.closes { margin-right: 0; border-radius: 0 5px 5px 0; }
+.cal-item.bar.opens.closes { border-radius: 5px; }
+.cal-item.bar.done span { color: var(--muted); text-decoration: line-through; }
+.cal-gap { display: block; height: 18px; flex: 0 0 18px; }
+.cal-chip em { color: var(--muted); font-size: 11px; font-style: normal; }
 .cal-quarter { display: grid; flex: 1; min-height: 0; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 6px 12px 10px; }
 .cal-quarter section { display: flex; min-width: 0; min-height: 0; flex-direction: column; }
 .cal-quarter-name { align-self: flex-start; padding: 2px 0 4px; border: 0; background: transparent; font-size: 13px; font-weight: 700; }
