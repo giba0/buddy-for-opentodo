@@ -174,7 +174,7 @@ const update = (id, change) => {
   }
   return taskFor(id);
 };
-const page = { project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
+const page = { agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
 
 window.__TAURI_INTERNALS__ = {
   invoke: async (command, args) => {
@@ -186,7 +186,7 @@ window.__TAURI_INTERNALS__ = {
       case "capture_timer": return null;
       case "preview_quick_add": return { title: "Prepare the demo", chips: chips(args.line), fields: {}, unmatched: [] };
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
-      case "planner_load": return structuredClone({ ...planner, counts, list: args?.list ? designList() : null, calendar: args?.from ? calendarData(args.from, args.to) : null });
+      case "planner_load": return structuredClone({ ...planner, counts, schedule: calendarData(day(0), day(0)), list: args?.list ? designList() : null, calendar: args?.from ? calendarData(args.from, args.to) : null });
       case "move_task": return { applied: true, task: { ...taskFor(args.taskId), due: args.date ?? args.expectedDue } };
       case "change_date": return { applied: true, record: { id: "record", due: args.date }, seriesDue: null };
       case "reopen_date": return null;
@@ -317,6 +317,7 @@ const steps = {
   project: [() => [...document.querySelectorAll(".side-row")].find((item) => item.textContent.startsWith("Design")).click()],
   task: [() => press("Enter")],
   keys: [() => press("?")],
+  agenda: [() => press("g"), () => chord("A", { shiftKey: true })],
   week: [() => press("g"), () => press("w")],
   month: [() => press("g"), () => press("m")],
   plan: [() => press("g"), () => chord("C", { shiftKey: true })],

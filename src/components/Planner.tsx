@@ -1,10 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Calendar, placeText, type CalendarHandle, type Change } from "./Calendar";
+import { Calendar, placeText, readHidden, type CalendarHandle, type Change } from "./Calendar";
 import { addDays, clock, daysBetween, daysText, rangeFor, type CalendarData, type CalendarMode, type CalendarTask, type DateAction, type Place } from "./calendarModel";
 import { readDayHours, readFirstDay, readViewChoices, writeViewChoices, type ViewChoices } from "./calendarSettings";
 import type { CaptureSuggestions } from "./captureSuggestions";
 import { isoDate } from "./lineTokens";
+import { NowNext, type Schedule } from "./NowNext";
 import { PageButtons } from "./PageBar";
 import { MOD_KEY } from "./platform";
 import { byDay, minutesText, movable, type PlanRow } from "./plannerModel";
@@ -34,6 +35,7 @@ type PlannerData = {
   calendar: CalendarData | null;
   counts: ListCounts;
   list: TaskList | null;
+  schedule: Schedule;
 };
 
 type TaskList = ListRef & {
@@ -78,11 +80,12 @@ const LAST_MODE_KEY = "buddy.calendarMode";
 const WEEK_WIDTH = 960;
 
 const calendarMode = (view: View): CalendarMode | null =>
-  (view === "day" || view === "week" || view === "month" || view === "quarter" || view === "plan" ? view : null);
+  (view === "agenda" || view === "day" || view === "week" || view === "month" || view === "quarter" || view === "plan" ? view : null);
 
 function lastMode(): CalendarMode {
-  if (window.innerWidth < WEEK_WIDTH) return "day";
   const saved = localStorage.getItem(LAST_MODE_KEY);
+  if (saved === "agenda") return saved;
+  if (window.innerWidth < WEEK_WIDTH) return "day";
   return saved === "day" || saved === "month" || saved === "quarter" || saved === "plan" ? saved : "week";
 }
 
@@ -436,8 +439,8 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
 
   const changeView = (next: View) => {
     setList(null);
-    // The Plan looks ahead from today.
-    if (next === "plan") setCursor(data?.today ?? isoDate(new Date()));
+    // The Plan and the Agenda look ahead from today.
+    if (next === "plan" || next === "agenda") setCursor(data?.today ?? isoDate(new Date()));
     setView(next);
     setSelected(null);
     setDating(null);
@@ -580,6 +583,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     today: data ? data.earlier.length + data.dueToday.length : 0,
     upcoming: data?.upcomingTotal ?? 0,
     inbox: data?.inboxTotal ?? 0,
+    agenda: 0,
     day: 0,
     week: 0,
     month: 0,
@@ -779,6 +783,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
             </button>
           ))}
         </Sidebar>
+        {data && <NowNext schedule={data.schedule} hidden={readHidden()} onOpen={() => changeView("agenda")} />}
         {update?.available && (
           <button type="button" className="planner-view planner-update" title={`Download Buddy ${update.available}`} onClick={openUpdate}>
             <Icon path="M10 3v9M6.5 8.5 10 12l3.500-3.500M4 16h12" />

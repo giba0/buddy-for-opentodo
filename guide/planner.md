@@ -55,6 +55,16 @@ To move a task, press the arrows: a quarter of an hour up or down, a day left or
 
 **⇧ ↑** and **⇧ ↓** make a task shorter or longer by a quarter of an hour, which changes its estimate. It is previewed and saved like a move.
 
+### Agenda
+
+`g` **⇧ A**, or `>ga` in Quick Add, lists the coming seven days. Each day shows all-day events, tasks over several days, and deadlines first, then everything with a time, then tasks at any time, with the planned time and meetings beside its name. A red line marks now; what is under way is highlighted and what has ended is dimmed. Select with `j` `k` or the arrows, open with Enter, complete with `c`, change the date with `s`, and add on that day with `q`; `[` `]` page by week and `t` returns to today. Tasks are moved in Day or Week.
+
+<img src="images/agenda.png" alt="The Agenda, a week listed day by day" width="860">
+
+At the foot of the sidebar, **Now** names what is under way today, or **Next** what comes after; choose it to open the Agenda.
+
+*Not in a release yet.*
+
 ### Month
 
 <img src="images/month.png" alt="The Month calendar with three items in each day and planned time against the length of a day" width="860">

@@ -81,6 +81,7 @@ pub struct PlannerData {
     calendar: Option<calendar::Calendar>,
     counts: lists::Counts,
     list: Option<lists::List>,
+    schedule: calendar::Today,
 }
 
 fn parse_day(value: Option<&Value>) -> Option<NaiveDate> {
@@ -312,21 +313,32 @@ pub async fn planner_load(
     let sections = plan(&tasks, &account.user_id, today, &suggestions, |ms| {
         DateTime::from_timestamp_millis(ms).map(|at| at.with_timezone(&Local).date_naive())
     })?;
-    let calendar = match range {
-        Some(range) => Some(
-            calendar::load(
-                &account.server_origin,
-                &token,
-                &account.user_id,
-                range,
-                today,
-                &tasks,
-                &suggestions,
-            )
-            .await,
-        ),
-        None => None,
+    let schedule = calendar::load_today(
+        &account.server_origin,
+        &token,
+        &account.user_id,
+        today,
+        &tasks,
+        &suggestions,
+    );
+    let ranged = async {
+        match range {
+            Some(range) => Some(
+                calendar::load(
+                    &account.server_origin,
+                    &token,
+                    &account.user_id,
+                    range,
+                    today,
+                    &tasks,
+                    &suggestions,
+                )
+                .await,
+            ),
+            None => None,
+        }
     };
+    let (schedule, calendar) = tokio::join!(schedule, ranged);
     let counts = lists::counts(&tasks, today, &suggestions)?;
     let list = list
         .map(|wanted| lists::list(&tasks, headings.as_ref(), &wanted, today, &suggestions))
@@ -363,6 +375,7 @@ pub async fn planner_load(
         calendar,
         counts,
         list,
+        schedule,
     })
 }
 

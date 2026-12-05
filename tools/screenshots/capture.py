@@ -32,6 +32,7 @@ SCENES = {
     "project": PAGE,
     "task": PAGE,
     "keys": PAGE,
+    "agenda": PAGE,
     "week": PAGE,
     "month": PAGE,
     "plan": PAGE,

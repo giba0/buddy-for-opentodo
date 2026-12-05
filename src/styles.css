@@ -441,6 +441,33 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .side-finder input { width: 100%; box-sizing: border-box; margin: 6px 0 4px; padding: 6px 9px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); font: inherit; font-size: 12.5px; }
 .side-finder .side-row { padding-left: 10px; cursor: default; }
 .side-finder p { margin: 4px 10px; color: var(--muted); font-size: 12px; }
+.side-now { display: block; padding: 7px 8px 6px; border: 0; border-top: 1px solid var(--border); background: transparent; color: var(--text); font-size: 11.5px; text-align: left; }
+.side-now:hover { background: var(--sunken); }
+.side-now small { display: block; color: var(--muted); font-size: 10.5px; font-weight: 700; text-transform: uppercase; }
+.side-now span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cal-agenda { padding: 0 22px 24px; }
+.cal-agenda-day { max-width: 780px; }
+.cal-agenda-day h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; padding: 14px 4px 6px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.cal-agenda-day h2 button { flex: 1; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 700; text-align: left; }
+.cal-agenda-day h2 small { color: var(--muted); font-size: 11.5px; font-weight: 500; }
+.cal-agenda-day > p { margin: 0; padding: 7px 4px 3px 108px; color: var(--muted); font-size: 12px; }
+.cal-agenda-top { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 4px 3px 108px; }
+.cal-agenda-top .cal-chip { width: auto; max-width: 280px; margin: 0; }
+.cal-agenda-row { display: grid; grid-template-columns: 94px 4px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 36px; padding: 2px 8px 2px 4px; border-radius: 8px; font-size: 13px; cursor: default; }
+.cal-agenda-row time { color: var(--muted); font-size: 11.5px; text-align: right; font-variant-numeric: tabular-nums; }
+.cal-agenda-row > i { align-self: stretch; margin: 5px 0; border-radius: 3px; background: var(--c); }
+.cal-agenda-row.free > i { background: repeating-linear-gradient(var(--c) 0 3px, transparent 3px 6px); }
+.cal-agenda-row > span { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.cal-agenda-row.repeat > span { color: var(--muted); }
+.cal-agenda-row.done > span { text-decoration: line-through; opacity: .6; }
+.cal-agenda-row > small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.cal-agenda-row:hover { background: var(--raised); }
+.cal-agenda-row.is-past { opacity: .5; }
+.cal-agenda-row.is-now { background: color-mix(in oklab, var(--accent) 9%, white); }
+.cal-agenda-row[data-selected] { opacity: 1; outline: 2px solid var(--accent); outline-offset: -2px; }
+.cal-agenda-now { display: flex; align-items: center; gap: 10px; color: oklch(0.5771 0.2152 27.33); font-size: 10.5px; font-weight: 700; }
+.cal-agenda-now span { width: 98px; text-align: right; }
+.cal-agenda-now::after { content: ""; flex: 1; height: 2px; background: currentColor; }
 .plan-children { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 14px; }
 .plan-children button { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text); font-size: 12px; }
 .plan-children button:hover { background: var(--sunken); }
