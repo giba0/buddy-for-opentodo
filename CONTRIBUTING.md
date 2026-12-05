@@ -25,6 +25,25 @@ npm run tauri -- dev
 
 Never commit `node_modules`, generated build output, credentials, API tokens, or personal task data. The earlier full-client source remains in the `v0.1.0-alpha.9` tag.
 
+### Signing local builds on macOS
+
+An unsigned or ad-hoc build gets a new identity every time it is compiled, so the keychain asks for access again after each change, even after **Always Allow**. Signing local builds with your own certificate (a free **Apple Development** one is enough) keeps the identity stable. Choose it once; it stays in your local Git configuration and is never committed:
+
+```sh
+security find-identity -v -p codesigning
+git config buddy.signingIdentity <SHA-1 of your certificate>
+```
+
+Then:
+
+```sh
+tools/macos/sign.sh dev      # like `npm run tauri dev`, signing each build
+tools/macos/sign.sh build    # a signed application bundle
+tools/macos/sign.sh app      # re-sign the copy in /Applications, after installing one
+```
+
+The keychain asks once more for the new identity; choose **Always Allow**. A development certificate is for your own computer and does not make a build distributable.
+
 Checks to run before a pull request:
 
 ```sh

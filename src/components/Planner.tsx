@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Calendar, placeText, type CalendarHandle } from "./Calendar";
+import { clock, rangeFor, type CalendarData, type CalendarMode, type Place } from "./calendarModel";
 import type { CaptureSuggestions } from "./captureSuggestions";
+import { isoDate } from "./lineTokens";
 import { PageButtons } from "./PageBar";
 import { MOD_KEY } from "./platform";
 import { byDay, minutesText, movable, type PlanRow } from "./plannerModel";
@@ -8,7 +11,7 @@ import { DateMenu, type DueChange } from "./QuickToolbar";
 import { type Running, useTimerClock } from "./RunningTimer";
 import { PRIORITY_HUES } from "./SearchPanel";
 import { GoCard, ShortcutSheet, useGoChord } from "./ShortcutHelp";
-import { isTyping, plannerShortcuts, type Destination, type PlannerView } from "./shortcuts";
+import { calendarShortcuts, isTyping, plannerShortcuts, type Destination, type PlannerView } from "./shortcuts";
 import { formatDay, type TaskMenu } from "./TaskProperties";
 import { TaskView } from "./TaskView";
 import { useUpdateStatus } from "./useUpdateStatus";
@@ -25,6 +28,7 @@ type PlannerData = {
   plannedMinutes: number;
   suggestions: CaptureSuggestions;
   timer: Running | null;
+  calendar: CalendarData | null;
 };
 
 type View = PlannerView;
@@ -38,11 +42,23 @@ type Group = {
   movable?: PlanRow[];
 };
 
-type Toast = { text: string; undo?: PlanRow; failed?: boolean };
+type Toast = { text: string; undo?: PlanRow; back?: { row: PlanRow; from: Place; to: Place }; failed?: boolean };
+
+const LAST_MODE_KEY = "buddy.calendarMode";
+/** Below this width seven columns are too narrow to read. */
+const WEEK_WIDTH = 960;
+
+const calendarMode = (view: View): CalendarMode | null => (view === "day" || view === "week" ? view : null);
+
+function lastMode(): CalendarMode {
+  if (window.innerWidth < WEEK_WIDTH) return "day";
+  return localStorage.getItem(LAST_MODE_KEY) === "day" ? "day" : "week";
+}
 
 const VIEWS: { id: View; key: string; name: string; icon: string }[] = [
   { id: "today", key: "t", name: "Today", icon: "M10 6.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7ZM10 2.500v1.500M10 16v1.500M2.500 10H4M16 10h1.500M4.700 4.700l1 1M14.300 14.300l1 1M15.300 4.700l-1 1M5.700 14.300l-1 1" },
-  { id: "upcoming", key: "u", name: "Upcoming", icon: "M4 5.500h12V16H4ZM4 8.500h12M7 3.500v3M13 3.500v3" },
+  { id: "upcoming", key: "u", name: "Upcoming", icon: "M3.500 10h12M11.500 6l4 4-4 4" },
+  { id: "week", key: "w", name: "Calendar", icon: "M4 5.500h12V16H4ZM4 8.500h12M7 3.500v3M13 3.500v3" },
   { id: "inbox", key: "i", name: "Inbox", icon: "M3.500 11.500 5.500 4h9l2 7.500V16h-13ZM3.500 11.500H7l1 2h4l1-2h3.500" },
 ];
 
@@ -71,6 +87,7 @@ function dayName(date: string, today: string): string {
 }
 
 function groupsFor(view: View, data: PlannerData): Group[] {
+  if (calendarMode(view)) return [];
   if (view === "inbox") return [{ key: "inbox", name: "Inbox", rows: data.inbox }];
   if (view === "upcoming") {
     return byDay(data.upcoming).map(({ date, rows }) => ({ key: date, name: dayName(date, data.today), rows }));
@@ -100,7 +117,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   pinned: boolean;
   onTogglePin: () => void;
   onUnsaved: (unsaved: boolean) => void;
-  onQuickAdd: () => void;
+  onQuickAdd: (day?: string) => void;
   onFind: () => void;
   onSettings: () => void;
   onClose: () => void;
@@ -122,12 +139,18 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const [confirmMove, setConfirmMove] = useState(false);
   const popoverRef = useRef<HTMLDivElement>(null);
   const latestLoad = useRef(0);
+  const mode = calendarMode(view);
+  const [cursor, setCursor] = useState(() => isoDate(new Date()));
+  const calendarRef = useRef<CalendarHandle>(null);
+  const range = mode ? rangeFor(mode, cursor) : null;
+  const wanted = useRef<{ from: string; to: string } | null>(null);
+  wanted.current = range && { from: range.from, to: range.to };
   const holding = useRef(false);
   const load = useCallback(async () => {
     const request = ++latestLoad.current;
     setLoading(true);
     try {
-      const next = await invoke<PlannerData>("planner_load");
+      const next = await invoke<PlannerData>("planner_load", wanted.current ?? {});
       if (request !== latestLoad.current) return;
       setData(next);
       setError("");
@@ -158,6 +181,19 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     };
   }, [load]);
 
+  // Another view or range of the calendar is another read.
+  const rangeKey = range ? `${range.from} ${range.to}` : "";
+  const readRange = useRef(rangeKey);
+  useEffect(() => {
+    if (readRange.current === rangeKey) return;
+    readRange.current = rangeKey;
+    if (rangeKey) void load();
+  }, [rangeKey, load]);
+
+  useEffect(() => {
+    if (mode) localStorage.setItem(LAST_MODE_KEY, mode);
+  }, [mode]);
+
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 6000);
@@ -167,7 +203,9 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const groups = data ? groupsFor(view, data) : [];
   const isOpen = (group: Group) => toggled.has(`${view}:${group.key}`) === Boolean(group.closed);
   const visible = groups.flatMap((group) => (isOpen(group) ? group.rows : []));
-  const everyRow = data ? [...data.earlier, ...data.dueToday, ...data.done, ...data.upcoming, ...data.inbox] : [];
+  const everyRow: PlanRow[] = data
+    ? [...data.earlier, ...data.dueToday, ...data.done, ...data.upcoming, ...data.inbox, ...(data.calendar?.tasks ?? []), ...(data.calendar?.repeats ?? [])]
+    : [];
 
   const hold = (id: string, held: boolean) => setBusy((current) => {
     const next = new Set(current);
@@ -245,6 +283,21 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       : { text: `Moved ${moved} ${moved === 1 ? "task" : "tasks"} to today.` });
   };
 
+  const writeMove = async (row: PlanRow, due: string | null, to: Place) => {
+    const change = await invoke<{ applied: boolean; task: { due: string | null } }>(
+      "move_task", { taskId: row.id, expectedDue: due, date: to.day, time: to.start === null ? null : clock(to.start) });
+    return change.applied ? change.task.due : undefined;
+  };
+
+  const moveTask = (row: PlanRow, from: Place, to: Place) => act(row.id, async () => {
+    const due = await writeMove(row, row.due, to);
+    if (due === undefined) return { text: "This task had changed elsewhere. Nothing was written." };
+    return {
+      text: to.start === null && from.day === to.day ? "Time removed." : `Moved to ${placeText(to)}.`,
+      back: { row: { ...row, due }, from, to },
+    };
+  }, "Could not move the task.");
+
   const openDates = (row: PlanRow, anchor: HTMLElement, deadline = false) => {
     if (row.recurring && !deadline) {
       setToast({ text: "Change the dates of a repeating task in OpenTodo." });
@@ -272,6 +325,12 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     void invoke("open_configured_pwa")
       .then(onClose)
       .catch((reason: unknown) => setToast({ text: problem(reason, "Could not open OpenTodo."), failed: true }));
+  };
+
+  const openInWeb = (taskId: string) => {
+    void invoke("open_task_in_pwa", { taskId })
+      .then(onClose)
+      .catch(() => setToast({ text: "Could not open the task in OpenTodo.", failed: true }));
   };
 
   const closeTask = useCallback(() => {
@@ -307,15 +366,22 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   };
 
   const undo = () => {
-    const row = toast?.undo;
-    if (!row) return;
+    const { undo: row, back } = toast ?? {};
+    if (!row && !back) return;
     setToast(null);
-    setCompleted(row, false);
+    if (row) setCompleted(row, false);
+    else if (back) {
+      void act(back.row.id, async () => {
+        const due = await writeMove(back.row, back.row.due, back.from);
+        return { text: due === undefined ? "This task had changed elsewhere. Nothing was written." : `Moved back to ${placeText(back.from)}.` };
+      }, "Could not undo the move.");
+    }
   };
 
   const rowKey = (event: KeyboardEvent, row: PlanRow): boolean => {
     if (busy.has(row.id)) return false;
-    const anchor = () => document.querySelector<HTMLElement>(`#plan-${CSS.escape(row.id)} .plan-date`);
+    const anchor = () => document.querySelector<HTMLElement>(`#plan-${CSS.escape(row.id)} .plan-date`)
+      ?? document.getElementById(`plan-${row.id}`);
     if (event.key === "Enter" && !(event.target instanceof HTMLButtonElement)) setOpened({ id: row.id });
     else if (event.key === "c") setCompleted(row, !row.completed);
     else if (event.key === "y") toggleTimer(row);
@@ -338,7 +404,8 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       const modifier = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
       const index = visible.findIndex((row) => row.id === selected);
-      const row = visible[index];
+      const calendar = mode ? calendarRef.current : null;
+      const row = mode ? calendar?.selectedRow() : visible[index];
       if (help) {
         if (event.key === "Escape" || event.key === "?") setHelp(false);
         else if (modifier) return;
@@ -348,18 +415,23 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         setConfirmMove(false);
       } else if (event.key === "Escape") {
         if (chord.pending) chord.cancel();
-        else onQuickAdd();
+        else if (!calendar?.cancel()) onQuickAdd();
       } else if (modifier) {
         if (key === "d" && row) setCompleted(row, !row.completed);
         else if (key === "t" && row) toggleTimer(row);
         else if (key === "n") onQuickAdd();
         else if (key === "k") onFind();
         else if (key === "r") void load();
-        else if (key === "z" && toast?.undo) undo();
+        else if (key === "z" && (toast?.undo || toast?.back)) undo();
         else return;
       } else if (event.altKey || isTyping(event.target)) return;
+      // A move in progress takes every key, "g" included.
+      else if (calendar?.moving()) calendar.handle(event);
       else if (chord.handle(event, goTo)) return;
-      else if (["ArrowDown", "ArrowUp", "j", "k"].includes(event.key)) {
+      else if (mode) {
+        if (event.key === "?") setHelp(true);
+        else if (!calendar?.handle(event)) return;
+      } else if (["ArrowDown", "ArrowUp", "j", "k"].includes(event.key)) {
         const down = event.key === "ArrowDown" || event.key === "j";
         const next = index < 0 ? 0 : index + (down ? 1 : -1);
         const target = visible[Math.max(0, Math.min(next, visible.length - 1))];
@@ -373,9 +445,13 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     return () => window.removeEventListener("keydown", handleKeyDown);
   });
 
-  const counts: Record<View, number> = data
-    ? { today: data.earlier.length + data.dueToday.length, upcoming: data.upcomingTotal, inbox: data.inboxTotal }
-    : { today: 0, upcoming: 0, inbox: 0 };
+  const counts: Record<View, number> = {
+    today: data ? data.earlier.length + data.dueToday.length : 0,
+    upcoming: data?.upcomingTotal ?? 0,
+    inbox: data?.inboxTotal ?? 0,
+    day: 0,
+    week: 0,
+  };
 
   const summary = () => {
     if (!data) return "";
@@ -488,16 +564,44 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       ? { title: "Nothing ahead", text: "Tasks with a later date or deadline appear here." }
       : { title: "Inbox zero", text: "Tasks without a project appear here." };
 
+  const actions = (
+    <>
+      {data?.timer && (
+        <TimerChip
+          timer={data.timer}
+          onOpen={() => {
+            if (everyRow.some((row) => row.id === data.timer!.taskId)) setOpened({ id: data.timer!.taskId });
+            else setToast({ text: "The timed task is not in these lists. Find it with >f in Quick Add." });
+          }}
+          onStop={() => void act(data.timer!.taskId, async () => {
+            await invoke("set_task_timer", { taskId: data.timer!.taskId, running: false });
+            return { text: "Timer stopped." };
+          }, "Could not stop the timer.")}
+        />
+      )}
+      <button type="button" className="planner-refresh" data-loading={loading || undefined} aria-label="Refresh" title={`Refresh (${MOD_KEY}R)`} onClick={() => void load()}>
+        <Icon path="M15.500 8A6 6 0 1 0 16 11M15.800 4v4.200h-4.200" />
+      </button>
+      <PageButtons pinned={pinned} onTogglePin={onTogglePin} onClose={onClose} />
+    </>
+  );
+
+  const failure = error && (
+    <p className="planner-error" role="alert">
+      {error} <button type="button" onClick={() => void load()}>Try again</button>
+    </p>
+  );
+
   return (
     <div className="planner">
       <nav className="planner-nav" aria-label="Planner views" data-tauri-drag-region>
-        <button type="button" className="planner-add" onClick={onQuickAdd}>
+        <button type="button" className="planner-add" onClick={() => onQuickAdd()}>
           <Icon path="M10 4v12M4 10h12" />
           <span>Add task</span>
           <kbd>q</kbd>
         </button>
         {VIEWS.map((item) => (
-          <button type="button" key={item.id} className="planner-view" aria-current={view === item.id ? "page" : undefined} title={`${item.name} (g ${item.key})`} onClick={() => changeView(item.id)}>
+          <button type="button" key={item.id} className="planner-view" aria-current={view === item.id || (item.id === "week" && mode) ? "page" : undefined} title={`${item.name} (g ${item.key})`} onClick={() => changeView(item.id === "week" ? lastMode() : item.id)}>
             <Icon path={item.icon} />
             <span>{item.name}</span>
             <kbd>g {item.key}</kbd>
@@ -527,6 +631,33 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         </button>
       </nav>
 
+      {mode ? (
+        <Calendar
+          ref={calendarRef}
+          data={data?.calendar ?? null}
+          today={data?.today ?? isoDate(new Date())}
+          mode={mode}
+          cursor={cursor}
+          late={data?.earlier.length ?? 0}
+          done={data?.done.length ?? 0}
+          loading={loading}
+          busy={busy}
+          actions={actions}
+          alert={failure}
+          onMode={changeView}
+          onCursor={(day) => {
+            setDating(null);
+            setCursor(day);
+          }}
+          onOpen={(id) => setOpened({ id })}
+          onOpenInWeb={openInWeb}
+          onRowKey={rowKey}
+          onComplete={(row) => setCompleted(row, !row.completed)}
+          onMove={moveTask}
+          onAdd={onQuickAdd}
+          onMessage={(text) => setToast({ text })}
+        />
+      ) : (
       <main className="planner-main" onScroll={() => setDating(null)}>
         <div className="planner-content" style={columns}>
           <header className="planner-header" data-tauri-drag-region>
@@ -537,30 +668,10 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
                 {view === "today" && data && data.earlier.length > 0 && <em>{data.earlier.length} late</em>}
               </p>
             </div>
-            {data?.timer && (
-              <TimerChip
-                timer={data.timer}
-                onOpen={() => {
-                  if (everyRow.some((row) => row.id === data.timer!.taskId)) setOpened({ id: data.timer!.taskId });
-                  else setToast({ text: "The timed task is not in these lists. Find it with >f in Quick Add." });
-                }}
-                onStop={() => void act(data.timer!.taskId, async () => {
-                  await invoke("set_task_timer", { taskId: data.timer!.taskId, running: false });
-                  return { text: "Timer stopped." };
-                }, "Could not stop the timer.")}
-              />
-            )}
-            <button type="button" className="planner-refresh" data-loading={loading || undefined} aria-label="Refresh" title={`Refresh (${MOD_KEY}R)`} onClick={() => void load()}>
-              <Icon path="M15.500 8A6 6 0 1 0 16 11M15.800 4v4.200h-4.200" />
-            </button>
-            <PageButtons pinned={pinned} onTogglePin={onTogglePin} onClose={onClose} />
+            {actions}
           </header>
 
-          {error && (
-            <p className="planner-error" role="alert">
-              {error} <button type="button" onClick={() => void load()}>Try again</button>
-            </p>
-          )}
+          {failure}
 
           {!data ? (!error && <p className="planner-loading">Loading your tasks…</p>)
             : groups.every((group) => group.rows.length === 0) ? (
@@ -605,6 +716,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
           {hidden > 0 && <p className="planner-loading">{hidden} more in OpenTodo.</p>}
         </div>
       </main>
+      )}
 
       {dating && datingRow && (
         <>
@@ -638,21 +750,19 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
               onBack={closeTask}
               onDismiss={onClose}
               onChanged={() => undefined}
-              onOpenInWeb={(taskId) => void invoke("open_task_in_pwa", { taskId })
-                .then(onClose)
-                .catch(() => setToast({ text: "Could not open the task in OpenTodo.", failed: true }))}
+              onOpenInWeb={openInWeb}
             />
           </section>
         </div>
       )}
 
       {chord.pending && <GoCard onChoose={goTo} />}
-      {help && <ShortcutSheet sections={plannerShortcuts(MOD_KEY)} onClose={() => setHelp(false)} />}
+      {help && <ShortcutSheet sections={mode ? calendarShortcuts(MOD_KEY) : plannerShortcuts(MOD_KEY)} onClose={() => setHelp(false)} />}
 
       {toast && (
         <div className="tray-toast planner-toast" role="status" data-failed={toast.failed || undefined}>
           <span>{toast.text}</span>
-          {toast.undo && <button type="button" onClick={undo}>Undo <kbd>{MOD_KEY}Z</kbd></button>}
+          {(toast.undo || toast.back) && <button type="button" onClick={undo}>Undo <kbd>{MOD_KEY}Z</kbd></button>}
         </div>
       )}
     </div>

@@ -23,6 +23,8 @@ Both can be changed in Settings.
 | --- | --- |
 | `g` `t` | Today |
 | `g` `u` | Upcoming |
+| `g` `d` | Calendar, day |
+| `g` `w` | Calendar, week |
 | `g` `i` | Inbox |
 | `g` `s` | Settings |
 
@@ -45,6 +47,24 @@ Both can be changed in Settings.
 | **⌘ Z** | Undo a completion |
 | **⌘ R** | Refresh |
 | **Esc** | Back to Quick Add |
+
+## On the calendar
+
+| Keys | Action |
+| --- | --- |
+| `j` / `k` | Select tasks and events |
+| **Enter** | Open, or save a move |
+| **↑ ↓** | Move the task 15 minutes |
+| **← →** | Move the task a day |
+| `p` | Start a move without changing anything yet |
+| **Esc** | Cancel a move |
+| `u` | Remove the time |
+| `[` / `]` | Previous or next day or week |
+| `t` | Today |
+| `q` | Add a task on this day |
+| `a` | Choose calendars |
+
+The task keys above, such as `c`, `s`, and `y`, act on the selected task.
 
 ## On a task
 

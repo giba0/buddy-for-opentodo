@@ -13,12 +13,37 @@ Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. I
 | Today | `g t` | Overdue tasks, today's tasks, and what you finished today |
 | Upcoming | `g u` | What is ahead, grouped by day |
 | Inbox | `g i` | Tasks without a project |
+| Calendar | `g d`, `g w` | A [day or a week](#calendar) |
 
 <img src="images/upcoming.png" alt="The Upcoming view grouped by day" width="860">
 
 **Move all to today** reschedules overdue tasks at once. Repeating tasks are left alone, so their rule is not disturbed.
 
 The list is read when you open it, kept in memory, and released when you close it. Very large lists are cut to keep the window light; the full list is always in OpenTodo.
+
+## Calendar
+
+> Not in a release yet: it arrives after `0.4.1-alpha.1`.
+
+<img src="images/week.png" alt="The Week calendar with timed tasks, an all-day lane, events of other calendars, and coming dates of repeating tasks" width="860">
+
+**Week** (`g w`) and **Day** (`g d`) show your tasks by their do date. A task with a time is a block as long as its estimate, or 30 minutes with a dashed edge without one; a task with only a date waits in the **Any time** lane. Completed tasks are struck through. Weeks start on Monday, and on a narrow screen **Calendar** opens on the day.
+
+`j` and `k` select, `[` and `]` go back and forward, `t` returns to today, and `q` opens Quick Add with the selected day already on the line.
+
+<img src="images/day.png" alt="Moving a task in the Day calendar, with a preview of its new time" width="860">
+
+To move a task, press the arrows: a quarter of an hour up or down, a day left or right. Nothing is written until **Enter**; **Esc** leaves the task where it was. `u` removes the time and keeps the date, `s` opens the date picker, and **⌘ Z** undoes a move.
+
+### Other calendars
+
+When your server offers [calendar feeds](https://open-todo.app/docs/other-calendars/) or calendar sync, their events appear beside your tasks, read-only. **Enter** shows when and where. The eye button (`a`) hides calendars on this computer; hiding one in the OpenTodo web app does not hide it here.
+
+### Repeating tasks
+
+The coming dates of a repeating task are drawn with a dashed edge, as the server computes them, from today on. They cannot be changed, and neither can the dates of the series: use OpenTodo for that. A server without this list, or more than 40 repeating tasks in a range, leaves some out, and the calendar says so.
+
+Month, the two-week Plan, changing a task's length, tasks over several days, deadline markers, filters, and drag and drop are not in the companion yet or stay in OpenTodo.
 
 ## Work on a task from the list
 

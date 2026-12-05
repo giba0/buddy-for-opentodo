@@ -31,6 +31,8 @@ SCENES = {
     "upcoming": PAGE,
     "task": PAGE,
     "keys": PAGE,
+    "week": PAGE,
+    "day": PAGE,
     "settings": PAGE,
     "connect": PAGE,
     "tray": (376, 640),

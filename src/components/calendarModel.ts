@@ -1,0 +1,219 @@
+/** Dates, layout, and keyboard moves of the Day and Week calendar. */
+import type { PlanRow } from "./plannerModel";
+
+export type CalendarMode = "day" | "week";
+
+export type CalendarTask = PlanRow & { day: string; start: number | null };
+
+export type CalendarEvent = {
+  key: string;
+  day: string;
+  /** Minutes after midnight; both absent for an event that fills the day. */
+  start: number | null;
+  end: number | null;
+  title: string;
+  location: string | null;
+  calendarId: string;
+  free: boolean;
+  begins: string;
+  ends: string;
+};
+
+export type CalendarFeed = { id: string; name: string; color: string | null };
+
+export type CalendarData = {
+  from: string;
+  to: string;
+  tasks: CalendarTask[];
+  events: CalendarEvent[];
+  repeats: CalendarTask[];
+  calendars: CalendarFeed[];
+  eventsState: "ready" | "off" | "failed";
+  repeatsPartial: boolean;
+  truncated: boolean;
+};
+
+/** Anything drawn on a day. `key` is stable across reads, to keep the selection. */
+export type Item =
+  | { kind: "task"; key: string; day: string; start: number | null; end: number | null; task: CalendarTask }
+  | { kind: "repeat"; key: string; day: string; start: number | null; end: number | null; task: CalendarTask }
+  | { kind: "event"; key: string; day: string; start: number | null; end: number | null; event: CalendarEvent };
+
+export type Place = { day: string; start: number | null };
+
+/** The length drawn for a timed task without an estimate, as in OpenTodo. */
+export const DEFAULT_MINUTES = 30;
+export const STEP_MINUTES = 15;
+const DAY_MINUTES = 24 * 60;
+const FIRST_TIME = 9 * 60;
+
+function parts(day: string): Date {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year!, month! - 1, date!));
+}
+
+export function addDays(day: string, count: number): string {
+  const date = parts(day);
+  date.setUTCDate(date.getUTCDate() + count);
+  return date.toISOString().slice(0, 10);
+}
+
+/** Weeks start on Monday. */
+export function rangeFor(mode: CalendarMode, day: string): { from: string; to: string; days: string[] } {
+  const from = mode === "day" ? day : addDays(day, -((parts(day).getUTCDay() + 6) % 7));
+  const days = Array.from({ length: mode === "day" ? 1 : 7 }, (_, index) => addDays(from, index));
+  return { from, to: days[days.length - 1]!, days };
+}
+
+/** The ISO 8601 week number and the year it belongs to. */
+export function isoWeek(day: string): { week: number; year: number } {
+  const thursday = parts(day);
+  thursday.setUTCDate(thursday.getUTCDate() + 3 - ((thursday.getUTCDay() + 6) % 7));
+  const year = thursday.getUTCFullYear();
+  return { year, week: 1 + Math.floor((thursday.getTime() - Date.UTC(year, 0, 1)) / (7 * 86_400_000)) };
+}
+
+export function dayLabel(day: string, options: Intl.DateTimeFormatOptions): string {
+  return parts(day).toLocaleDateString("en", { ...options, timeZone: "UTC" });
+}
+
+export function rangeTitle(mode: CalendarMode, day: string): string {
+  if (mode === "day") return dayLabel(day, { weekday: "long", month: "long", day: "numeric" });
+  const { from, to } = rangeFor(mode, day);
+  const start = dayLabel(from, { month: "short", day: "numeric" });
+  const end = from.slice(0, 7) === to.slice(0, 7) ? String(Number(to.slice(8))) : dayLabel(to, { month: "short", day: "numeric" });
+  return `${start} – ${end}`;
+}
+
+export function clock(minutes: number): string {
+  const wrapped = minutes % DAY_MINUTES;
+  return `${String(Math.floor(wrapped / 60)).padStart(2, "0")}:${String(wrapped % 60).padStart(2, "0")}`;
+}
+
+export function length(task: PlanRow): number {
+  return task.estimate && task.estimate > 0 ? task.estimate : DEFAULT_MINUTES;
+}
+
+function taskItem(kind: "task" | "repeat", task: CalendarTask): Item {
+  return {
+    kind,
+    key: kind === "task" ? task.id : `repeat-${task.id}-${task.day}`,
+    day: task.day,
+    start: task.start,
+    end: task.start === null ? null : Math.min(DAY_MINUTES, task.start + length(task)),
+    task,
+  };
+}
+
+const ORDER = { event: 0, task: 1, repeat: 2 } as const;
+
+function compare(a: Item, b: Item): number {
+  // All-day items come first: events, then tasks, then coming dates.
+  return (a.start ?? -1) - (b.start ?? -1)
+    || ORDER[a.kind] - ORDER[b.kind]
+    || priority(a) - priority(b)
+    || title(a).localeCompare(title(b));
+}
+
+const priority = (item: Item) => (item.kind === "event" ? 0 : item.task.priority);
+
+export function title(item: Item): string {
+  return item.kind === "event" ? item.event.title : item.task.title;
+}
+
+/** Everything on the given days, in reading order: by day, all-day first, then by time. */
+export function itemsFor(data: CalendarData, days: readonly string[], hidden: ReadonlySet<string>): Item[] {
+  const events: Item[] = data.events
+    .filter((event) => !hidden.has(event.calendarId))
+    .map((event) => ({ kind: "event", key: event.key, day: event.day, start: event.start, end: event.end, event }));
+  const all = [...events, ...data.tasks.map((task) => taskItem("task", task)), ...data.repeats.map((task) => taskItem("repeat", task))];
+  return days.flatMap((day) => all.filter((item) => item.day === day).sort(compare));
+}
+
+export type Slot = { column: number; columns: number };
+
+/** Places overlapping blocks side by side; each cluster shares its width. */
+export function columns(blocks: readonly { key: string; start: number; end: number }[]): Map<string, Slot> {
+  const placed = new Map<string, Slot>();
+  const sorted = [...blocks].sort((a, b) => a.start - b.start || b.end - a.end);
+  let cluster: { key: string; column: number }[] = [];
+  let ends: number[] = [];
+  let until = -1;
+  const close = () => {
+    for (const block of cluster) placed.set(block.key, { column: block.column, columns: ends.length });
+    cluster = [];
+    ends = [];
+  };
+  for (const block of sorted) {
+    // A very short block still takes the room it is drawn with.
+    const end = Math.max(block.end, block.start + STEP_MINUTES);
+    if (block.start >= until) close();
+    let column = ends.findIndex((taken) => taken <= block.start);
+    if (column < 0) column = ends.length;
+    ends[column] = end;
+    until = Math.max(until, end);
+    cluster.push({ key: block.key, column });
+  }
+  close();
+  return placed;
+}
+
+/** Open tasks' estimates plus those of the coming dates of repeating tasks. */
+export function plannedMinutes(items: readonly Item[]): number {
+  return items.reduce((total, item) =>
+    item.kind === "event" || item.task.completed ? total : total + (item.task.estimate ?? 0), 0);
+}
+
+/** Time taken by timed busy events, counting overlaps once. */
+export function meetingMinutes(items: readonly Item[]): number {
+  let total = 0;
+  let until = 0;
+  let day = "";
+  for (const item of items) {
+    if (item.kind !== "event" || item.event.free || item.start === null || item.end === null) continue;
+    if (item.day !== day) {
+      day = item.day;
+      until = 0;
+    }
+    total += Math.max(0, item.end - Math.max(item.start, until));
+    until = Math.max(until, item.end);
+  }
+  return total;
+}
+
+/** Why a task cannot be placed from here, or null when it can. */
+export function fixedReason(item: Item): string | null {
+  if (item.kind === "event") return "Events of other calendars are read-only.";
+  if (item.kind === "repeat") return "This is a coming date of a repeating task. Change it in OpenTodo.";
+  if (item.task.recurring) return "Change the dates of a repeating task in OpenTodo.";
+  if (item.task.completed) return "Reopen the task before moving it.";
+  return null;
+}
+
+export type Arrow = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";
+
+/**
+ * Where an arrow takes a task being moved. A task without a time first gets one:
+ * `soon` when it is given, otherwise the start of a working day.
+ */
+export function moved(place: Place, arrow: Arrow, soon: number | null = null): Place {
+  if (arrow === "ArrowLeft" || arrow === "ArrowRight") {
+    return { ...place, day: addDays(place.day, arrow === "ArrowLeft" ? -1 : 1) };
+  }
+  if (place.start === null) return { ...place, start: Math.min(soon ?? FIRST_TIME, DAY_MINUTES - STEP_MINUTES) };
+  const down = arrow === "ArrowDown";
+  // A time off the grid snaps to the next line in the direction of travel.
+  const line = down ? Math.floor(place.start / STEP_MINUTES) + 1 : Math.ceil(place.start / STEP_MINUTES) - 1;
+  return { ...place, start: Math.max(0, Math.min(line * STEP_MINUTES, DAY_MINUTES - STEP_MINUTES)) };
+}
+
+export function nextQuarter(now: number): number {
+  return Math.ceil((now + 1) / STEP_MINUTES) * STEP_MINUTES;
+}
+
+/** The item to select when a range appears: what is next today, else the first open task. */
+export function firstChoice(items: readonly Item[], today: string, now: number): string | null {
+  const open = items.filter((item) => item.kind === "task" && !item.task.completed);
+  const ahead = open.find((item) => item.day === today && item.end !== null && item.end > now);
+  return (ahead ?? open.find((item) => item.day === today) ?? open[0] ?? items[0])?.key ?? null;
+}

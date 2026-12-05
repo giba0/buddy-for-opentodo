@@ -82,6 +82,45 @@ pub async fn list_tasks(server_origin: &str, token: &str) -> Result<Value, Strin
     Ok(tasks)
 }
 
+/// Events of the user's other calendars, or nothing when the server offers none.
+pub async fn list_calendar_events(
+    server_origin: &str,
+    token: &str,
+    from: &str,
+    to: &str,
+) -> Result<Option<Value>, String> {
+    let client = build_client()?;
+    let request = client
+        .get(endpoint(server_origin, "/calendar-feeds/events")?)
+        .query(&[("from", from), ("to", to)])
+        .bearer_auth(token);
+    match send_json_with_limit(request, token, MAX_SUGGESTION_RESPONSE_BYTES).await {
+        Ok((events, _)) => Ok(Some(events)),
+        Err(problem) if problem.ends_with("(HTTP 404)") => Ok(None),
+        Err(problem) => Err(problem),
+    }
+}
+
+/// The dates of a repeating task in a range, computed by the server.
+pub async fn list_occurrences(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+    from: &str,
+    to: &str,
+) -> Result<Value, String> {
+    let client = build_client()?;
+    let request = client
+        .get(format!(
+            "{}/occurrences",
+            task_endpoint(server_origin, task_id)?
+        ))
+        .query(&[("from", from), ("to", to)])
+        .bearer_auth(token);
+    let (occurrences, _) = send_json(request, token).await?;
+    Ok(occurrences)
+}
+
 /// A task's due date as "YYYY-MM-DD" or "YYYY-MM-DD HH:MM".
 pub fn due_text(task: &Value) -> Option<String> {
     let due = task.get("due")?;
