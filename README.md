@@ -18,11 +18,11 @@ Capture a task from any app, plan your day, and get back to work.
 
 </div>
 
-> **Unofficial community project.** Buddy is not made, maintained, sponsored, or endorsed by [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) or its maintainers, and is not affiliated with them. We built it because we love OpenTodo.
+> **Unofficial community project.** Buddy is not made, maintained, sponsored, or endorsed by [OpenTodo](https://open-todo.app/) or its maintainers, and is not affiliated with them. We built it because we love OpenTodo.
 
 ## Why a companion
 
-[OpenTodo](https://github.com/OpenTodoApp/OpenTodo) is where your tasks live. This app keeps the small, frequent moves one shortcut away, so you do not have to switch to a browser tab for them. The full workspace stays in your OpenTodo web app or PWA.
+[OpenTodo](https://open-todo.app/) is where your tasks live. This app keeps the small, frequent moves one shortcut away, so you do not have to switch to a browser tab for them. The full workspace stays in your OpenTodo web app or PWA.
 
 | | |
 | --- | --- |
