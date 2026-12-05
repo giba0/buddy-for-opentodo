@@ -34,6 +34,7 @@ SCENES = {
     "week": PAGE,
     "month": PAGE,
     "plan": PAGE,
+    "quarter": PAGE,
     "inboxplan": PAGE,
     "day": PAGE,
     "settings": PAGE,

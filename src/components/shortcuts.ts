@@ -1,6 +1,6 @@
 /** Keys shared with the OpenTodo web app, so the same habits work in both. */
 
-export type PlannerView = "today" | "upcoming" | "inbox" | "day" | "week" | "month" | "plan";
+export type PlannerView = "today" | "upcoming" | "inbox" | "day" | "week" | "month" | "quarter" | "plan";
 
 export type Destination = PlannerView | "settings";
 
@@ -12,6 +12,7 @@ export const GO_TO: readonly { key: string; label?: string; to: Destination; nam
   { key: "d", to: "day", name: "Day" },
   { key: "w", to: "week", name: "Week" },
   { key: "m", to: "month", name: "Month" },
+  { key: "q", to: "quarter", name: "Quarter" },
   { key: "C", label: "⇧C", to: "plan", name: "Plan" },
   { key: "i", to: "inbox", name: "Inbox" },
   { key: "s", to: "settings", name: "Settings" },
@@ -114,7 +115,7 @@ export function calendarShortcuts(mod: string): ShortcutSection[] {
   return [
     {
       name: "On the calendar",
-      keys: [["j / k", "Select"], ["Enter", "Open"], ["Arrows", "Move: 15 minutes or a day; in Month and Plan, a day or a week"], ["⇧ ↑ ↓", "Length: 15 minutes"], ["p", "Start a move"], ["Enter / Esc", "Save or cancel a change"], ["u", "Remove the time"], ["⇧ K", "Skip a repeating date"], ["[ / ]", "Previous or next"], ["t", "Today"], ["q", "Add a task on this day"], ["l", "Plan from the Inbox, in Plan"], ["v", "View menu"], ["a", "Choose calendars"]],
+      keys: [["j / k", "Select"], ["Enter", "Open"], ["Arrows", "Move: 15 minutes or a day; in Month and Plan, a day or a week"], ["⇧ ↑ ↓", "Length: 15 minutes"], ["p", "Start a move"], ["Enter / Esc", "Save or cancel a change"], ["u", "Remove the time"], ["⇧ K", "Skip a repeating date"], ["[ / ]", "Previous or next"], ["t", "Today"], ["q", "Add a task on this day"], ["l", "Plan from the Inbox, in Plan"], ["PgUp / PgDn", "A month, in Quarter"], ["Home / End", "Ends of the month, in Quarter"], ["v", "View menu"], ["a", "Choose calendars"]],
     },
     { name: "This task", keys: [...TASK_KEYS, ["F2", "Edit the title"]] },
     GO_SECTION,

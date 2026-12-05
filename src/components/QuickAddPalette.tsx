@@ -697,7 +697,7 @@ export function QuickAddPalette() {
     else if (command.id === "find") setSearchStart(rest);
     else if (command.id === "stop") void stopTimer();
     else if (command.id === "planner" || command.id === "today") openPlanner("today");
-    else if (command.id === "upcoming" || command.id === "inbox" || command.id === "day" || command.id === "week" || command.id === "month" || command.id === "plan") openPlanner(command.id);
+    else if (command.id === "upcoming" || command.id === "inbox" || command.id === "day" || command.id === "week" || command.id === "month" || command.id === "quarter" || command.id === "plan") openPlanner(command.id);
     else if (command.id === "settings") goPage("settings");
     else if (rest) applyLine(rest);
   }

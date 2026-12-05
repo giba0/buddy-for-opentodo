@@ -13,7 +13,7 @@ Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. I
 | Today | `g t` | Overdue tasks, today's tasks, and what you finished today |
 | Upcoming | `g u` | What is ahead, grouped by day |
 | Inbox | `g i` | Tasks without a project |
-| Calendar | `g d`, `g w`, `g m`, `g ⇧C` | A [day, week, month, or the coming days](#calendar) |
+| Calendar | `g d`, `g w`, `g m`, `g q`, `g ⇧C` | A [day, week, month, quarter, or the coming days](#calendar) |
 
 <img src="images/upcoming.png" alt="The Upcoming view grouped by day" width="860">
 
@@ -27,7 +27,7 @@ The list is read when you open it, kept in memory, and released when you close i
 
 <img src="images/week.png" alt="The Week calendar with timed tasks, an all-day lane, events of other calendars, and coming dates of repeating tasks" width="860">
 
-**Week** (`g w`), **Day** (`g d`), [**Month**](#month) (`g m`), and the [**Plan**](#plan) (`g ⇧C`) show your tasks by their do date. A task with a time is a block as long as its estimate, or 30 minutes with a dashed edge without one; a task with only a date waits in the **Any time** lane. Completed tasks are struck through. Weeks start on Monday, and on a narrow screen **Calendar** opens on the day.
+**Week** (`g w`), **Day** (`g d`), [**Month**](#month) (`g m`), [**Quarter**](#quarter) (`g q`), and the [**Plan**](#plan) (`g ⇧C`) show your tasks by their do date. A task with a time is a block as long as its estimate, or 30 minutes with a dashed edge without one; a task with only a date waits in the **Any time** lane. Completed tasks are struck through. Weeks start on Monday, and on a narrow screen **Calendar** opens on the day.
 
 `j` and `k` select, `[` and `]` go back and forward, `t` returns to today, and `q` opens Quick Add with the selected day already on the line. Day and week headers show planned estimates against the length of your day; **Settings** sets that length and whether a week starts on Monday or Sunday.
 
@@ -44,6 +44,14 @@ To move a task, press the arrows: a quarter of an hour up or down, a day left or
 The month is shown in whole weeks. A day lists its all-day events, then what has a time, then the other tasks, and folds the rest into **+N more**, which opens the day. From today on, a day shows the planned estimates against the length of your day: red when the tasks pass it, amber when only the meetings do.
 
 The arrows move the selected task a day left or right, or a week up or down, keeping its time; **Enter** saves. `[` and `]` change the month. Lengths are changed in Day or Week.
+
+### Quarter
+
+<img src="images/quarter.png" alt="The Quarter with three months side by side, bars for each day, rings for events, and dots on full days" width="860">
+
+The three months of the calendar quarter, to be read rather than changed. A day draws up to three bars, solid for a task and dashed for a coming repeating date, then **+N**. A ring marks a day with events; from today on, a red dot marks a day whose tasks pass the length of your day, and an amber one a day that only the meetings tip over.
+
+The arrows choose a day or a week, **Page Up** and **Page Down** a month, **Home** and **End** the ends of the month, `[` and `]` a quarter. The line under the title describes the chosen day. **Enter**, or a click, opens it in Day; a month's name opens it in Month. `q` adds a task on the chosen day.
 
 ### Plan
 
@@ -77,7 +85,7 @@ The coming dates of a repeating task are drawn with a dashed edge, as the server
 
 The block on the series' own date can be completed (`c`), skipped (**⇧ K**), and made shorter or longer; the length applies to the series. Completing or skipping it moves the series on, which cannot be undone here. Moving it, and changing the rule, stay in OpenTodo. A server without this list, or more than 40 repeating tasks in a range, leaves some out, and the calendar says so.
 
-Quarter, tasks over several days, deadline markers, filters, and drag and drop are not in the companion yet or stay in OpenTodo.
+Tasks over several days, deadline markers, filters, and drag and drop are not in the companion yet or stay in OpenTodo.
 
 ## Work on a task from the list
 
