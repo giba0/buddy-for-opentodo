@@ -31,7 +31,7 @@ The app lives in the notification area. Windows may hide the icon behind the **^
 
 ### Linux
 
-- **AppImage:** `chmod +x OpenTodo*_amd64.AppImage`, then run it.
+- **AppImage:** `chmod +x Buddy*_amd64.AppImage`, then run it.
 - **Debian and Ubuntu:** `sudo apt install ./Buddy*_amd64.deb`
 - **Fedora and similar:** `sudo dnf install ./Buddy*.x86_64.rpm`
 

@@ -34,3 +34,4 @@ Thumbs.db
 /build/
 /.svelte-kit/
 /src-tauri/gen/
+_site/

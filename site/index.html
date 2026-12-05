@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buddy for OpenTodo · Your keyboard-first desktop companion</title>
+<meta name="description" content="Capture a task from any app, plan your day, and get back to work. An unofficial desktop companion for OpenTodo on macOS, Windows, and Linux.">
+<meta property="og:title" content="Buddy for OpenTodo">
+<meta property="og:description" content="Your keyboard-first desktop companion for OpenTodo.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://giba0.github.io/buddy-for-opentodo/">
+<meta property="og:image" content="https://giba0.github.io/buddy-for-opentodo/images/today.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0f172a">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true"><symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol><symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></symbol><symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.5-4.5"/></symbol><symbol id="i-tray" viewBox="0 0 24 24"><path d="M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 9a6 6 0 0 0-12 0c0 6-3 8-3 8h18s-3-2-3-8M10 21h4"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.500-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3"/></symbol><symbol id="i-feather" viewBox="0 0 24 24"><path d="M20 4c-7-1-13 4-13 11v2l-3 3M7 17h6c4-2 7-7 7-13M9 13h7"/></symbol><symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.500 1.500M6.500 17.5 5 19"/></symbol><symbol id="i-arrows" viewBox="0 0 24 24"><path d="M12 4v16M7 9l5-5 5 5M7 15l5 5 5-5"/></symbol><symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path d="M5 21V4h13l-2 4 2 4H5"/></symbol><symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/></symbol><symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6h6l2 3h10v10H3z"/></symbol><symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="7"/><path d="M12 14v-4M9 2h6M12 2v5"/></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><path d="m5 8 4 4-4 4M12 17h7"/></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 11l5 5 5-5M4 20h16"/></symbol><symbol id="i-book" viewBox="0 0 24 24"><path d="M4 4h6a2 2 0 0 1 2 2v14a2 2 0 0 0-2-2H4zM20 4h-6a2 2 0 0 0-2 2v14a2 2 0 0 1 2-2h6z"/></symbol><symbol id="i-laptop" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="10" rx="1.500"/><path d="M2 19h20"/></symbol><symbol id="i-window" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M12 9v11"/></symbol><symbol id="i-link" viewBox="0 0 24 24"><path d="M9 15 15 9M10 6l2-2a5 5 0 0 1 7 7l-2 2M14 18l-2 2a5 5 0 0 1-7-7l2-2"/></symbol><symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></symbol></svg>
+<a class="skip" href="#main">Skip to content</a>
+<header class="hero">
+  <nav class="wrap">
+    <a class="brand" href="./"><img src="icon.svg" alt="" width="32" height="32">Buddy <span>for OpenTodo</span></a>
+    <div class="links">
+      <a href="#features">Features</a>
+      <a href="#keys">Keyboard</a>
+      <a href="#download">Download</a>
+      <a href="https://open-todo.app/">OpenTodo <svg class="i small" aria-hidden="true"><use href="#i-external"/></svg></a>
+      <a href="https://github.com/giba0/buddy-for-opentodo">GitHub</a>
+    </div>
+  </nav>
+  <div class="wrap intro">
+    <p class="pill">Unofficial community project · Early preview</p>
+    <h1>Your tasks, <em>one shortcut away.</em></h1>
+    <p class="lead">Buddy is a keyboard-first desktop companion for <a href="https://github.com/OpenTodoApp/OpenTodo">OpenTodo</a>. Capture a task from any app, plan your day, and get back to work.</p>
+    <div class="actions">
+      <a class="button primary" href="https://github.com/giba0/buddy-for-opentodo/releases/latest"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Download Buddy</a>
+      <a class="button" href="https://github.com/giba0/buddy-for-opentodo/tree/main/guide"><svg class="i" aria-hidden="true"><use href="#i-book"/></svg>Read the guide</a>
+    </div>
+    <p class="fine">Free and open source · macOS, Windows, and Linux · Needs your own OpenTodo server</p>
+    <img class="shot" src="images/today.png" alt="The Planner showing overdue and today's tasks with a running timer" width="2240" height="1520">
+  </div>
+</header>
+
+<main id="main">
+<section class="wrap">
+  <div class="partner">
+    <img src="opentodo-mark.svg" alt="" width="72" height="72">
+    <div><h2>Made for OpenTodo</h2><p>OpenTodo is the open-source task manager where your tasks live. Buddy connects to your own OpenTodo server. If you do not use it yet, start there.</p></div>
+    <p class="partner-links"><a class="button solid" href="https://open-todo.app/"><svg class="i" aria-hidden="true"><use href="#i-external"/></svg>Visit OpenTodo</a><a href="https://github.com/OpenTodoApp/OpenTodo">OpenTodo on GitHub</a></p>
+  </div>
+</section>
+
+<section id="features" class="wrap">
+  <h2>The small, frequent moves, without the browser tab</h2>
+  <p class="sub">Your full workspace stays in OpenTodo. Buddy keeps what you do twenty times a day close at hand.</p>
+
+  <article class="feature">
+    <div><span class="badge"><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg></span><h3>Capture in plain words</h3><p>Press <kbd>⌘</kbd><kbd>⇧</kbd><kbd>Space</kbd> or <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Space</kbd> anywhere. OpenTodo's own parser reads dates, projects, labels, and priorities while you type. Add a Markdown description, a note, or files.</p></div>
+    <picture><source media="(prefers-reduced-motion: reduce)" srcset="images/quickadd.png"><img src="images/capture.gif" alt="Typing a task in Quick Add while date, project, label, and priority are recognised" width="760" height="300" loading="lazy"></picture>
+  </article>
+
+  <article class="feature">
+    <div><span class="badge"><svg class="i" aria-hidden="true"><use href="#i-calendar"/></svg></span><h3>Plan your day</h3><p>Today, Upcoming, and Inbox in a floating window. Complete, reschedule, prioritise, and time tasks, or move everything overdue to today.</p></div>
+    <picture><source media="(prefers-reduced-motion: reduce)" srcset="images/upcoming.png"><img src="images/planner.gif" alt="Moving through the Planner with the keyboard and switching views" width="960" height="651" loading="lazy"></picture>
+  </article>
+
+  <article class="feature">
+    <div><span class="badge"><svg class="i" aria-hidden="true"><use href="#i-keyboard"/></svg></span><h3>Never reach for the mouse</h3><p>Set a priority with a number, move a task with <kbd>m</kbd>, schedule it with <kbd>s</kbd> and type “next monday”. Pickers filter as you type.</p></div>
+    <picture><source media="(prefers-reduced-motion: reduce)" srcset="images/task.png"><img src="images/edit.gif" alt="Setting priority, project, and date from the keyboard" width="960" height="651" loading="lazy"></picture>
+  </article>
+
+  <article class="feature">
+    <div><span class="badge"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg></span><h3>Find anything</h3><p>Search your tasks from the same bar, then edit, complete, time, or open the one you meant.</p></div>
+    <picture><source media="(prefers-reduced-motion: reduce)" srcset="images/search.png"><img src="images/find.gif" alt="Searching tasks from Quick Add" width="760" height="520" loading="lazy"></picture>
+  </article>
+
+  <div class="pair">
+    <figure><img src="images/tray.png" alt="The tray panel with a running timer and today's tasks" width="752" height="1280" loading="lazy"><figcaption><svg class="i" aria-hidden="true"><use href="#i-tray"/></svg><b>Always in the corner.</b> Today's tasks and the running timer from the tray.</figcaption></figure>
+    <figure><img src="images/reminder.png" alt="A reminder card with Done, Start timer, and snooze" width="744" height="560" loading="lazy"><figcaption><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg><b>Polite reminders.</b> A card that does not steal your keyboard, while Buddy runs.</figcaption></figure>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap cards">
+    <div><span class="badge"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg></span><h3>Private by design</h3><p>No task database and no copy of your workspace. No analytics. Buddy talks to your server over HTTPS.</p></div>
+    <div><span class="badge"><svg class="i" aria-hidden="true"><use href="#i-key"/></svg></span><h3>Your token stays put</h3><p>It lives in your operating system's credential store and is never written to a file, a URL, or a log.</p></div>
+    <div><span class="badge"><svg class="i" aria-hidden="true"><use href="#i-feather"/></svg></span><h3>Small and native</h3><p>Built with Tauri and Rust. Most installers are under 5&nbsp;MB; the Linux AppImage is larger.</p></div>
+  </div>
+</section>
+
+<section id="keys" class="wrap">
+  <h2>The keys you already know</h2>
+  <p class="sub">Where Buddy has the matching action, it uses the OpenTodo web shortcut. Press <kbd>?</kbd> to see them all.</p>
+  <dl class="keys">
+    <div><dt><kbd>g</kbd><kbd>t</kbd></dt><dd>Today</dd><svg class="i trail" aria-hidden="true"><use href="#i-sun"/></svg></div>
+    <div><dt><kbd>g</kbd><kbd>u</kbd></dt><dd>Upcoming</dd><svg class="i trail" aria-hidden="true"><use href="#i-calendar"/></svg></div>
+    <div><dt><kbd>g</kbd><kbd>i</kbd></dt><dd>Inbox</dd><svg class="i trail" aria-hidden="true"><use href="#i-tray"/></svg></div>
+    <div><dt><kbd>j</kbd><kbd>k</kbd></dt><dd>Move down and up</dd><svg class="i trail" aria-hidden="true"><use href="#i-arrows"/></svg></div>
+    <div><dt><kbd>c</kbd></dt><dd>Complete or reopen</dd><svg class="i trail" aria-hidden="true"><use href="#i-check"/></svg></div>
+    <div><dt><kbd>1</kbd>–<kbd>4</kbd></dt><dd>Priority</dd><svg class="i trail" aria-hidden="true"><use href="#i-flag"/></svg></div>
+    <div><dt><kbd>s</kbd></dt><dd>Schedule</dd><svg class="i trail" aria-hidden="true"><use href="#i-calendar"/></svg></div>
+    <div><dt><kbd>d</kbd></dt><dd>Deadline</dd><svg class="i trail" aria-hidden="true"><use href="#i-target"/></svg></div>
+    <div><dt><kbd>m</kbd></dt><dd>Move to a project</dd><svg class="i trail" aria-hidden="true"><use href="#i-folder"/></svg></div>
+    <div><dt><kbd>y</kbd></dt><dd>Start or stop the timer</dd><svg class="i trail" aria-hidden="true"><use href="#i-timer"/></svg></div>
+    <div><dt><kbd>q</kbd></dt><dd>Add a task</dd><svg class="i trail" aria-hidden="true"><use href="#i-plus"/></svg></div>
+    <div><dt><kbd>&gt;</kbd></dt><dd>Quick Add commands</dd><svg class="i trail" aria-hidden="true"><use href="#i-terminal"/></svg></div>
+  </dl>
+</section>
+
+<section id="download" class="wrap">
+  <h2>Get Buddy</h2>
+  <p class="sub">Pick your system on the latest release page.</p>
+  <div class="cards downloads">
+    <a data-os="mac" href="https://github.com/giba0/buddy-for-opentodo/releases/latest"><span class="badge"><svg class="i" aria-hidden="true"><use href="#i-laptop"/></svg></span><h3>macOS</h3><p><code>aarch64.dmg</code> for Apple silicon<br><code>x64.dmg</code> for Intel</p><span>Tested by the maintainer</span></a>
+    <a data-os="win" href="https://github.com/giba0/buddy-for-opentodo/releases/latest"><span class="badge"><svg class="i" aria-hidden="true"><use href="#i-window"/></svg></span><h3>Windows</h3><p><code>x64-setup.exe</code><br>or <code>x64_en-US.msi</code></p><span>Not yet confirmed on real machines</span></a>
+    <a data-os="linux" href="https://github.com/giba0/buddy-for-opentodo/releases/latest"><span class="badge"><svg class="i" aria-hidden="true"><use href="#i-terminal"/></svg></span><h3>Linux</h3><p><code>AppImage</code>, <code>deb</code>,<br>or <code>rpm</code> for x64</p><span>Not yet confirmed on real machines</span></a>
+  </div>
+  <p class="fine">Builds are not signed by a certificate authority yet, so macOS and Windows warn on first launch. <a href="https://github.com/giba0/buddy-for-opentodo/blob/main/guide/getting-started.md#install">How to install</a></p>
+  <ol class="steps">
+    <li><b><svg class="i" aria-hidden="true"><use href="#i-key"/></svg>Create a token</b><span>In OpenTodo: Settings → Integrations → API tokens, with full access.</span></li>
+    <li><b><svg class="i" aria-hidden="true"><use href="#i-link"/></svg>Connect</b><span>Enter your server's HTTPS address and the token.</span></li>
+    <li><b><svg class="i" aria-hidden="true"><use href="#i-bolt"/></svg>Capture</b><span>Press the global shortcut and type your first task.</span></li>
+  </ol>
+</section>
+
+<section class="wrap faq">
+  <h2>Questions</h2>
+  <details><summary>Is this made by OpenTodo?</summary><p>No. Buddy is an unofficial community project, not made, sponsored, or endorsed by OpenTodo or its maintainers. We built it because we love OpenTodo.</p></details>
+  <details><summary>Does it replace the web app?</summary><p>No. Calendar and custom views, subtasks, comments, deletion, and bulk editing stay in OpenTodo's web app or PWA.</p></details>
+  <details><summary>Does it work offline?</summary><p>No. Buddy needs your server to read and create tasks, and nothing is queued. OpenTodo's PWA keeps its own offline support.</p></details>
+  <details><summary>Are end-to-end encrypted accounts supported?</summary><p>Not at the moment. Use the OpenTodo PWA for those.</p></details>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Buddy's code is released under the <a href="https://github.com/giba0/buddy-for-opentodo/blob/main/LICENSE">MIT licence</a>. The icon is a modified OpenTodo mark under <a href="https://github.com/giba0/buddy-for-opentodo/blob/main/src-tauri/icons/LICENSE-OpenTodo.txt">AGPL-3.0</a>.</p>
+    <p>The <a href="https://open-todo.app/">OpenTodo</a> name and mark belong to the OpenTodo project. Not affiliated with or endorsed by OpenTodo. Screenshots use invented data. <a href="https://github.com/giba0/buddy-for-opentodo/issues">Report a problem</a></p>
+  </div>
+</footer>
+<script>
+  const agent = navigator.userAgent;
+  const os = /Mac/.test(agent) ? "mac" : /Windows/.test(agent) ? "win" : /Linux/.test(agent) && !/Android/.test(agent) ? "linux" : "";
+  if (os) document.querySelector(`[data-os="${os}"]`)?.classList.add("yours");
+</script>
+</body>
+</html>
