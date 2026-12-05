@@ -349,13 +349,14 @@ dependencies = [
 
 [[package]]
 name = "buddy-for-opentodo"
-version = "0.4.0-alpha.1"
+version = "0.4.1-alpha.1"
 dependencies = [
  "chrono",
  "keyring",
  "opentodo-core",
  "reqwest 0.12.28",
  "security-framework",
+ "semver",
  "serde",
  "serde_json",
  "tauri",
@@ -2722,7 +2723,7 @@ dependencies = [
 
 [[package]]
 name = "opentodo-core"
-version = "0.4.0-alpha.1"
+version = "0.4.1-alpha.1"
 dependencies = [
  "serde",
  "serde_json",

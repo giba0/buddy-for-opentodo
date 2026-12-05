@@ -1,6 +1,6 @@
 {
   "name": "buddy-for-opentodo",
-  "version": "0.4.0-alpha.1",
+  "version": "0.4.1-alpha.1",
   "description": "Buddy, an unofficial desktop companion for OpenTodo",
   "license": "MIT",
   "type": "module",

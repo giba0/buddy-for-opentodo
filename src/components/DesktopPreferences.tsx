@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import { type UpdateStatus, useUpdateStatus } from "./useUpdateStatus";
 
 type ShortcutTarget = "quick-add" | "show-main";
 type ShortcutMap = Record<ShortcutTarget, string>;
@@ -135,6 +136,22 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
         setMessage("Search setting saved.");
       })
       .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the search setting."));
+  }
+
+  const [update, setUpdate] = useUpdateStatus();
+  const [checking, setChecking] = useState(false);
+
+  function askForUpdate(command: "set_update_check" | "check_for_update", args?: { enabled: boolean }) {
+    setChecking(true);
+    setMessage("Checking for a new version…");
+    void invoke<UpdateStatus>(command, args)
+      .then((status) => {
+        setUpdate(status);
+        if (!status.enabled) setMessage("Version checks are off.");
+        else setMessage(status.available ? `Buddy ${status.available} is available.` : "No newer version found.");
+      })
+      .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not check for a new version."))
+      .finally(() => setChecking(false));
   }
 
   useEffect(() => {
@@ -283,6 +300,31 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
             />
             Show completed tasks
           </label>
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="update-setting-title">
+          <div>
+            <h2 id="update-setting-title">New versions</h2>
+            <p>You have Buddy {update?.current ?? "…"}. Once a day Buddy asks GitHub whether a newer release exists, without sending your token, server, or tasks.</p>
+          </div>
+          <div className="update-control">
+            <label className="settings-check">
+              <input
+                type="checkbox"
+                checked={update?.enabled ?? true}
+                disabled={!update || checking}
+                onChange={(event) => askForUpdate("set_update_check", { enabled: event.currentTarget.checked })}
+              />
+              Check for new versions
+            </label>
+            <div className="settings-actions">
+              {update?.available ? (
+                <button type="button" onClick={() => void invoke("open_update_page").catch(() => setMessage("Could not open the download page."))}>Download {update.available}</button>
+              ) : (
+                <button type="button" disabled={!update?.enabled || checking} onClick={() => askForUpdate("check_for_update")}>Check now</button>
+              )}
+            </div>
+          </div>
         </section>
 
         <p className="preferences-status" role="status" aria-live="polite">{message}</p>

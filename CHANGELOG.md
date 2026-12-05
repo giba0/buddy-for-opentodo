@@ -4,12 +4,22 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.4.1-alpha.1] - 2026-12-05
+
 ### Added
 
+- A notice when a newer Buddy release exists, in the Planner, Settings, and the tray menu. Buddy asks GitHub once a day, sends nothing about you or your tasks, and the check can be turned off. It does not download or install anything.
 - A project website published with GitHub Pages.
+
+### Changed
+
+- On Windows and Linux, the floating window, tray panel, and reminder card have a defined edge instead of a shadow.
 
 ### Fixed
 
+- On Windows, requests after connecting failed with "builder error": the saved token is now read the way it was stored. A saved account starts working without reconnecting.
+- On Windows, an outline and shadow no longer surround the unused area of the floating window.
+- The date picker's text field no longer takes the large Quick Add input style, and the picker has clearer spacing and buttons.
 - The AppImage file name in the installation guide.
 
 ## [0.4.0-alpha.1] - 2026-12-05
