@@ -4,6 +4,14 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- A project website published with GitHub Pages.
+
+### Fixed
+
+- The AppImage file name in the installation guide.
+
 ## [0.4.0-alpha.1] - 2026-12-05
 
 The companion is now Buddy for OpenTodo.
