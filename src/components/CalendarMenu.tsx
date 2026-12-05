@@ -1,18 +1,20 @@
 import { useEffect, useRef } from "react";
-import type { CalendarFeed } from "./calendarModel";
+import { PLAN_SPANS, type CalendarFeed } from "./calendarModel";
 import type { ColourBy, ViewChoices } from "./calendarSettings";
 import { arrowFocus } from "./ShortcutHelp";
 
 const COLOURS: readonly [ColourBy, string][] = [["project", "Project"], ["label", "Label"], ["priority", "Priority"]];
 
 /** What the calendar shows and how it is coloured, on this computer. */
-export function CalendarMenu({ choices, calendars, hidden, startOnCalendars, onChoose, onToggleCalendar, onClose }: {
+export function CalendarMenu({ choices, calendars, hidden, startOnCalendars, onChoose, onToggleCalendar, onPlanInbox, onClose }: {
   choices: ViewChoices;
   calendars: readonly CalendarFeed[];
   hidden: ReadonlySet<string>;
   startOnCalendars: boolean;
   onChoose: (choices: ViewChoices) => void;
   onToggleCalendar: (id: string) => void;
+  /** Given in the Plan, which also offers its length. */
+  onPlanInbox?: () => void;
   onClose: () => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
@@ -48,15 +50,27 @@ export function CalendarMenu({ choices, calendars, hidden, startOnCalendars, onC
           if (event.key === "Escape" || event.key === "v") {
             event.preventDefault();
             onClose();
+          } else if (event.key === "l" && onPlanInbox) {
+            // The key the menu shows works while it is open.
+            event.preventDefault();
+            onPlanInbox();
           } else arrowFocus(event);
         }}
       >
         {item("completed", "Show completed tasks", choices.completed, () => onChoose({ ...choices, completed: !choices.completed }))}
         {item("repeats", "Show repeating dates", choices.repeats, () => onChoose({ ...choices, repeats: !choices.repeats }))}
+        {onPlanInbox && <p className="popover-title">Plan shows</p>}
+        {onPlanInbox && PLAN_SPANS.map((days) => item(`span-${days}`, `${days} days`, choices.planDays === days, () => onChoose({ ...choices, planDays: days })))}
         <p className="popover-title">Colour by</p>
         {COLOURS.map(([value, name]) => item(value, name, choices.colourBy === value, () => onChoose({ ...choices, colourBy: value })))}
         {calendars.length > 0 && <p className="popover-title">Calendars</p>}
         {calendars.map((calendar) => item(calendar.id, calendar.name, !hidden.has(calendar.id), () => onToggleCalendar(calendar.id), calendar.color))}
+        {onPlanInbox && (
+          <button type="button" className="toolbar-item cal-menu-last" onClick={onPlanInbox}>
+            <span>Plan from the Inbox</span>
+            <kbd>l</kbd>
+          </button>
+        )}
       </div>
     </>
   );

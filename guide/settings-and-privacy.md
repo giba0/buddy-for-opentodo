@@ -50,7 +50,7 @@ The request carries no token, server address, or task data. As with any web requ
 | --- | --- |
 | API token | Your operating system's credential store |
 | Server address and settings | Small files in the app's configuration folder |
-| Calendar choices: last view, hidden calendars, what is shown and its colours, week start, length of a day | The app's web view storage |
+| Calendar choices: last view, hidden calendars, what is shown and its colours, length of the Plan, week start, length of a day | The app's web view storage |
 | Tasks, projects, labels, search results, calendar events | In memory only |
 | Unsaved note or text | In memory only; quitting discards it |
 

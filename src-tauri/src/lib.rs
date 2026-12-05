@@ -427,6 +427,7 @@ pub fn run() {
             tray_tasks::take_requested_task,
             planner::planner_load,
             task_view::move_task,
+            task_view::unplan_task,
             task_view::change_date,
             task_view::reopen_date,
             desktop::set_capture_page,

@@ -453,6 +453,38 @@ pub async fn move_task(
     })
 }
 
+/// Takes the do date away again, to undo planning a task that had none.
+#[tauri::command]
+pub async fn unplan_task(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    task_id: String,
+    expected_due: Option<String>,
+) -> Result<TaskChange, String> {
+    let fetched = fetch(&window, &state, &task_id).await?;
+    let current = fetched.task;
+    if current.completed || current.due != expected_due {
+        return Ok(TaskChange {
+            applied: false,
+            task: current,
+        });
+    }
+    let fields = edit_fields(&TaskEdit::DueClear, &fetched.raw, None)?;
+    let response = opentodo_api::patch_task(
+        &fetched.account.server_origin,
+        &fetched.token,
+        &task_id,
+        &fields,
+        None,
+    )
+    .await?;
+    Ok(TaskChange {
+        applied: true,
+        task: updated(&app, &response)?,
+    })
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum DateAction {

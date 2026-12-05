@@ -26,6 +26,7 @@ Both can be changed in Settings.
 | `g` `d` | Calendar, day |
 | `g` `w` | Calendar, week |
 | `g` `m` | Calendar, month |
+| `g` **⇧ C** | Calendar, Plan of the coming days |
 | `g` `i` | Inbox |
 | `g` `s` | Settings |
 
@@ -57,15 +58,16 @@ Both can be changed in Settings.
 | **Enter** | Open, or save a move |
 | **↑ ↓** | Move the task 15 minutes |
 | **← →** | Move the task a day |
-| **↑ ↓** in Month | Move the task a week |
+| **↑ ↓** in Month and Plan | Move the task a week |
 | **⇧ ↑ ↓** | Shorter or longer by 15 minutes |
 | `p` | Start a move without changing anything yet |
 | **Esc** | Cancel a move or a change of length |
 | **⇧ K** | Skip a date of a repeating task |
 | `u` | Remove the time |
-| `[` / `]` | Previous or next day, week, or month |
+| `[` / `]` | Previous or next day, week, month, or Plan page |
 | `t` | Today |
 | `q` | Add a task on this day |
+| `l` in Plan | Plan from the Inbox: **↑ ↓** task, **← →** day, **Enter** save, **Esc** close |
 | `v` | View menu |
 | `a` | View menu, at the calendars |
 

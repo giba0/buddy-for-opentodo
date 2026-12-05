@@ -33,6 +33,8 @@ SCENES = {
     "keys": PAGE,
     "week": PAGE,
     "month": PAGE,
+    "plan": PAGE,
+    "inboxplan": PAGE,
     "day": PAGE,
     "settings": PAGE,
     "connect": PAGE,
