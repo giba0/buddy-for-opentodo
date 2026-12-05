@@ -21,6 +21,32 @@ Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. I
 
 The list is read when you open it, kept in memory, and released when you close it. Very large lists are cut to keep the window light; the full list is always in OpenTodo.
 
+## Anytime
+
+`g` `n`, or `>gn` in Quick Add, lists the open tasks with no do date, deadline, start date, or time sector, by project, the Inbox first. Tasks assigned to someone else, and subtasks of a parked or deferred task, stay out. A long project shows its first five; **Show more**, or `+` on one of its rows, shows the rest. `s` gives a task a date and it leaves the list.
+
+<img src="images/anytime.png" alt="Anytime: tasks without a date, grouped by project" width="860">
+
+*Not in a release yet.*
+
+## Projects and labels
+
+The sidebar lists your projects, as a tree, and your labels, in the order OpenTodo keeps them. Open one to work on its open tasks with the same keys as the other lists: a project by section, with its sub-projects linked above and deferred and Someday tasks under **Later**; a label by project. `q` starts a task already filed there.
+
+<img src="images/project.png" alt="A project opened from the sidebar, its tasks grouped by section" width="860">
+
+| Key | Does |
+| --- | --- |
+| `g` `/` | Find a project or a label |
+| `g` **⇧ P** | Find a project |
+| `g` `l` | Find a label |
+| `←` `→` | Fold or unfold the sub-projects of the focused project |
+| `[` | Hide or show the sidebar, outside the calendar |
+
+Numbers show on a project while you point at it, on a folded one, which counts its sub-projects, and on the open label. Projects count open tasks that are not deferred or in Someday. What is folded or hidden is remembered on this computer. Creating, renaming, and reordering projects, labels, and sections stays in OpenTodo, as do saved views and favourites.
+
+*Not in a release yet.*
+
 ## Calendar
 
 > Not in a release yet: it arrives after `0.4.1-alpha.1`.
@@ -36,6 +62,16 @@ The list is read when you open it, kept in memory, and released when you close i
 To move a task, press the arrows: a quarter of an hour up or down, a day left or right. Nothing is written until **Enter**; **Esc** leaves the task where it was. `u` removes the time and keeps the date, `s` opens the date picker, and **⌘ Z** undoes a move.
 
 **⇧ ↑** and **⇧ ↓** make a task shorter or longer by a quarter of an hour, which changes its estimate. It is previewed and saved like a move.
+
+### Agenda
+
+`g` **⇧ A**, or `>ga` in Quick Add, lists the coming seven days. Each day shows all-day events, tasks over several days, and deadlines first, then everything with a time, then tasks at any time, with the planned time and meetings beside its name. A red line marks now; what is under way is highlighted and what has ended is dimmed. Select with `j` `k` or the arrows, open with Enter, complete with `c`, change the date with `s`, and add on that day with `q`; `[` `]` page by week and `t` returns to today. Tasks are moved in Day or Week.
+
+<img src="images/agenda.png" alt="The Agenda, a week listed day by day" width="860">
+
+At the foot of the sidebar, **Now** names what is under way today, or **Next** what comes after; choose it to open the Agenda.
+
+*Not in a release yet.*
 
 ### Month
 

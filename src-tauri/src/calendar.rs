@@ -650,6 +650,40 @@ async fn read_events(
 
 /// Builds the calendar around a task list already read. Events and coming dates
 /// that cannot be read are reported, never fatal.
+/// What is on today at a time, for the sidebar's Now and Next lines.
+#[derive(Serialize)]
+pub struct Today {
+    tasks: Vec<Entry>,
+    events: Vec<Event>,
+}
+
+const MAX_TODAY: usize = 100;
+
+/// Events that cannot be read are left out; the lines then show tasks only.
+pub async fn load_today(
+    server_origin: &str,
+    token: &str,
+    user_id: &str,
+    today: NaiveDate,
+    tasks: &Value,
+    suggestions: &CaptureSuggestions,
+) -> Today {
+    let range = Range {
+        from: today,
+        to: today,
+    };
+    let mut events = match read_events(server_origin, token, range).await {
+        Ok(Some((_, events))) => events,
+        _ => Vec::new(),
+    };
+    events.retain(|event| event.start.is_some());
+    let mut tasks = entries(tasks, user_id, range, suggestions, &Local);
+    tasks.retain(|entry| entry.start.is_some() && entry.first.is_none() && !entry.row.completed);
+    events.truncate(MAX_TODAY);
+    tasks.truncate(MAX_TODAY);
+    Today { tasks, events }
+}
+
 pub async fn load(
     server_origin: &str,
     token: &str,

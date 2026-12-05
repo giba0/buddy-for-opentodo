@@ -1,7 +1,7 @@
 /** Dates, layout, and keyboard moves of the calendar. */
 import type { PlanRow } from "./plannerModel";
 
-export type CalendarMode = "day" | "week" | "month" | "quarter" | "plan";
+export type CalendarMode = "agenda" | "day" | "week" | "month" | "quarter" | "plan";
 
 export type CalendarTask = PlanRow & {
   day: string;
@@ -73,6 +73,9 @@ export function addDays(day: string, count: number): string {
   return date.toISOString().slice(0, 10);
 }
 
+/** The Agenda lists a week from the day it is on. */
+export const AGENDA_DAYS = 7;
+
 /** The lengths the Plan offers, in days. */
 export const PLAN_SPANS = [3, 7, 14, 21] as const;
 export const DEFAULT_PLAN_DAYS = 14;
@@ -86,6 +89,7 @@ export function rangeFor(mode: CalendarMode, day: string, firstDay = 1, planDays
   let from = day;
   let count = 1;
   if (mode === "plan") count = planDays;
+  else if (mode === "agenda") count = AGENDA_DAYS;
   else if (mode === "week") {
     from = weekStart(day);
     count = 7;
@@ -297,6 +301,40 @@ export function monthOrder(items: readonly Item[]): Item[] {
   return [...items].sort((a, b) => a.day.localeCompare(b.day) || group(a) - group(b) || compare(a, b));
 }
 
+/** Where the Agenda lists an item on its day: above the times, at one, or after them. */
+export function agendaPart(item: Item): "top" | "timed" | "anytime" {
+  if (spanOf(item) || item.kind === "deadline" || (item.kind === "event" && item.start === null)) return "top";
+  return item.start === null ? "anytime" : "timed";
+}
+
+export function agendaOrder(items: readonly Item[]): Item[] {
+  const group = (item: Item) => ({ top: 0, timed: 1, anytime: 2 })[agendaPart(item)];
+  return [...items].sort((a, b) => a.day.localeCompare(b.day) || group(a) - group(b) || compare(a, b));
+}
+
+/** Whether a timed item of today has ended or is under way. */
+export function timeState(item: Item, today: string, now: number): "past" | "now" | undefined {
+  if (item.day !== today || spanOf(item) || item.start === null || item.end === null) return undefined;
+  if (item.end <= now) return "past";
+  return item.start <= now ? "now" : undefined;
+}
+
+export type Upcoming = { when: "now" | "next"; title: string; start: number; end: number };
+
+/** What is under way, the one ending first; otherwise what starts next today. */
+export function nowOrNext(tasks: readonly CalendarTask[], events: readonly CalendarEvent[], hidden: ReadonlySet<string>, now: number): Upcoming | null {
+  const timed = [
+    ...events.filter((event) => !hidden.has(event.calendarId) && event.start !== null)
+      .map((event) => ({ title: event.title, start: event.start!, end: event.end! })),
+    ...tasks.filter((task) => task.start !== null && !task.completed)
+      .map((task) => ({ title: task.title, start: task.start!, end: Math.min(DAY_MINUTES, task.start! + length(task)) })),
+  ];
+  const running = timed.filter((entry) => entry.start <= now && entry.end > now).sort((a, b) => a.end - b.end)[0];
+  if (running) return { when: "now", ...running };
+  const next = timed.filter((entry) => entry.start > now).sort((a, b) => a.start - b.start || a.end - b.end)[0];
+  return next ? { when: "next", ...next } : null;
+}
+
 /** Which of a day's items fit in its cell; the selected one is always among them. */
 export function cellItems(items: readonly Item[], selected: string | null, room: number): { shown: Item[]; more: number } {
   if (items.length <= room) return { shown: [...items], more: 0 };
@@ -501,5 +539,5 @@ export function nextQuarter(now: number): number {
 export function firstChoice(items: readonly Item[], today: string, now: number): string | null {
   const open = items.filter((item) => item.kind === "task" && !item.task.completed);
   const ahead = open.find((item) => item.day === today && item.end !== null && item.end > now);
-  return (ahead ?? open.find((item) => item.day === today) ?? open[0] ?? items[0])?.key ?? null;
+  return (ahead ?? open.find((item) => item.day === today && !spanOf(item)) ?? open.find((item) => item.day === today) ?? open[0] ?? items[0])?.key ?? null;
 }

@@ -6,6 +6,9 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- Anytime (`g n`, `>gn`): open tasks with no date, by project, long projects shortened until asked for.
+- An Agenda in the calendar (`g ⇧A`, `>ga`): the coming week as a list, with a line at the present time. The foot of the sidebar names what is under way today or what comes next.
+- Projects and labels in the Planner's sidebar, with counts and folding, found with `g /`, `g ⇧P`, or `g l`. Open one to work on its tasks, a project by section and a label by project; `q` adds a task there. `[` hides the sidebar.
 - A calendar in the Planner, by day and by week: tasks by their do date and time, read-only events of your other calendars, and the coming dates of repeating tasks. Select, open, complete, and add tasks from the keyboard; move a task with the arrows and save with Enter, with Undo. Open it with `g d`, `g w`, `>gd`, or `>gw`.
 - In the calendar, change a task's length with Shift and the up or down arrow, and complete, skip, or move one date of a repeating task, with Undo where the server allows it.
 - Settings for the first day of the week and the length of a day, against which planned time is shown.

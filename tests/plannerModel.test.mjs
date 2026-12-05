@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { byDay, minutesText, movable } from "../src/components/plannerModel.ts";
+import { byDay, minutesText, movable, shortened } from "../src/components/plannerModel.ts";
 
 const row = (id, date, extra = {}) => ({ id, date, due: date, recurring: false, ...extra });
 
@@ -23,4 +23,11 @@ test("formats planned time", () => {
   assert.equal(minutesText(45), "45m");
   assert.equal(minutesText(120), "2h");
   assert.equal(minutesText(90), "1h 30m");
+});
+
+test("shows the first tasks of a long project until asked for all", () => {
+  const rows = [1, 2, 3, 4, 5, 6, 7];
+  assert.deepEqual(shortened(rows, false), { shown: [1, 2, 3, 4, 5], more: 2 });
+  assert.deepEqual(shortened(rows, true), { shown: rows, more: 0 });
+  assert.equal(shortened([1], false).more, 0);
 });

@@ -2,9 +2,10 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import {
   addDays, addMonths, clock, columns, dateReason, dayLabel, firstChoice, fixedReason, isoWeek, itemsFor, length,
   meetingMinutes, monthOrder, moved, movedByDays, nextQuarter, planPage, plannedMinutes, rangeFor, rangeTitle,
-  quarterStep, resized, sizeReason, title, unplanned, cascade, dueOnDeadline, daysBetween, daysText, movedSpan, onePerKey, spanNote, spanOf, spanRows, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
+  quarterStep, agendaOrder, timeState, resized, sizeReason, title, unplanned, cascade, dueOnDeadline, daysBetween, daysText, movedSpan, onePerKey, spanNote, spanOf, spanRows, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
   type DateAction, type Days, type Item, type Place, type SpanPart,
 } from "./calendarModel";
+import { CalendarAgenda } from "./CalendarAgenda";
 import { CalendarMenu } from "./CalendarMenu";
 import { CalendarMonth } from "./CalendarMonth";
 import { CalendarPlan, PlanningList, PLANNING_DAYS } from "./CalendarPlan";
@@ -16,8 +17,8 @@ import { formatDay } from "./TaskProperties";
 
 const HOUR = 41;
 const OPENING_HOUR = 8;
-const LANE_ROWS = { day: 6, week: 3, month: 0, quarter: 0, plan: 0 };
-const MODES: readonly [CalendarMode, string, string][] = [["day", "Day", "d"], ["week", "Week", "w"], ["month", "Month", "m"], ["quarter", "Quarter", "q"], ["plan", "Plan", "⇧C"]];
+const LANE_ROWS = { agenda: 0, day: 6, week: 3, month: 0, quarter: 0, plan: 0 };
+const MODES: readonly [CalendarMode, string, string][] = [["agenda", "Agenda", "⇧A"], ["day", "Day", "d"], ["week", "Week", "w"], ["month", "Month", "m"], ["quarter", "Quarter", "q"], ["plan", "Plan", "⇧C"]];
 const HIDDEN_KEY = "buddy.hiddenCalendars";
 const CHECK = "M5.5 10.5l3 3 6-6.5";
 
@@ -83,7 +84,7 @@ function Icon({ path }: { path: string }) {
   return <svg viewBox="0 0 20 20" aria-hidden="true"><path d={path} /></svg>;
 }
 
-function readHidden(): ReadonlySet<string> {
+export function readHidden(): ReadonlySet<string> {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "[]");
     return new Set(Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string") : []);
@@ -139,6 +140,7 @@ export function Calendar(props: Props) {
   const ready = data !== null && data.from === range.from && data.to === range.to;
   const [hidden, setHidden] = useState(readHidden);
   const quarter = mode === "quarter";
+  const agenda = mode === "agenda";
   const month = cursor.slice(0, 7);
   const [selected, setSelected] = useState<string | null>(null);
   const [move, setMove] = useState<Move | null>(null);
@@ -147,7 +149,7 @@ export function Calendar(props: Props) {
     ? { ...data, tasks: [...data.tasks.filter((task) => task.id !== move.task.id), { ...(move.task as CalendarTask), day: move.to.day, first: move.first.to, start: move.to.start }] }
     : data;
   const listed = ready ? visibleItems(itemsFor(read!, range.days, hidden), choices) : [];
-  const items = byDays || quarter ? monthOrder(listed) : listed;
+  const items = byDays || quarter ? monthOrder(listed) : agenda ? agendaOrder(listed) : listed;
   const [detail, setDetail] = useState<string | null>(null);
   /** The view menu, opened at its start or at the calendars. */
   const [menu, setMenu] = useState<"view" | "calendars" | null>(null);
@@ -173,7 +175,7 @@ export function Calendar(props: Props) {
 
   // A range opens on the working day, whatever its all-day lane holds.
   useLayoutEffect(() => {
-    if (scroller.current) scroller.current.scrollTop = OPENING_HOUR * HOUR - 8;
+    if (scroller.current) scroller.current.scrollTop = mode === "agenda" ? 0 : OPENING_HOUR * HOUR - 8;
   }, [mode, ready]);
 
   // The Quarter is read by day; nothing in it is selected.
@@ -193,7 +195,7 @@ export function Calendar(props: Props) {
   }, [selected, move?.to.day, move?.to.start, move?.first?.to, ready]);
 
   const leaveDay = (day: string) => {
-    if (!range.days.includes(day)) props.onCursor(mode === "plan" ? planPage(range.from, range.days.length, day) : day);
+    if (!range.days.includes(day)) props.onCursor(mode === "plan" || agenda ? planPage(range.from, range.days.length, day) : day);
   };
 
   /** Turns the page only when the move has left it; several days stay while any of them shows. */
@@ -421,10 +423,13 @@ export function Calendar(props: Props) {
         else return false;
         return true;
       }
-      if (event.key === "j" || event.key === "k") {
+      // The Agenda is a list: arrows walk it, and nothing is moved from it.
+      const vertical = agenda && !sizing && (arrow === "ArrowUp" || arrow === "ArrowDown");
+      if (agenda && !vertical && (arrow || event.key === "p" || event.key === "u")) props.onMessage("Move tasks in Day or Week.");
+      else if (event.key === "j" || event.key === "k" || vertical) {
         const walk = onePerKey(items);
         const index = walk.findIndex((item) => item.key === selected);
-        const next = index < 0 ? 0 : index + (event.key === "j" ? 1 : -1);
+        const next = index < 0 ? 0 : index + (event.key === "j" || arrow === "ArrowDown" ? 1 : -1);
         const target = walk[Math.max(0, Math.min(next, walk.length - 1))];
         if (target) setSelected(target.key);
       } else if (sizing) stretch(current, arrow === "ArrowDown");
@@ -564,6 +569,25 @@ export function Calendar(props: Props) {
     );
   };
 
+  const agendaItem = (item: Item) => {
+    const state = timeState(item, today, now);
+    return entry(
+      item,
+      `cal-agenda-row ${kindClass(item)}${state ? ` is-${state}` : ""}`,
+      { "--c": color(item) } as CSSProperties,
+      <>
+        <time>{item.start === null ? "Any time" : item.kind === "event" ? span(item.start, item.end!) : clock(item.start)}</time>
+        <i aria-hidden="true" />
+        <span>{check(item)}{name(item)}</span>
+        <small>
+          {item.kind === "event"
+            ? [feed(item.event.calendarId)?.name, item.event.free ? "Free" : null].filter(Boolean).join(" · ")
+            : [item.task.project, item.task.estimate ? minutesText(item.task.estimate) : null].filter(Boolean).join(" · ")}
+        </small>
+      </>,
+    );
+  };
+
   const planItem = (item: Item) => entry(
     item,
     `cal-plan-item ${kindClass(item)}`,
@@ -686,7 +710,8 @@ export function Calendar(props: Props) {
   const week = isoWeek(addDays(range.from, props.firstDay === 0 ? 1 : 0));
   const against = (minutes: number) => `${minutesText(minutes)} / ${minutesText(props.dayMinutes)}`;
   const ahead = plannedMinutes(items.filter((item) => item.day >= today && item.day.startsWith(month)));
-  const summary = mode === "plan"
+  const summary = agenda ? rangeTitle(mode, cursor)
+    : mode === "plan"
     ? inPlanning ? "Pick a task, then a day" : rangeTitle(mode, cursor, props.firstDay, choices.planDays)
     : !ready
     ? props.loading ? "Loading…" : ""
@@ -804,7 +829,7 @@ export function Calendar(props: Props) {
       <header className="cal-head" data-tauri-drag-region>
         <div className="cal-line" data-tauri-drag-region>
           <h1 data-tauri-drag-region>
-            {mode !== "plan" ? rangeTitle(mode, cursor, props.firstDay)
+            {agenda ? "Agenda" : mode !== "plan" ? rangeTitle(mode, cursor, props.firstDay)
               : inPlanning ? "Plan from the Inbox" : `${cursor === today ? "Next " : ""}${range.days.length} days`}
           </h1>
           {props.actions}
@@ -851,7 +876,11 @@ export function Calendar(props: Props) {
       <div className="cal-body" data-mode={mode} data-planning={inPlanning || undefined} style={{ "--n": range.days.length } as CSSProperties}>
         {inPlanning && <PlanningList rows={waiting} selected={chosen?.id ?? null} onSelect={(id) => pick(waiting.findIndex((row) => row.id === id))} />}
         <div className="cal-main">
-          {mode === "plan" ? (
+          {agenda ? (
+            <div className="cal-scroll cal-agenda" ref={scroller}>
+              {ready && <CalendarAgenda days={range.days} today={today} now={now} items={items} render={agendaItem} chip={chip} onDay={openDay} />}
+            </div>
+          ) : mode === "plan" ? (
             <CalendarPlan
               days={planDays}
               perRow={inPlanning ? 4 : 7}
@@ -985,6 +1014,20 @@ export function Calendar(props: Props) {
           {key("Open the day", "Enter")}
           <span className="cal-space" />
           {key("Quarter", "[", "]")}
+          {key("Today", "t")}
+          {key("All keys", "?")}
+        </footer>
+      ) : agenda ? (
+        <footer className="cal-hints">
+          {key("Select", "j", "k")}
+          {current && key("Open", "Enter")}
+          {current?.kind === "task" && key(current.task.completed ? "Reopen" : "Complete", "c")}
+          {current?.kind === "repeat" && key("Complete date", "c")}
+          {current?.kind === "task" && key("Date", "s")}
+          {current?.kind === "deadline" && key("Deadline", "d")}
+          {key("Add here", "q")}
+          <span className="cal-space" />
+          {key("Week", "[", "]")}
           {key("Today", "t")}
           {key("All keys", "?")}
         </footer>

@@ -411,7 +411,69 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .planner-view span { flex: 1; }
 .planner-view b { color: var(--muted); font-size: 11.5px; font-weight: 600; }
 .planner-view b[data-late] { color: oklch(0.5283 0.1796 27.4); }
-.planner-nav-space { flex: 1; }
+.planner[data-sidebar="hidden"] { grid-template-columns: 36px minmax(0, 1fr); }
+.planner-rail { display: flex; flex-direction: column; align-items: center; padding-top: 14px; border-right: 1px solid var(--border); background: var(--raised); }
+.planner-rail button, .side-foot button { display: grid; width: 28px; height: 28px; place-items: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--muted); }
+.planner-rail button:hover, .side-foot button:hover { background: var(--sunken); color: var(--text); }
+.planner-nav > * { flex: 0 0 auto; }
+.planner-nav > .side-lists { flex: 1 1 0; min-height: 60px; margin: 6px -4px 0; padding: 0 4px; overflow: auto; }
+.side-foot { display: flex; justify-content: space-around; padding-top: 8px; border-top: 1px solid var(--border); }
+.side-lists ul { margin: 0; padding: 0; list-style: none; }
+.side-lists li { position: relative; }
+.side-head { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+.side-head button { border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 11px; font-weight: 700; }
+.side-fold { flex: 1; min-height: 24px; padding: 0 8px; text-align: left; }
+.side-fold::before { content: "▸"; display: inline-block; width: 11px; }
+.side-fold[aria-expanded="true"]::before { content: "▾"; }
+.side-keys { padding: 3px 6px; }
+.side-head button:hover { background: var(--sunken); color: var(--text); }
+.side-row { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 0 10px 0 calc(18px + var(--depth, 0) * 14px); border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 13px; text-align: left; }
+.side-row:hover, .side-row[aria-selected="true"] { background: var(--sunken); }
+.side-row[aria-current] { background: color-mix(in oklab, var(--accent) 12%, white); color: var(--accent-hover); font-weight: 650; }
+.side-row span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.side-row b { visibility: hidden; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.side-row:is(:hover, :focus-visible, [aria-current], [data-folded]) b { visibility: visible; }
+.side-dot { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; background: var(--hue, #94a3b8); }
+.side-at { width: 8px; flex: 0 0 8px; color: var(--hue, var(--muted)); font-size: 12.5px; font-style: normal; font-weight: 700; }
+.side-twist { position: absolute; top: 0; bottom: 0; left: calc(2px + var(--depth, 0) * 14px); z-index: 1; width: 15px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 10px; }
+.side-twist::before { content: "▸"; }
+.side-twist[aria-expanded="true"]::before { content: "▾"; }
+.side-finder input { width: 100%; box-sizing: border-box; margin: 6px 0 4px; padding: 6px 9px; border: 1px solid var(--border); border-radius: 8px; background: #fff; color: var(--text); font: inherit; font-size: 12.5px; }
+.side-finder .side-row { padding-left: 10px; cursor: default; }
+.side-finder p { margin: 4px 10px; color: var(--muted); font-size: 12px; }
+.side-now { display: block; padding: 7px 8px 6px; border: 0; border-top: 1px solid var(--border); background: transparent; color: var(--text); font-size: 11.5px; text-align: left; }
+.side-now:hover { background: var(--sunken); }
+.side-now small { display: block; color: var(--muted); font-size: 10.5px; font-weight: 700; text-transform: uppercase; }
+.side-now span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cal-agenda { padding: 0 22px 24px; }
+.cal-agenda-day { max-width: 780px; }
+.cal-agenda-day h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 4px; padding: 14px 4px 6px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.cal-agenda-day h2 button { flex: 1; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 700; text-align: left; }
+.cal-agenda-day h2 small { color: var(--muted); font-size: 11.5px; font-weight: 500; }
+.cal-agenda-day > p { margin: 0; padding: 7px 4px 3px 108px; color: var(--muted); font-size: 12px; }
+.cal-agenda-top { display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 4px 3px 108px; }
+.cal-agenda-top .cal-chip { width: auto; max-width: 280px; margin: 0; }
+.cal-agenda-row { display: grid; grid-template-columns: 94px 4px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 36px; padding: 2px 8px 2px 4px; border-radius: 8px; font-size: 13px; cursor: default; }
+.cal-agenda-row time { color: var(--muted); font-size: 11.5px; text-align: right; font-variant-numeric: tabular-nums; }
+.cal-agenda-row > i { align-self: stretch; margin: 5px 0; border-radius: 3px; background: var(--c); }
+.cal-agenda-row.free > i { background: repeating-linear-gradient(var(--c) 0 3px, transparent 3px 6px); }
+.cal-agenda-row > span { display: flex; align-items: center; gap: 7px; min-width: 0; overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.cal-agenda-row.repeat > span { color: var(--muted); }
+.cal-agenda-row.done > span { text-decoration: line-through; opacity: .6; }
+.cal-agenda-row > small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.cal-agenda-row:hover { background: var(--raised); }
+.cal-agenda-row.is-past { opacity: .5; }
+.cal-agenda-row.is-now { background: color-mix(in oklab, var(--accent) 9%, white); }
+.cal-agenda-row[data-selected] { opacity: 1; outline: 2px solid var(--accent); outline-offset: -2px; }
+.cal-agenda-now { display: flex; align-items: center; gap: 10px; color: oklch(0.5771 0.2152 27.33); font-size: 10.5px; font-weight: 700; }
+.cal-agenda-now span { width: 98px; text-align: right; }
+.cal-agenda-now::after { content: ""; flex: 1; height: 2px; background: currentColor; }
+.plan-more { margin: 4px 0 0 48px; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--accent-hover); font-size: 12px; font-weight: 650; }
+.plan-more:hover { background: var(--sunken); }
+.plan-children { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 14px; }
+.plan-children button { display: flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; background: transparent; color: var(--text); font-size: 12px; }
+.plan-children button:hover { background: var(--sunken); }
+.plan-row[data-nested] .plan-title { padding-left: calc(var(--depth) * 20px); }
 .planner-main { min-width: 0; overflow: auto; }
 .planner-content { max-width: 1040px; margin: 0 auto; padding: 22px 26px 90px; }
 .planner-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }

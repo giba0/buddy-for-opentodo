@@ -1,18 +1,21 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Calendar, placeText, type CalendarHandle, type Change } from "./Calendar";
+import { Calendar, placeText, readHidden, type CalendarHandle, type Change } from "./Calendar";
 import { addDays, clock, daysBetween, daysText, rangeFor, type CalendarData, type CalendarMode, type CalendarTask, type DateAction, type Place } from "./calendarModel";
 import { readDayHours, readFirstDay, readViewChoices, writeViewChoices, type ViewChoices } from "./calendarSettings";
 import type { CaptureSuggestions } from "./captureSuggestions";
 import { isoDate } from "./lineTokens";
+import { NowNext, type Schedule } from "./NowNext";
 import { PageButtons } from "./PageBar";
 import { MOD_KEY } from "./platform";
-import { byDay, minutesText, movable, type PlanRow } from "./plannerModel";
+import { byDay, minutesText, movable, shortened, SHORT_LIST, type PlanRow } from "./plannerModel";
 import { DateMenu, type DueChange } from "./QuickToolbar";
 import { type Running, useTimerClock } from "./RunningTimer";
 import { PRIORITY_HUES } from "./SearchPanel";
 import { GoCard, ShortcutSheet, useGoChord } from "./ShortcutHelp";
-import { calendarShortcuts, isTyping, plannerShortcuts, type Destination, type PlannerView } from "./shortcuts";
+import { calendarShortcuts, isTyping, plannerShortcuts, type Destination, type PlannerEntry, type PlannerView } from "./shortcuts";
+import { Sidebar } from "./Sidebar";
+import { listToken, pathText, readSidebar, subProjects, writeSidebar, type Finding, type ListCounts, type ListRef, type SidebarChoices } from "./sidebarModel";
 import { formatDay, type TaskMenu } from "./TaskProperties";
 import { TaskView } from "./TaskView";
 import { useUpdateStatus } from "./useUpdateStatus";
@@ -30,9 +33,36 @@ type PlannerData = {
   suggestions: CaptureSuggestions;
   timer: Running | null;
   calendar: CalendarData | null;
+  counts: ListCounts;
+  list: TaskList | null;
+  schedule: Schedule;
 };
 
-type View = PlannerView;
+/** What a read asks for besides the usual lists. */
+type Wanted = ListRef | { kind: "anytime"; id: "" };
+
+const ANYTIME: Wanted = { kind: "anytime", id: "" };
+const FOLDED_KEY = "buddy.anytimeFolded";
+
+function readFolded(): ReadonlySet<string> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(FOLDED_KEY) ?? "[]");
+    return new Set(Array.isArray(saved) ? saved.filter((key): key is string => typeof key === "string" && key.startsWith("anytime:")) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+type TaskList = Wanted & {
+  groups: { key: string; name: string; later: boolean; rows: PlanRow[] }[];
+  open: number;
+  done: number;
+};
+
+/** The last one is a project or a label from the sidebar. */
+type View = PlannerView | "list";
+
+const isFinding = (entry: PlannerEntry): entry is Finding => entry === "find" || entry === "projects" || entry === "labels";
 
 type Group = {
   key: string;
@@ -41,6 +71,8 @@ type Group = {
   tone?: "late";
   closed?: boolean;
   movable?: PlanRow[];
+  /** A project's colour, beside its name. */
+  color?: string | null;
 };
 
 type Toast = {
@@ -65,17 +97,19 @@ const LAST_MODE_KEY = "buddy.calendarMode";
 const WEEK_WIDTH = 960;
 
 const calendarMode = (view: View): CalendarMode | null =>
-  (view === "day" || view === "week" || view === "month" || view === "quarter" || view === "plan" ? view : null);
+  (view === "agenda" || view === "day" || view === "week" || view === "month" || view === "quarter" || view === "plan" ? view : null);
 
 function lastMode(): CalendarMode {
-  if (window.innerWidth < WEEK_WIDTH) return "day";
   const saved = localStorage.getItem(LAST_MODE_KEY);
+  if (saved === "agenda") return saved;
+  if (window.innerWidth < WEEK_WIDTH) return "day";
   return saved === "day" || saved === "month" || saved === "quarter" || saved === "plan" ? saved : "week";
 }
 
 const VIEWS: { id: View; key: string; name: string; icon: string }[] = [
   { id: "today", key: "t", name: "Today", icon: "M10 6.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7ZM10 2.500v1.500M10 16v1.500M2.500 10H4M16 10h1.500M4.700 4.700l1 1M14.300 14.300l1 1M15.300 4.700l-1 1M5.700 14.300l-1 1" },
   { id: "upcoming", key: "u", name: "Upcoming", icon: "M3.500 10h12M11.500 6l4 4-4 4" },
+  { id: "anytime", key: "n", name: "Anytime", icon: "M10 3.500 17 7l-7 3.500L3 7ZM3.500 10.500 10 14l6.500-3.500M3.500 13.500 10 17l6.500-3.500" },
   { id: "week", key: "w", name: "Calendar", icon: "M4 5.500h12V16H4ZM4 8.500h12M7 3.500v3M13 3.500v3" },
   { id: "inbox", key: "i", name: "Inbox", icon: "M3.500 11.500 5.500 4h9l2 7.500V16h-13ZM3.500 11.500H7l1 2h4l1-2h3.500" },
 ];
@@ -104,8 +138,24 @@ function dayName(date: string, today: string): string {
   return short === "Tomorrow" ? `Tomorrow · ${long}` : long;
 }
 
-function groupsFor(view: View, data: PlannerData): Group[] {
+/** The read list, once it is the one asked for. */
+const readList = (data: PlannerData | null, wanted: Wanted | null) =>
+  (wanted && data?.list?.kind === wanted.kind && data.list.id === wanted.id ? data.list : null);
+
+function groupsFor(view: View, data: PlannerData, wanted: Wanted | null): Group[] {
   if (calendarMode(view)) return [];
+  if (view === "anytime") {
+    const { projects } = data.suggestions;
+    return (readList(data, wanted)?.groups ?? []).map((group) => ({
+      key: group.key,
+      name: pathText(projects, group.key) || group.name,
+      color: projects.find((project) => project.id === group.key)?.color,
+      rows: group.rows,
+    }));
+  }
+  if (view === "list") {
+    return (readList(data, wanted)?.groups ?? []).map((group) => ({ key: group.key, name: group.name, rows: group.rows, closed: group.later }));
+  }
   if (view === "inbox") return [{ key: "inbox", name: "Inbox", rows: data.inbox }];
   if (view === "upcoming") {
     return byDay(data.upcoming).map(({ date, rows }) => ({ key: date, name: dayName(date, data.today), rows }));
@@ -131,11 +181,12 @@ function TimerChip({ timer, onOpen, onStop }: { timer: Running; onOpen: () => vo
 }
 
 export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAdd, onFind, onSettings, onClose }: {
-  initialView: PlannerView;
+  initialView: PlannerEntry;
   pinned: boolean;
   onTogglePin: () => void;
   onUnsaved: (unsaved: boolean) => void;
-  onQuickAdd: (day?: string) => void;
+  /** With a day or a list's name for the new line. */
+  onQuickAdd: (context?: string) => void;
   onFind: () => void;
   onSettings: () => void;
   onClose: () => void;
@@ -144,8 +195,20 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const [update] = useUpdateStatus();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<View>(initialView);
-  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
+  const [view, setView] = useState<View>(isFinding(initialView) ? "today" : initialView);
+  const [list, setList] = useState<ListRef | null>(null);
+  const asked: Wanted | null = view === "anytime" ? ANYTIME : list;
+  const wantedList = useRef<Wanted | null>(null);
+  wantedList.current = asked;
+  /** Projects of Anytime shown whole. */
+  const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
+  const [sidebar, setSidebar] = useState(readSidebar);
+  const chooseSidebar = (next: SidebarChoices) => {
+    setSidebar(next);
+    writeSidebar(next);
+  };
+  const [finding, setFinding] = useState<Finding | null>(isFinding(initialView) ? initialView : null);
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(readFolded);
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<Toast | null>(null);
@@ -175,7 +238,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     const request = ++latestLoad.current;
     setLoading(true);
     try {
-      const next = await invoke<PlannerData>("planner_load", wanted.current ?? {});
+      const next = await invoke<PlannerData>("planner_load", { ...wanted.current, list: wantedList.current });
       if (request !== latestLoad.current) return;
       setData(next);
       setError("");
@@ -206,8 +269,9 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     };
   }, [load]);
 
-  // Another view or range of the calendar is another read.
-  const rangeKey = range ? `${range.from} ${range.to}` : "";
+  // Another list, or another range of the calendar, is another read.
+  const listKey = asked ? `${asked.kind} ${asked.id}` : "";
+  const rangeKey = range ? `${range.from} ${range.to}` : listKey;
   const readRange = useRef(rangeKey);
   useEffect(() => {
     if (readRange.current === rangeKey) return;
@@ -225,11 +289,22 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const groups = data ? groupsFor(view, data) : [];
-  const isOpen = (group: Group) => toggled.has(`${view}:${group.key}`) === Boolean(group.closed);
-  const visible = groups.flatMap((group) => (isOpen(group) ? group.rows : []));
+  const groups = data ? groupsFor(view, data, asked) : [];
+  const shown = readList(data, asked);
+  useEffect(() => {
+    localStorage.setItem(FOLDED_KEY, JSON.stringify([...toggled].filter((key) => key.startsWith("anytime:")).slice(0, 500)));
+  }, [toggled]);
+  const groupKey = (group: Group) => `${view === "list" ? listKey : view}:${group.key}`;
+  const isOpen = (group: Group) => toggled.has(groupKey(group)) === Boolean(group.closed);
+  const part = (group: Group) => shortened(group.rows, view !== "anytime" || whole.has(group.key));
+  const toggleWhole = (key: string) => setWhole((current) => {
+    const next = new Set(current);
+    if (!next.delete(key)) next.add(key);
+    return next;
+  });
+  const visible = groups.flatMap((group) => (isOpen(group) ? part(group).shown : []));
   const everyRow: PlanRow[] = data
-    ? [...data.earlier, ...data.dueToday, ...data.done, ...data.upcoming, ...data.inbox, ...(data.calendar?.tasks ?? []), ...(data.calendar?.repeats ?? []), ...(data.calendar?.deadlines ?? [])]
+    ? [...data.earlier, ...data.dueToday, ...data.done, ...data.upcoming, ...data.inbox, ...(data.calendar?.tasks ?? []), ...(data.calendar?.repeats ?? []), ...(data.calendar?.deadlines ?? []), ...(data.list?.groups.flatMap((group) => group.rows) ?? [])]
     : [];
 
   const hold = (id: string, held: boolean) => setBusy((current) => {
@@ -402,8 +477,9 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   }, [load]);
 
   const changeView = (next: View) => {
-    // The Plan looks ahead from today.
-    if (next === "plan") setCursor(data?.today ?? isoDate(new Date()));
+    setList(null);
+    // The Plan and the Agenda look ahead from today.
+    if (next === "plan" || next === "agenda") setCursor(data?.today ?? isoDate(new Date()));
     setView(next);
     setSelected(null);
     setDating(null);
@@ -427,8 +503,20 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const goTo = (to: Destination) => {
     chord.cancel();
     if (to === "settings") onSettings();
+    else if (isFinding(to)) setFinding(to);
     else changeView(to);
   };
+
+  const openList = (next: ListRef) => {
+    changeView("list");
+    setList(next);
+    setFinding(null);
+    lastIndex.current = 0;
+    (document.activeElement as HTMLElement | null)?.blur();
+  };
+
+  /** Quick Add, filing into the list in view. */
+  const addTask = () => onQuickAdd(list && data ? listToken(data.suggestions, list) : undefined);
 
   const undo = () => {
     const { undo: row, back, reopen, unplan } = toast ?? {};
@@ -502,7 +590,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       } else if (modifier) {
         if (key === "d" && row) setCompleted(row, !row.completed);
         else if (key === "t" && row) toggleTimer(row);
-        else if (key === "n") onQuickAdd();
+        else if (key === "n") addTask();
         else if (key === "k") onFind();
         else if (key === "r") void load();
         else if (key === "z" && (toast?.undo || toast?.back || toast?.reopen || toast?.unplan)) undo();
@@ -520,9 +608,16 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         const next = index < 0 ? 0 : index + (down ? 1 : -1);
         const target = visible[Math.max(0, Math.min(next, visible.length - 1))];
         if (target) select(target.id);
-      } else if (event.key === "q") onQuickAdd();
+      } else if (event.key === "q") addTask();
+      else if (event.key === "[") chooseSidebar({ ...sidebar, hidden: !sidebar.hidden });
       else if (event.key === "?") setHelp(true);
-      else if (!row || !rowKey(event, row)) return;
+      else if (event.key === "+" && view === "anytime") {
+        const group = groups.find((entry) => entry.rows.some((item) => item.id === selected));
+        if (!group || group.rows.length <= SHORT_LIST) return;
+        // Shortening keeps the selection on a row that stays.
+        if (whole.has(group.key) && group.rows.findIndex((item) => item.id === selected) >= SHORT_LIST) select(group.rows[SHORT_LIST - 1]!.id);
+        toggleWhole(group.key);
+      } else if (!row || !rowKey(event, row)) return;
       event.preventDefault();
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -532,18 +627,31 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const counts: Record<View, number> = {
     today: data ? data.earlier.length + data.dueToday.length : 0,
     upcoming: data?.upcomingTotal ?? 0,
+    anytime: 0,
     inbox: data?.inboxTotal ?? 0,
+    agenda: 0,
     day: 0,
     week: 0,
     month: 0,
     quarter: 0,
     plan: 0,
+    list: 0,
   };
 
   const summary = () => {
     if (!data) return "";
     if (view === "upcoming") return `${data.upcomingTotal} ${data.upcomingTotal === 1 ? "task" : "tasks"} ahead`;
     if (view === "inbox") return `${data.inboxTotal} ${data.inboxTotal === 1 ? "task" : "tasks"} to sort`;
+    if (view === "anytime") {
+      if (!shown) return "";
+      return `${shown.open} ${shown.open === 1 ? "task" : "tasks"} with no date${groups.length > 1 ? ` · ${groups.length} lists` : ""}`;
+    }
+    if (view === "list") {
+      if (!shown) return "";
+      const path = shown.kind === "project" && data.suggestions.projects.find((project) => project.id === shown.id)?.parentId
+        ? pathText(data.suggestions.projects, shown.id) : null;
+      return [path, `${shown.open} open`, shown.done > 0 ? `${shown.done} done` : null].filter(Boolean).join(" · ");
+    }
     const [year, month, day] = data.today.split("-").map(Number);
     return [
       new Date(year!, month! - 1, day).toLocaleDateString("en", { weekday: "long", month: "short", day: "numeric" }),
@@ -552,15 +660,23 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     ].filter(Boolean).join(" · ");
   };
 
-  const hidden = data ? (view === "upcoming" ? data.upcomingTotal - data.upcoming.length : view === "inbox" ? data.inboxTotal - data.inbox.length : 0) : 0;
+  const listed = groups.flatMap((group) => group.rows);
+  const hidden = !data ? 0
+    : view === "upcoming" ? data.upcomingTotal - data.upcoming.length
+      : view === "inbox" ? data.inboxTotal - data.inbox.length
+        : shown ? shown.open - listed.length : 0;
+  const listEntry = list && data
+    ? (list.kind === "project" ? data.suggestions.projects : data.suggestions.labels).find((entry) => entry.id === list.id)
+    : undefined;
+  const title = view === "list" ? listEntry?.name ?? "" : VIEWS.find((item) => item.id === view)?.name ?? "";
+  const children = list?.kind === "project" && data ? subProjects(data.suggestions.projects, list.id) : [];
   const datingRow = dating ? everyRow.find((row) => row.id === dating.id) : undefined;
 
   // A column nothing in this view fills gives its room to the titles.
-  const listed = groups.flatMap((group) => group.rows);
   const column = (used: (row: PlanRow) => unknown, width: number) => (listed.some(used) ? `${width}px` : "0px");
   const columns = {
     "--time": column((row) => row.time, 42),
-    "--project": view === "inbox" ? "0px" : column((row) => row.project, 118),
+    "--project": view === "inbox" || view === "list" || view === "anytime" ? "0px" : column((row) => row.project, 118),
     "--labels": column((row) => row.labels.length > 0, 140),
     "--estimate": column((row) => row.estimate, 52),
   } as React.CSSProperties;
@@ -575,6 +691,8 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         id={`plan-${row.id}`}
         className="plan-row"
         data-selected={row.id === selected || undefined}
+        style={row.depth ? { "--depth": Math.min(row.depth, 4) } as React.CSSProperties : undefined}
+        data-nested={row.depth ? true : undefined}
         data-completed={row.completed || undefined}
         data-busy={busy.has(row.id) || undefined}
         onMouseMove={() => { if (selected !== row.id) setSelected(row.id); }}
@@ -603,7 +721,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
           )}
         </button>
         <span className="plan-project">
-          {row.project && view !== "inbox" && (
+          {row.project && view !== "inbox" && view !== "list" && view !== "anytime" && (
             <>
               <i aria-hidden="true" style={row.projectColor?.startsWith("#") ? { background: row.projectColor } : undefined} />
               <span>{row.project}</span>
@@ -645,7 +763,11 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     );
   };
 
-  const empty = view === "today"
+  const empty = view === "list"
+    ? { title: "Nothing open", text: `Press q to add a task ${list?.kind === "label" ? "with this label" : "to this project"}.` }
+    : view === "anytime"
+    ? { title: "Nothing waiting", text: "Tasks without a date appear here." }
+    : view === "today"
     ? { title: "All clear", text: "Nothing overdue and nothing left for today." }
     : view === "upcoming"
       ? { title: "Nothing ahead", text: "Tasks with a later date or deadline appear here." }
@@ -680,43 +802,62 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   );
 
   return (
-    <div className="planner">
-      <nav className="planner-nav" aria-label="Planner views" data-tauri-drag-region>
-        <button type="button" className="planner-add" onClick={() => onQuickAdd()}>
-          <Icon path="M10 4v12M4 10h12" />
-          <span>Add task</span>
-          <kbd>q</kbd>
-        </button>
-        {VIEWS.map((item) => (
-          <button type="button" key={item.id} className="planner-view" aria-current={view === item.id || (item.id === "week" && mode) ? "page" : undefined} title={`${item.name} (g ${item.key})`} onClick={() => changeView(item.id === "week" ? lastMode() : item.id)}>
-            <Icon path={item.icon} />
-            <span>{item.name}</span>
-            <kbd>g {item.key}</kbd>
-            {counts[item.id] > 0 && <b data-late={item.id === "today" && (data?.earlier.length ?? 0) > 0 || undefined}>{counts[item.id]}</b>}
+    <div className="planner" data-sidebar={sidebar.hidden && !finding ? "hidden" : undefined}>
+      {sidebar.hidden && !finding ? (
+        <nav className="planner-rail" aria-label="Planner views" data-tauri-drag-region>
+          <button type="button" aria-label="Show the sidebar" title="Show the sidebar ([)" onClick={() => chooseSidebar({ ...sidebar, hidden: false })}>
+            <Icon path="M3.500 4.500h13v11h-13ZM8 4.500v11" />
           </button>
-        ))}
-        <span className="planner-nav-space" data-tauri-drag-region />
+        </nav>
+      ) : (
+      <nav className="planner-nav" aria-label="Planner views" data-tauri-drag-region>
+        <Sidebar
+          suggestions={data?.suggestions ?? null}
+          counts={data?.counts ?? null}
+          current={list}
+          choices={sidebar}
+          finding={finding}
+          onChoose={chooseSidebar}
+          onOpen={openList}
+          onFinding={setFinding}
+        >
+          <button type="button" className="planner-add" onClick={addTask}>
+            <Icon path="M10 4v12M4 10h12" />
+            <span>Add task</span>
+            <kbd>q</kbd>
+          </button>
+          {VIEWS.map((item) => (
+            <button type="button" key={item.id} className="planner-view" aria-current={view === item.id || (item.id === "week" && mode) ? "page" : undefined} title={`${item.name} (g ${item.key})`} onClick={() => changeView(item.id === "week" ? lastMode() : item.id)}>
+              <Icon path={item.icon} />
+              <span>{item.name}</span>
+              <kbd>g {item.key}</kbd>
+              {counts[item.id] > 0 && <b data-late={item.id === "today" && (data?.earlier.length ?? 0) > 0 || undefined}>{counts[item.id]}</b>}
+            </button>
+          ))}
+        </Sidebar>
+        {data && <NowNext schedule={data.schedule} hidden={readHidden()} onOpen={() => changeView("agenda")} />}
         {update?.available && (
           <button type="button" className="planner-view planner-update" title={`Download Buddy ${update.available}`} onClick={openUpdate}>
             <Icon path="M10 3v9M6.5 8.5 10 12l3.500-3.500M4 16h12" />
             <span>Update available</span>
           </button>
         )}
-        <button type="button" className="planner-view" onClick={() => setHelp(true)}>
-          <Icon path="M3 6h14v8H3ZM6 9h.01M9 9h.01M12 9h.01M14 9h.01M7 11.500h6" />
-          <span>Shortcuts</span>
-          <kbd>?</kbd>
-        </button>
-        <button type="button" className="planner-view" onClick={openApp}>
-          <Icon path="M8 4H4v12h12v-4M11 4h5v5M16 4l-7 7" />
-          <span>Open OpenTodo</span>
-        </button>
-        <button type="button" className="planner-view" onClick={onSettings}>
-          <Icon path="M3.500 6h6M14 6h2.500M3.500 14h2.500M10.500 14h6M11.800 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM8.200 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" />
-          <span>Settings</span>
-          <kbd>g s</kbd>
-        </button>
+        <div className="side-foot">
+          <button type="button" aria-label="Shortcuts" title="Shortcuts (?)" onClick={() => setHelp(true)}>
+            <Icon path="M3 6h14v8H3ZM6 9h.01M9 9h.01M12 9h.01M14 9h.01M7 11.500h6" />
+          </button>
+          <button type="button" aria-label="Open OpenTodo" title="Open OpenTodo" onClick={openApp}>
+            <Icon path="M8 4H4v12h12v-4M11 4h5v5M16 4l-7 7" />
+          </button>
+          <button type="button" aria-label="Settings" title="Settings (g s)" onClick={onSettings}>
+            <Icon path="M3.500 6h6M14 6h2.500M3.500 14h2.500M10.500 14h6M11.800 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM8.200 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" />
+          </button>
+          <button type="button" aria-label="Hide the sidebar" title="Hide the sidebar ([)" onClick={() => chooseSidebar({ ...sidebar, hidden: true })}>
+            <Icon path="M3.500 4.500h13v11h-13ZM8 4.500v11M13.500 8l-2 2 2 2" />
+          </button>
+        </div>
       </nav>
+      )}
 
       {mode ? (
         <Calendar
@@ -756,7 +897,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         <div className="planner-content" style={columns}>
           <header className="planner-header" data-tauri-drag-region>
             <div data-tauri-drag-region>
-              <h1 data-tauri-drag-region>{VIEWS.find((item) => item.id === view)!.name}</h1>
+              <h1 data-tauri-drag-region>{title}</h1>
               <p data-tauri-drag-region>
                 {summary()}
                 {view === "today" && data && data.earlier.length > 0 && <em>{data.earlier.length} late</em>}
@@ -767,7 +908,18 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
 
           {failure}
 
-          {!data ? (!error && <p className="planner-loading">Loading your tasks…</p>)
+          {children.length > 0 && (
+            <div className="plan-children" aria-label="Sub-projects">
+              {children.map((child) => (
+                <button type="button" key={child.id} onClick={() => openList({ kind: "project", id: child.id })}>
+                  <i className="side-dot" style={child.color?.startsWith("#") ? { "--hue": child.color } as React.CSSProperties : undefined} aria-hidden="true" />
+                  {child.name}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {!data || ((view === "list" || view === "anytime") && !shown) ? (!error && <p className="planner-loading">Loading your tasks…</p>)
             : groups.every((group) => group.rows.length === 0) ? (
               <div className="tray-empty planner-empty">
                 <span className="tray-empty-mark"><Icon path={CHECK} /></span>
@@ -784,12 +936,13 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
                       aria-expanded={isOpen(group)}
                       onClick={() => setToggled((current) => {
                         const next = new Set(current);
-                        const key = `${view}:${group.key}`;
+                        const key = groupKey(group);
                         if (!next.delete(key)) next.add(key);
                         return next;
                       })}
                     >
                       <Icon path="M7.500 5.500 12 10l-4.500 4.500" />
+                      {group.color && <i className="side-dot" style={group.color.startsWith("#") ? { "--hue": group.color } as React.CSSProperties : undefined} aria-hidden="true" />}
                       <span>{group.name}</span>
                       <b>{group.rows.length}</b>
                     </button>
@@ -804,7 +957,12 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
                     ))}
                   </div>
                 )}
-                {(view === "inbox" || isOpen(group)) && <ul>{group.rows.map(renderRow)}</ul>}
+                {(view === "inbox" || isOpen(group)) && <ul>{part(group).shown.map(renderRow)}</ul>}
+                {isOpen(group) && view === "anytime" && group.rows.length > SHORT_LIST && (
+                  <button type="button" className="plan-more" title="Show all or fewer (+)" onClick={() => toggleWhole(group.key)}>
+                    {part(group).more > 0 ? `Show ${part(group).more} more` : "Show fewer"}
+                  </button>
+                )}
               </section>
             ))}
           {hidden > 0 && <p className="planner-loading">{hidden} more in OpenTodo.</p>}

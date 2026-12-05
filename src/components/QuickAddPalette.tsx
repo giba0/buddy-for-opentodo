@@ -16,7 +16,7 @@ import { imageEmbed, referencedAttachmentIds, resolveEmbeds } from "./noteAttach
 import { NoteComposer } from "./NoteComposer";
 import { barInset, grow, type Shift, shrink } from "./pageMotion";
 import { Planner } from "./Planner";
-import type { PlannerView } from "./shortcuts";
+import type { PlannerEntry } from "./shortcuts";
 import { MOD_KEY } from "./platform";
 import { createPreviewBudget } from "./previewBudget";
 import { rebaseQuickAddChips, retainPreviewChips, type QuickAddChip } from "./quickAddChips";
@@ -371,7 +371,7 @@ export function QuickAddPalette() {
     void invoke("set_capture_page", { page: next ?? "capture" }).catch(() => undefined);
   }, []);
 
-  const plannerView = useRef<PlannerView>("today");
+  const plannerView = useRef<PlannerEntry>("today");
   const caretAtStart = useRef(false);
   const cardRef = useRef<HTMLElement>(null);
   const barSize = useRef({ width: 732, height: 148 });
@@ -674,15 +674,15 @@ export function QuickAddPalette() {
     }
   }
 
-  function openPlanner(view: PlannerView) {
+  function openPlanner(view: PlannerEntry) {
     plannerView.current = view;
     goPage("planner");
   }
 
-  /** Back to the bar, with a day already on an empty line. */
-  function addOn(day?: string) {
-    if (day && !line.trim()) {
-      applyLine(` ${day}`);
+  /** Back to the bar, with a day or a list already on an empty line. */
+  function addOn(context?: string) {
+    if (context && !line.trim()) {
+      applyLine(` ${context}`);
       setCaret(0);
       caretAtStart.current = true;
     }
@@ -697,7 +697,7 @@ export function QuickAddPalette() {
     else if (command.id === "find") setSearchStart(rest);
     else if (command.id === "stop") void stopTimer();
     else if (command.id === "planner" || command.id === "today") openPlanner("today");
-    else if (command.id === "upcoming" || command.id === "inbox" || command.id === "day" || command.id === "week" || command.id === "month" || command.id === "quarter" || command.id === "plan") openPlanner(command.id);
+    else if (command.id === "upcoming" || command.id === "inbox" || command.id === "anytime" || command.id === "agenda" || command.id === "day" || command.id === "week" || command.id === "month" || command.id === "quarter" || command.id === "plan") openPlanner(command.id);
     else if (command.id === "settings") goPage("settings");
     else if (rest) applyLine(rest);
   }

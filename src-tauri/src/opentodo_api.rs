@@ -336,6 +336,29 @@ pub async fn set_task_completed(
     Ok(task)
 }
 
+/// The sections of every project.
+pub async fn list_sections(server_origin: &str, token: &str) -> Result<Value, String> {
+    let client = build_client()?;
+    let request = client
+        .get(endpoint(server_origin, "/sections")?)
+        .bearer_auth(token);
+    let (sections, _) = send_json_with_limit(request, token, MAX_SUGGESTION_RESPONSE_BYTES).await?;
+    Ok(sections)
+}
+
+/// Entries in the order the web sidebar lists them.
+fn in_order(entries: &[Value]) -> Vec<&Value> {
+    let position = |entry: &Value| {
+        entry
+            .get("position")
+            .and_then(Value::as_f64)
+            .unwrap_or_default()
+    };
+    let mut ordered: Vec<&Value> = entries.iter().collect();
+    ordered.sort_by(|a, b| position(a).total_cmp(&position(b)));
+    ordered
+}
+
 pub async fn list_capture_suggestions(
     server_origin: &str,
     token: &str,
@@ -363,8 +386,8 @@ fn project_suggestions(response: &Value) -> Result<Vec<CaptureProjectSuggestion>
         .get("projects")
         .and_then(Value::as_array)
         .ok_or_else(|| "OpenTodo returned an invalid project list.".to_owned())?;
-    Ok(projects
-        .iter()
+    Ok(in_order(projects)
+        .into_iter()
         .filter_map(|project| {
             if project.get("archived").and_then(Value::as_bool) == Some(true)
                 || project
@@ -397,8 +420,8 @@ fn label_suggestions(response: &Value) -> Result<Vec<CaptureLabelSuggestion>, St
         .get("labels")
         .and_then(Value::as_array)
         .ok_or_else(|| "OpenTodo returned an invalid label list.".to_owned())?;
-    Ok(labels
-        .iter()
+    Ok(in_order(labels)
+        .into_iter()
         .filter_map(|label| {
             if label
                 .get("deleted_at")
