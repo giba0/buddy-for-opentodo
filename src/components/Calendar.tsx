@@ -451,7 +451,7 @@ export function Calendar(props: Props) {
       style={style}
       aria-label={describe(item)}
       title={title(item)}
-      data-selected={(!move && item.key === selected) || undefined}
+      data-selected={(!move && !inPlanning && item.key === selected) || undefined}
       data-origin={(move && item.kind === "task" && item.task.id === move.task.id) || undefined}
       data-busy={(item.kind !== "event" && props.busy.has(item.task.id)) || undefined}
       onMouseDown={(event) => event.preventDefault()}

@@ -50,6 +50,10 @@ export function CalendarMenu({ choices, calendars, hidden, startOnCalendars, onC
           if (event.key === "Escape" || event.key === "v") {
             event.preventDefault();
             onClose();
+          } else if (event.key === "l" && onPlanInbox) {
+            // The key the menu shows works while it is open.
+            event.preventDefault();
+            onPlanInbox();
           } else arrowFocus(event);
         }}
       >
