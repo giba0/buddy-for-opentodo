@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Calendar, placeText, type CalendarHandle, type Change } from "./Calendar";
 import { clock, rangeFor, type CalendarData, type CalendarMode, type CalendarTask, type DateAction, type Place } from "./calendarModel";
-import { readDayHours, readFirstDay } from "./calendarSettings";
+import { readDayHours, readFirstDay, readViewChoices, writeViewChoices, type ViewChoices } from "./calendarSettings";
 import type { CaptureSuggestions } from "./captureSuggestions";
 import { isoDate } from "./lineTokens";
 import { PageButtons } from "./PageBar";
@@ -49,6 +49,8 @@ type Toast = {
   back?: Placement;
   /** The record of a repeating date to open again. */
   reopen?: string;
+  /** A task given its first date, to take it away again. */
+  unplan?: PlanRow;
   failed?: boolean;
 };
 /** A written change of place or length, as undoing it needs. */
@@ -62,12 +64,13 @@ const LAST_MODE_KEY = "buddy.calendarMode";
 /** Below this width seven columns are too narrow to read. */
 const WEEK_WIDTH = 960;
 
-const calendarMode = (view: View): CalendarMode | null => (view === "day" || view === "week" || view === "month" ? view : null);
+const calendarMode = (view: View): CalendarMode | null =>
+  (view === "day" || view === "week" || view === "month" || view === "plan" ? view : null);
 
 function lastMode(): CalendarMode {
   if (window.innerWidth < WEEK_WIDTH) return "day";
   const saved = localStorage.getItem(LAST_MODE_KEY);
-  return saved === "day" || saved === "month" ? saved : "week";
+  return saved === "day" || saved === "month" || saved === "plan" ? saved : "week";
 }
 
 const VIEWS: { id: View; key: string; name: string; icon: string }[] = [
@@ -159,7 +162,12 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const calendarRef = useRef<CalendarHandle>(null);
   const [firstDay] = useState(readFirstDay);
   const [dayMinutes] = useState(() => readDayHours() * 60);
-  const range = mode ? rangeFor(mode, cursor, firstDay) : null;
+  const [choices, setChoices] = useState(readViewChoices);
+  const chooseView = (next: ViewChoices) => {
+    setChoices(next);
+    writeViewChoices(next);
+  };
+  const range = mode ? rangeFor(mode, cursor, firstDay, choices.planDays) : null;
   const wanted = useRef<{ from: string; to: string } | null>(null);
   wanted.current = range && { from: range.from, to: range.to };
   const holding = useRef(false);
@@ -334,6 +342,12 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     return { text: changed(from, to, length), back: { row: { ...task, due }, from, to, length } };
   }, "Could not make the change.");
 
+  const planTask = (row: PlanRow, day: string) => act(row.id, async () => {
+    const due = await writeMove({ row, from: { day: "", start: null }, to: { day, start: null } });
+    if (due === undefined) return { text: STALE };
+    return { text: `Planned for ${placeText({ day, start: null }).replace(", any time", "")}.`, unplan: { ...row, due } };
+  }, "Could not plan the task.");
+
   const changeOneDate = (task: CalendarTask, action: DateAction) => void act(task.id, async () => {
     const result = await writeDate(task, task.occurrence!, { kind: action });
     if (!result.applied) return { text: STALE };
@@ -383,6 +397,8 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   }, [load]);
 
   const changeView = (next: View) => {
+    // The Plan looks ahead from today.
+    if (next === "plan") setCursor(data?.today ?? isoDate(new Date()));
     setView(next);
     setSelected(null);
     setDating(null);
@@ -410,10 +426,16 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   };
 
   const undo = () => {
-    const { undo: row, back, reopen } = toast ?? {};
-    if (!row && !back && !reopen) return;
+    const { undo: row, back, reopen, unplan } = toast ?? {};
+    if (!row && !back && !reopen && !unplan) return;
     setToast(null);
     if (row) setCompleted(row, false);
+    else if (unplan) {
+      void act(unplan.id, async () => {
+        const change = await invoke<{ applied: boolean }>("unplan_task", { taskId: unplan.id, expectedDue: unplan.due });
+        return { text: change.applied ? "Date removed." : STALE };
+      }, "Could not undo.");
+    }
     else if (reopen) {
       void act(reopen, async () => {
         await invoke("reopen_date", { taskId: reopen });
@@ -475,7 +497,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         else if (key === "n") onQuickAdd();
         else if (key === "k") onFind();
         else if (key === "r") void load();
-        else if (key === "z" && (toast?.undo || toast?.back || toast?.reopen)) undo();
+        else if (key === "z" && (toast?.undo || toast?.back || toast?.reopen || toast?.unplan)) undo();
         else return;
       } else if (event.altKey || isTyping(event.target)) return;
       // A move in progress takes every key, "g" included.
@@ -505,6 +527,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     day: 0,
     week: 0,
     month: 0,
+    plan: 0,
   };
 
   const summary = () => {
@@ -710,6 +733,10 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
           onChange={changeCalendar}
           onDate={changeOneDate}
           firstDay={firstDay}
+          choices={choices}
+          onChoose={chooseView}
+          inbox={data?.inbox ?? []}
+          onPlan={planTask}
           dayMinutes={dayMinutes}
           onAdd={onQuickAdd}
           onMessage={(text) => setToast({ text })}
@@ -819,7 +846,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       {toast && (
         <div className="tray-toast planner-toast" role="status" data-failed={toast.failed || undefined}>
           <span>{toast.text}</span>
-          {(toast.undo || toast.back || toast.reopen) && <button type="button" onClick={undo}>Undo <kbd>{MOD_KEY}Z</kbd></button>}
+          {(toast.undo || toast.back || toast.reopen || toast.unplan) && <button type="button" onClick={undo}>Undo <kbd>{MOD_KEY}Z</kbd></button>}
         </div>
       )}
     </div>

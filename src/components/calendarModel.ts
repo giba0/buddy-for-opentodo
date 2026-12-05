@@ -1,7 +1,7 @@
 /** Dates, layout, and keyboard moves of the calendar. */
 import type { PlanRow } from "./plannerModel";
 
-export type CalendarMode = "day" | "week" | "month";
+export type CalendarMode = "day" | "week" | "month" | "plan";
 
 export type CalendarTask = PlanRow & {
   day: string;
@@ -63,12 +63,20 @@ export function addDays(day: string, count: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** `firstDay` is the weekday a week starts on: 0 for Sunday, 1 for Monday. */
-export function rangeFor(mode: CalendarMode, day: string, firstDay = 1): { from: string; to: string; days: string[] } {
+/** The lengths the Plan offers, in days. */
+export const PLAN_SPANS = [3, 7, 14, 21] as const;
+export const DEFAULT_PLAN_DAYS = 14;
+
+/**
+ * `firstDay` is the weekday a week starts on: 0 for Sunday, 1 for Monday. The Plan
+ * starts on the given day and covers `planDays`.
+ */
+export function rangeFor(mode: CalendarMode, day: string, firstDay = 1, planDays: number = DEFAULT_PLAN_DAYS): { from: string; to: string; days: string[] } {
   const weekStart = (date: string) => addDays(date, -((parts(date).getUTCDay() - firstDay + 7) % 7));
   let from = day;
   let count = 1;
-  if (mode === "week") {
+  if (mode === "plan") count = planDays;
+  else if (mode === "week") {
     from = weekStart(day);
     count = 7;
   } else if (mode === "month") {
@@ -105,10 +113,16 @@ export function dayLabel(day: string, options: Intl.DateTimeFormatOptions): stri
   return parts(day).toLocaleDateString("en", { ...options, timeZone: "UTC" });
 }
 
-export function rangeTitle(mode: CalendarMode, day: string, firstDay = 1): string {
+/** The first day of the Plan page that holds `day`, paging from `from`. */
+export function planPage(from: string, span: number, day: string): string {
+  const distance = (parts(day).getTime() - parts(from).getTime()) / 86_400_000;
+  return addDays(from, Math.floor(distance / span) * span);
+}
+
+export function rangeTitle(mode: CalendarMode, day: string, firstDay = 1, planDays: number = DEFAULT_PLAN_DAYS): string {
   if (mode === "day") return dayLabel(day, { weekday: "long", month: "long", day: "numeric" });
   if (mode === "month") return dayLabel(day, { month: "long", year: "numeric" });
-  const { from, to } = rangeFor(mode, day, firstDay);
+  const { from, to } = rangeFor(mode, day, firstDay, planDays);
   const start = dayLabel(from, { month: "short", day: "numeric" });
   const end = from.slice(0, 7) === to.slice(0, 7) ? String(Number(to.slice(8))) : dayLabel(to, { month: "short", day: "numeric" });
   return `${start} – ${end}`;
@@ -184,6 +198,19 @@ export function movedByDays(place: Place, arrow: Arrow): Place {
 export function pressure(planned: number, meetings: number, dayMinutes: number): "over" | "tight" | undefined {
   if (planned > dayMinutes) return "over";
   return planned > 0 && planned + meetings > dayMinutes ? "tight" : undefined;
+}
+
+/** What a day of the Plan holds, in minutes. The series' own date counts as a task. */
+export function dayLoad(items: readonly Item[]): { tasks: number; meetings: number; repeats: number; total: number } {
+  const tasks = plannedMinutes(items.filter((item) => item.kind === "task"));
+  const repeats = plannedMinutes(items.filter((item) => item.kind === "repeat"));
+  const meetings = meetingMinutes(items);
+  return { tasks, meetings, repeats, total: tasks + meetings + repeats };
+}
+
+/** Tasks that wait for a do date and can be given one here. */
+export function unplanned(rows: readonly PlanRow[]): PlanRow[] {
+  return rows.filter((row) => !row.completed && !row.recurring && row.due === null);
 }
 
 export type Shown = { completed: boolean; repeats: boolean };

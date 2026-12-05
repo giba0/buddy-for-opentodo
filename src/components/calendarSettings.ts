@@ -1,4 +1,6 @@
 /** Calendar preferences of this computer; the web app keeps its own per device. */
+import { DEFAULT_PLAN_DAYS, PLAN_SPANS } from "./calendarModel";
+
 export type FirstDay = 0 | 1;
 
 const WEEK_KEY = "buddy.weekStart";
@@ -27,7 +29,7 @@ export function writeDayHours(hours: number): void {
 export type ColourBy = "project" | "label" | "priority";
 
 /** What the view menu of the calendar holds. */
-export type ViewChoices = { completed: boolean; repeats: boolean; colourBy: ColourBy };
+export type ViewChoices = { completed: boolean; repeats: boolean; colourBy: ColourBy; planDays: number };
 
 const VIEW_KEY = "buddy.calendarShows";
 const COLOURS: readonly ColourBy[] = ["project", "label", "priority"];
@@ -43,6 +45,7 @@ export function readViewChoices(): ViewChoices {
     completed: saved.completed !== false,
     repeats: saved.repeats !== false,
     colourBy: COLOURS.find((item) => item === saved.colourBy) ?? "project",
+    planDays: PLAN_SPANS.find((days) => days === saved.planDays) ?? DEFAULT_PLAN_DAYS,
   };
 }
 

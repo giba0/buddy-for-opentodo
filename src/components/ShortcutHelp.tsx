@@ -39,7 +39,7 @@ export function GoCard({ onChoose }: { onChoose: (to: Destination) => void }) {
       <strong><kbd>g</kbd> then</strong>
       {GO_TO.map((item) => (
         <button type="button" key={item.key} onMouseDown={(event) => event.stopPropagation()} onClick={() => onChoose(item.to)}>
-          <kbd>{item.key}</kbd>
+          <kbd>{item.label ?? item.key}</kbd>
           <span>{item.name}</span>
         </button>
       ))}

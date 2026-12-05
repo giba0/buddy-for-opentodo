@@ -550,7 +550,7 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .cal-title p em { margin-left: 8px; color: oklch(0.5283 0.1796 27.4); font-style: normal; font-weight: 650; }
 .cal-head .planner-timer-task span { display: none; }
 .cal-modes { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--sunken); }
-.cal-modes button { height: 26px; padding: 0 11px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
+.cal-modes button { height: 26px; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
 .cal-modes button[aria-pressed="true"] { background: #fff; color: var(--text); box-shadow: 0 1px 2px #0000001a; }
 .cal-step { display: flex; align-items: center; gap: 2px; }
 .cal-step button, .cal-icon { display: grid; min-width: 28px; height: 28px; place-items: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--muted); }
@@ -671,6 +671,46 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .cal-item[data-origin] { opacity: .35; }
 .cal-item[data-busy] { opacity: .5; }
 .cal-item.ghost { border: 1.5px dashed var(--accent); background: color-mix(in oklab, var(--accent) 18%, #fff); color: var(--accent-hover); font-weight: 650; }
+.cal-plan { display: grid; flex: 1; min-height: 0; }
+.cal-plan-day { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 4px; overflow: hidden; padding: 6px 5px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.cal-plan-day[data-today] { background: color-mix(in oklab, var(--accent) 5%, #fff); }
+.cal-plan-head { display: flex; align-items: baseline; gap: 5px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 11px; text-align: left; }
+.cal-plan-head b { color: var(--text); font-size: 13px; }
+.cal-plan-day[data-today] .cal-plan-head b { color: var(--accent); }
+.cal-plan-head small { overflow: hidden; margin-left: auto; font-size: 10px; white-space: nowrap; }
+.cal-plan-head small[data-over] { color: oklch(0.5283 0.1796 27.4); font-weight: 700; }
+.cal-bar { display: flex; height: 6px; flex: 0 0 6px; gap: 1px; overflow: hidden; border-radius: 4px; background: var(--sunken); }
+.cal-bar i { display: block; height: 100%; }
+.cal-bar .tasks { background: var(--accent); }
+.cal-bar .meetings { background: repeating-linear-gradient(45deg, #8b5cf6 0 2px, #ddd6fe 2px 4px); }
+.cal-bar .repeats { background: color-mix(in oklab, var(--accent) 40%, #fff); }
+.cal-bar[data-over] i { background-color: #dc2626; }
+.cal-bar[data-over] .meetings { background: repeating-linear-gradient(45deg, #dc2626 0 2px, #fecaca 2px 4px); }
+.cal-plan .cal-more { min-height: 15px; flex: 0 0 15px; }
+.cal-plan-item { min-width: 0; flex: 0 0 auto; padding: 3px 6px 3px 8px; border-radius: 6px; font-size: 11px; cursor: default; }
+.cal-plan-item b, .cal-plan-item small { display: block; overflow: hidden; font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+.cal-plan-item small { color: var(--muted); font-size: 10px; font-weight: 500; }
+.cal-plan-item.task { background: color-mix(in oklab, var(--c) 13%, #fff); box-shadow: inset 3px 0 0 var(--c); }
+.cal-plan-item.event { border: 1px solid color-mix(in oklab, var(--c) 45%, #fff); background: #fff; box-shadow: inset 3px 0 0 var(--c); }
+.cal-plan-item.event.free { border-style: dashed; box-shadow: none; }
+.cal-plan-item.repeat { border: 1px dashed color-mix(in oklab, var(--c) 60%, #fff); background: #fff; }
+.cal-plan-item.repeat b { color: var(--muted); font-weight: 550; }
+.cal-plan-item.done b { color: var(--muted); text-decoration: line-through; }
+.cal-plan-day[data-past] .cal-plan-item:not([data-selected], .ghost) { opacity: .65; }
+.cal-plan-item[data-selected] { outline: 2px solid var(--accent); outline-offset: -1px; }
+.cal-plan-item[data-origin] { opacity: .35; }
+.cal-plan-item[data-busy] { opacity: .5; }
+.cal-plan-item.ghost { border: 1.5px dashed var(--accent); background: color-mix(in oklab, var(--accent) 18%, #fff); }
+.cal-plan-item.ghost b, .cal-plan-item.ghost small { color: var(--accent-hover); }
+.cal-body[data-planning] { grid-template-columns: 232px minmax(0, 1fr); }
+.cal-inbox { display: flex; min-height: 0; flex-direction: column; gap: 6px; padding: 8px; border-right: 1px solid var(--border); background: var(--raised); }
+.cal-inbox h2 { margin: 0 2px; color: var(--muted); font-size: 11px; letter-spacing: .05em; text-transform: uppercase; }
+.cal-inbox > div { display: flex; min-height: 0; flex-direction: column; gap: 4px; overflow: auto; padding: 2px; }
+.cal-inbox button { flex: 0 0 auto; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; background: #fff; font-size: 12px; text-align: left; overflow-wrap: anywhere; }
+.cal-inbox button[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: -1px; }
+.cal-inbox small { display: block; color: var(--muted); font-size: 10.5px; }
+.cal-inbox p { color: var(--muted); font-size: 12px; }
+.cal-menu .cal-menu-last { border-top: 1px solid var(--border); border-radius: 0 0 7px 7px; }
 .planner > .cal ~ .planner-toast { bottom: 46px; }
 @media (max-width: 960px) {
   .cal-body[data-mode="day"] { grid-template-columns: minmax(0, 1fr); }

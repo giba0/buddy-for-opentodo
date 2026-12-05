@@ -1,16 +1,18 @@
 /** Keys shared with the OpenTodo web app, so the same habits work in both. */
 
-export type PlannerView = "today" | "upcoming" | "inbox" | "day" | "week" | "month";
+export type PlannerView = "today" | "upcoming" | "inbox" | "day" | "week" | "month" | "plan";
 
 export type Destination = PlannerView | "settings";
 
 /** The second key of "g", as in OpenTodo. */
-export const GO_TO: readonly { key: string; to: Destination; name: string }[] = [
+/** A capital `key` needs Shift; the others work with or without it. */
+export const GO_TO: readonly { key: string; label?: string; to: Destination; name: string }[] = [
   { key: "t", to: "today", name: "Today" },
   { key: "u", to: "upcoming", name: "Upcoming" },
   { key: "d", to: "day", name: "Day" },
   { key: "w", to: "week", name: "Week" },
   { key: "m", to: "month", name: "Month" },
+  { key: "C", label: "⇧C", to: "plan", name: "Plan" },
   { key: "i", to: "inbox", name: "Inbox" },
   { key: "s", to: "settings", name: "Settings" },
 ];
@@ -30,7 +32,7 @@ export function chordStep(pending: boolean, press: KeyPress): ChordStep {
   if (!pending) return press.key === "g" ? { pending: true, used: true } : { pending: false, used: false };
   // Holding Shift on the way to the second key must not cancel the chord.
   if (press.key === "Shift") return { pending: true, used: false };
-  const to = GO_TO.find((item) => item.key === press.key.toLowerCase())?.to;
+  const to = GO_TO.find((item) => item.key === press.key || item.key === press.key.toLowerCase())?.to;
   // Any other key ends the chord without doing something unexpected.
   return { pending: false, used: true, to };
 }
@@ -81,7 +83,7 @@ export type ShortcutSection = { name: string; keys: readonly (readonly [string, 
 
 const GO_SECTION: ShortcutSection = {
   name: "Go to",
-  keys: GO_TO.map((item) => [`g ${item.key}`, item.name] as const),
+  keys: GO_TO.map((item) => [`g ${item.label ?? item.key}`, item.name] as const),
 };
 
 const TASK_KEYS: ShortcutSection["keys"] = [
@@ -112,7 +114,7 @@ export function calendarShortcuts(mod: string): ShortcutSection[] {
   return [
     {
       name: "On the calendar",
-      keys: [["j / k", "Select"], ["Enter", "Open"], ["Arrows", "Move: 15 minutes or a day; in Month, a day or a week"], ["⇧ ↑ ↓", "Length: 15 minutes"], ["p", "Start a move"], ["Enter / Esc", "Save or cancel a change"], ["u", "Remove the time"], ["⇧ K", "Skip a repeating date"], ["[ / ]", "Previous or next"], ["t", "Today"], ["q", "Add a task on this day"], ["v", "View menu"], ["a", "Choose calendars"]],
+      keys: [["j / k", "Select"], ["Enter", "Open"], ["Arrows", "Move: 15 minutes or a day; in Month and Plan, a day or a week"], ["⇧ ↑ ↓", "Length: 15 minutes"], ["p", "Start a move"], ["Enter / Esc", "Save or cancel a change"], ["u", "Remove the time"], ["⇧ K", "Skip a repeating date"], ["[ / ]", "Previous or next"], ["t", "Today"], ["q", "Add a task on this day"], ["l", "Plan from the Inbox, in Plan"], ["v", "View menu"], ["a", "Choose calendars"]],
     },
     { name: "This task", keys: [...TASK_KEYS, ["F2", "Edit the title"]] },
     GO_SECTION,

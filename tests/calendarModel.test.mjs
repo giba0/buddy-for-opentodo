@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addMonths, cellItems, columns, dateReason, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, monthOrder, moved, movedByDays, plannedMinutes, pressure, rangeFor, rangeTitle, resized, sizeReason, visibleItems } from "../src/components/calendarModel.ts";
+import { addMonths, cellItems, columns, dateReason, dayLoad, planPage, unplanned, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, monthOrder, moved, movedByDays, plannedMinutes, pressure, rangeFor, rangeTitle, resized, sizeReason, visibleItems } from "../src/components/calendarModel.ts";
 
 const task = (id, day, start, extra = {}) => ({ id, title: id, day, start, priority: 4, estimate: null, completed: false, recurring: false, ...extra });
 const event = (key, day, start, end, extra = {}) => ({ key, day, start, end, title: key, calendarId: "a", free: false, ...extra });
@@ -147,4 +147,28 @@ test("capacity and the view menu", () => {
   }), ["2026-12-04"], new Set());
   assert.deepEqual(visibleItems(items, { completed: false, repeats: false }).map((item) => item.key), ["open", "m"]);
   assert.equal(visibleItems(items, { completed: true, repeats: true }).length, 4);
+});
+
+test("the plan covers the coming days and pages by its length", () => {
+  assert.deepEqual(rangeFor("plan", "2026-12-05", 1, 3).days, ["2026-12-05", "2026-12-06", "2026-12-07"]);
+  assert.equal(rangeFor("plan", "2026-12-05").to, "2026-12-18");
+  assert.equal(rangeTitle("plan", "2026-12-05", 1, 21), "Dec 5 – 25");
+  assert.equal(planPage("2026-12-05", 14, "2026-12-19"), "2026-12-19");
+  assert.equal(planPage("2026-12-05", 3, "2026-12-15"), "2026-12-14");
+  assert.equal(planPage("2026-12-05", 14, "2026-12-04"), "2026-11-21");
+});
+
+test("a planned day adds tasks, meetings, and repeating dates", () => {
+  const items = itemsFor(data({
+    tasks: [task("a", "2026-12-04", 600, { estimate: 60 }), task("done", "2026-12-04", 700, { estimate: 60, completed: true })],
+    repeats: [task("r", "2026-12-04", 800, { estimate: 45 })],
+    events: [event("m", "2026-12-04", 600, 660), event("n", "2026-12-04", 630, 690)],
+  }), ["2026-12-04"], new Set());
+  assert.deepEqual(dayLoad(items), { tasks: 60, meetings: 90, repeats: 45, total: 195 });
+});
+
+test("only open one-off tasks without a do date wait to be planned", () => {
+  const row = (id, extra = {}) => ({ id, due: null, completed: false, recurring: false, ...extra });
+  const rows = [row("free"), row("dated", { due: "2026-12-04" }), row("done", { completed: true }), row("series", { recurring: true })];
+  assert.deepEqual(unplanned(rows).map((item) => item.id), ["free"]);
 });

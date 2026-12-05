@@ -13,7 +13,7 @@ Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. I
 | Today | `g t` | Overdue tasks, today's tasks, and what you finished today |
 | Upcoming | `g u` | What is ahead, grouped by day |
 | Inbox | `g i` | Tasks without a project |
-| Calendar | `g d`, `g w` | A [day or a week](#calendar) |
+| Calendar | `g d`, `g w`, `g m`, `g ⇧C` | A [day, week, month, or the coming days](#calendar) |
 
 <img src="images/upcoming.png" alt="The Upcoming view grouped by day" width="860">
 
@@ -27,7 +27,7 @@ The list is read when you open it, kept in memory, and released when you close i
 
 <img src="images/week.png" alt="The Week calendar with timed tasks, an all-day lane, events of other calendars, and coming dates of repeating tasks" width="860">
 
-**Week** (`g w`), **Day** (`g d`), and [**Month**](#month) (`g m`) show your tasks by their do date. A task with a time is a block as long as its estimate, or 30 minutes with a dashed edge without one; a task with only a date waits in the **Any time** lane. Completed tasks are struck through. Weeks start on Monday, and on a narrow screen **Calendar** opens on the day.
+**Week** (`g w`), **Day** (`g d`), [**Month**](#month) (`g m`), and the [**Plan**](#plan) (`g ⇧C`) show your tasks by their do date. A task with a time is a block as long as its estimate, or 30 minutes with a dashed edge without one; a task with only a date waits in the **Any time** lane. Completed tasks are struck through. Weeks start on Monday, and on a narrow screen **Calendar** opens on the day.
 
 `j` and `k` select, `[` and `]` go back and forward, `t` returns to today, and `q` opens Quick Add with the selected day already on the line. Day and week headers show planned estimates against the length of your day; **Settings** sets that length and whether a week starts on Monday or Sunday.
 
@@ -45,9 +45,19 @@ The month is shown in whole weeks. A day lists its all-day events, then what has
 
 The arrows move the selected task a day left or right, or a week up or down, keeping its time; **Enter** saves. `[` and `]` change the month. Lengths are changed in Day or Week.
 
+### Plan
+
+<img src="images/plan.png" alt="The Plan with the next fourteen days, each with a bar of planned time against the length of a day" width="860">
+
+The Plan shows the coming days from today: 14, or 3, 7, or 21 chosen in the view menu. Each day has a bar of planned time against the length of your day, solid for tasks, hatched for meetings, and light for repeating dates. Here the total counts all three, and turns red when it passes the day. Moving works as in Month, and `[` and `]` turn the page.
+
+<img src="images/inboxplan.png" alt="Planning from the Inbox: the waiting tasks beside the days, with a preview on the chosen day" width="860">
+
+`l` puts the Inbox tasks that have no do date beside the days. **↑ ↓** pick a task, **← →** pick a day from today on, and **Enter** gives the task that date; the next one is then selected. **⌘ Z** takes the date away again. **Esc** closes the list. While it is open, eight days are shown at a time.
+
 ### What the calendar shows
 
-The **⋯** button (`v`) holds choices of this computer: whether completed tasks and coming repeating dates are shown, whether tasks are coloured by project, by their first label, or by priority, and which other calendars appear. Planned time counts what is shown.
+The **⋯** button (`v`) holds choices of this computer: whether completed tasks and coming repeating dates are shown, whether tasks are coloured by project, by their first label, or by priority, how many days the Plan has, and which other calendars appear. Planned time counts what is shown.
 
 ### Other calendars
 
@@ -67,7 +77,7 @@ The coming dates of a repeating task are drawn with a dashed edge, as the server
 
 The block on the series' own date can be completed (`c`), skipped (**⇧ K**), and made shorter or longer; the length applies to the series. Completing or skipping it moves the series on, which cannot be undone here. Moving it, and changing the rule, stay in OpenTodo. A server without this list, or more than 40 repeating tasks in a range, leaves some out, and the calendar says so.
 
-Quarter, the Plan of the coming days, tasks over several days, deadline markers, filters, and drag and drop are not in the companion yet or stay in OpenTodo.
+Quarter, tasks over several days, deadline markers, filters, and drag and drop are not in the companion yet or stay in OpenTodo.
 
 ## Work on a task from the list
 

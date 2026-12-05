@@ -9,6 +9,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 - A calendar in the Planner, by day and by week: tasks by their do date and time, read-only events of your other calendars, and the coming dates of repeating tasks. Select, open, complete, and add tasks from the keyboard; move a task with the arrows and save with Enter, with Undo. Open it with `g d`, `g w`, `>gd`, or `>gw`.
 - In the calendar, change a task's length with Shift and the up or down arrow, and complete, skip, or move one date of a repeating task, with Undo where the server allows it.
 - Settings for the first day of the week and the length of a day, against which planned time is shown.
+- A Plan of the coming 3, 7, 14, or 21 days (`g ⇧C`, `>gc`) with planned time against the length of a day, and planning of Inbox tasks onto those days from the keyboard (`l`), with Undo.
 - A Month calendar (`g m`, `>gm`), and a view menu (`v`) to hide completed tasks or repeating dates, colour tasks by project, label, or priority, and choose calendars.
 
 ### Changed
