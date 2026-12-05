@@ -1,7 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Calendar, placeText, type CalendarHandle } from "./Calendar";
-import { clock, rangeFor, type CalendarData, type CalendarMode, type Place } from "./calendarModel";
+import { Calendar, placeText, type CalendarHandle, type Change } from "./Calendar";
+import { clock, rangeFor, type CalendarData, type CalendarMode, type CalendarTask, type DateAction, type Place } from "./calendarModel";
+import { readDayHours, readFirstDay } from "./calendarSettings";
 import type { CaptureSuggestions } from "./captureSuggestions";
 import { isoDate } from "./lineTokens";
 import { PageButtons } from "./PageBar";
@@ -42,7 +43,20 @@ type Group = {
   movable?: PlanRow[];
 };
 
-type Toast = { text: string; undo?: PlanRow; back?: { row: PlanRow; from: Place; to: Place }; failed?: boolean };
+type Toast = {
+  text: string;
+  undo?: PlanRow;
+  back?: Placement;
+  /** The record of a repeating date to open again. */
+  reopen?: string;
+  failed?: boolean;
+};
+/** A written change of place or length, as undoing it needs. */
+type Placement = { row: PlanRow; from: Place; to: Place; length?: { from: number | null; to: number | null } };
+type Written = { due: string | null };
+type DateResult = { applied: boolean; record: { id: string; due: string | null } | null; seriesDue: string | null };
+
+const STALE = "This task had changed elsewhere. Nothing was written.";
 
 const LAST_MODE_KEY = "buddy.calendarMode";
 /** Below this width seven columns are too narrow to read. */
@@ -142,7 +156,9 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const mode = calendarMode(view);
   const [cursor, setCursor] = useState(() => isoDate(new Date()));
   const calendarRef = useRef<CalendarHandle>(null);
-  const range = mode ? rangeFor(mode, cursor) : null;
+  const [firstDay] = useState(readFirstDay);
+  const [dayMinutes] = useState(() => readDayHours() * 60);
+  const range = mode ? rangeFor(mode, cursor, firstDay) : null;
   const wanted = useRef<{ from: string; to: string } | null>(null);
   wanted.current = range && { from: range.from, to: range.to };
   const holding = useRef(false);
@@ -232,7 +248,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       "set_task_completed", { taskId: row.id, completed, expectedDue: row.due });
     if (!change.applied) return { text: "This task had changed elsewhere. Nothing was written." };
     if (!completed) return { text: "Task reopened." };
-    if (!change.task.completed) return { text: `Done. Next: ${change.task.due ?? "no date"}.` };
+    if (!change.task.completed) return { text: `Done. Next: ${change.task.due ?? "no date"}. A series cannot be moved back.` };
     return { text: "Task completed.", undo: { ...row, due: change.task.due, completed: true } };
   }, "Could not update the task.");
 
@@ -283,20 +299,47 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       : { text: `Moved ${moved} ${moved === 1 ? "task" : "tasks"} to today.` });
   };
 
-  const writeMove = async (row: PlanRow, due: string | null, to: Place) => {
-    const change = await invoke<{ applied: boolean; task: { due: string | null } }>(
-      "move_task", { taskId: row.id, expectedDue: due, date: to.day, time: to.start === null ? null : clock(to.start) });
+  const writeMove = async ({ row, from, to, length }: Placement) => {
+    const placing = from.day !== to.day || from.start !== to.start;
+    const change = await invoke<{ applied: boolean; task: Written }>("move_task", {
+      taskId: row.id,
+      expectedDue: row.due,
+      date: placing ? to.day : null,
+      time: placing && to.start !== null ? clock(to.start) : null,
+      length: length ?? null,
+    });
     return change.applied ? change.task.due : undefined;
   };
 
-  const moveTask = (row: PlanRow, from: Place, to: Place) => act(row.id, async () => {
-    const due = await writeMove(row, row.due, to);
-    if (due === undefined) return { text: "This task had changed elsewhere. Nothing was written." };
-    return {
-      text: to.start === null && from.day === to.day ? "Time removed." : `Moved to ${placeText(to)}.`,
-      back: { row: { ...row, due }, from, to },
-    };
-  }, "Could not move the task.");
+  const writeDate = (row: PlanRow, date: string, action: { kind: DateAction } | { kind: "move"; day: string; time: string | null }) =>
+    invoke<DateResult>("change_date", { taskId: row.id, expectedDue: row.due, date, action });
+
+  const changed = (from: Place, to: Place, length?: Placement["length"]) => {
+    if (from.day === to.day && from.start === to.start) return length?.to ? `Length ${minutesText(length.to)}.` : "Length removed.";
+    if (to.start === null && from.day === to.day) return "Time removed.";
+    return `Moved to ${placeText(to)}.`;
+  };
+
+  const changeCalendar = ({ kind, task, from, to, length }: Change) => act(task.id, async () => {
+    if (kind === "repeat") {
+      const result = await writeDate(task, task.occurrence!, { kind: "move", day: to.day, time: to.start === null ? null : clock(to.start) });
+      if (!result.applied) return { text: STALE };
+      if (!result.record) return { text: "Date moved. The series moved on and cannot be moved back." };
+      const row = { ...task, id: result.record.id, due: result.record.due, recurring: false };
+      return { text: `This date only: ${changed(from, to)}`, back: { row, from, to } };
+    }
+    const due = await writeMove({ row: task, from, to, length });
+    if (due === undefined) return { text: STALE };
+    return { text: changed(from, to, length), back: { row: { ...task, due }, from, to, length } };
+  }, "Could not make the change.");
+
+  const changeOneDate = (task: CalendarTask, action: DateAction) => void act(task.id, async () => {
+    const result = await writeDate(task, task.occurrence!, { kind: action });
+    if (!result.applied) return { text: STALE };
+    const done = action === "complete" ? "completed" : "skipped";
+    if (result.record) return { text: `Date ${done}.`, reopen: result.record.id };
+    return { text: `Date ${done}. Next: ${result.seriesDue ?? "no date"}. A series cannot be moved back.` };
+  }, "Could not change this date.");
 
   const openDates = (row: PlanRow, anchor: HTMLElement, deadline = false) => {
     if (row.recurring && !deadline) {
@@ -366,15 +409,24 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   };
 
   const undo = () => {
-    const { undo: row, back } = toast ?? {};
-    if (!row && !back) return;
+    const { undo: row, back, reopen } = toast ?? {};
+    if (!row && !back && !reopen) return;
     setToast(null);
     if (row) setCompleted(row, false);
+    else if (reopen) {
+      void act(reopen, async () => {
+        await invoke("reopen_date", { taskId: reopen });
+        return { text: "Date reopened." };
+      }, "Could not undo.");
+    }
     else if (back) {
       void act(back.row.id, async () => {
-        const due = await writeMove(back.row, back.row.due, back.from);
-        return { text: due === undefined ? "This task had changed elsewhere. Nothing was written." : `Moved back to ${placeText(back.from)}.` };
-      }, "Could not undo the move.");
+        const length = back.length && { from: back.length.to, to: back.length.from };
+        const due = await writeMove({ row: back.row, from: back.to, to: back.from, length });
+        if (due === undefined) return { text: STALE };
+        const placed = back.from.day !== back.to.day || back.from.start !== back.to.start;
+        return { text: placed ? `Moved back to ${placeText(back.from)}.` : "Length put back." };
+      }, "Could not undo the change.");
     }
   };
 
@@ -422,7 +474,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         else if (key === "n") onQuickAdd();
         else if (key === "k") onFind();
         else if (key === "r") void load();
-        else if (key === "z" && (toast?.undo || toast?.back)) undo();
+        else if (key === "z" && (toast?.undo || toast?.back || toast?.reopen)) undo();
         else return;
       } else if (event.altKey || isTyping(event.target)) return;
       // A move in progress takes every key, "g" included.
@@ -653,7 +705,10 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
           onOpenInWeb={openInWeb}
           onRowKey={rowKey}
           onComplete={(row) => setCompleted(row, !row.completed)}
-          onMove={moveTask}
+          onChange={changeCalendar}
+          onDate={changeOneDate}
+          firstDay={firstDay}
+          dayMinutes={dayMinutes}
           onAdd={onQuickAdd}
           onMessage={(text) => setToast({ text })}
         />
@@ -762,7 +817,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       {toast && (
         <div className="tray-toast planner-toast" role="status" data-failed={toast.failed || undefined}>
           <span>{toast.text}</span>
-          {(toast.undo || toast.back) && <button type="button" onClick={undo}>Undo <kbd>{MOD_KEY}Z</kbd></button>}
+          {(toast.undo || toast.back || toast.reopen) && <button type="button" onClick={undo}>Undo <kbd>{MOD_KEY}Z</kbd></button>}
         </div>
       )}
     </div>

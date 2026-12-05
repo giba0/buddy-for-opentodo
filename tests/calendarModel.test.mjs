@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { columns, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, moved, plannedMinutes, rangeFor, rangeTitle } from "../src/components/calendarModel.ts";
+import { columns, dateReason, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, moved, plannedMinutes, rangeFor, rangeTitle, resized, sizeReason } from "../src/components/calendarModel.ts";
 
 const task = (id, day, start, extra = {}) => ({ id, title: id, day, start, priority: 4, estimate: null, completed: false, recurring: false, ...extra });
 const event = (key, day, start, end, extra = {}) => ({ key, day, start, end, title: key, calendarId: "a", free: false, ...extra });
@@ -69,6 +69,35 @@ test("only open one-off tasks can be moved, and what is next is chosen first", (
   }), ["2026-12-04"], new Set());
   assert.equal(firstChoice(items, "2026-12-04", 800), "next");
   assert.equal(fixedReason(items.find((item) => item.key === "next")), null);
-  assert.match(fixedReason(items.find((item) => item.key === "rec")), /repeating/);
+  assert.match(fixedReason(items.find((item) => item.key === "rec")), /series/);
   assert.match(fixedReason(items.find((item) => item.key === "m")), /read-only/);
+});
+
+test("a coming date acts alone; the series' own date keeps its place", () => {
+  const items = itemsFor(data({
+    tasks: [task("one", "2026-12-04", 540), task("series", "2026-12-04", 600, { recurring: true, occurrence: "2026-12-04" })],
+    repeats: [task("series", "2026-12-05", 600, { recurring: true, occurrence: "2026-12-05" })],
+  }), ["2026-12-04", "2026-12-05"], new Set());
+  const [one, own, coming] = items;
+  assert.equal(fixedReason(coming), null);
+  assert.equal(dateReason(coming, "complete"), null);
+  assert.equal(dateReason(own, "skip"), null);
+  assert.match(dateReason(one, "skip"), /repeating/);
+  assert.equal(sizeReason(own), null);
+  assert.match(sizeReason(coming), /series/);
+});
+
+test("lengths change by quarter hours, from a quarter to a day", () => {
+  assert.equal(resized(60, true), 75);
+  assert.equal(resized(60, false), 45);
+  assert.equal(resized(50, true), 60);
+  assert.equal(resized(50, false), 45);
+  assert.equal(resized(15, false), 15);
+  assert.equal(resized(1440, true), 1440);
+});
+
+test("a week may start on Sunday", () => {
+  assert.deepEqual(rangeFor("week", "2026-12-05", 0).days.filter((_, index) => index === 0 || index === 6), ["2026-11-29", "2026-12-05"]);
+  assert.equal(rangeFor("week", "2026-12-06", 0).from, "2026-12-06");
+  assert.equal(rangeTitle("week", "2026-12-09", 0), "Dec 6 – 12");
 });

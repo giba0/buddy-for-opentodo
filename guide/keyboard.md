@@ -56,15 +56,17 @@ Both can be changed in Settings.
 | **Enter** | Open, or save a move |
 | **↑ ↓** | Move the task 15 minutes |
 | **← →** | Move the task a day |
+| **⇧ ↑ ↓** | Shorter or longer by 15 minutes |
 | `p` | Start a move without changing anything yet |
-| **Esc** | Cancel a move |
+| **Esc** | Cancel a move or a change of length |
+| **⇧ K** | Skip a date of a repeating task |
 | `u` | Remove the time |
 | `[` / `]` | Previous or next day or week |
 | `t` | Today |
 | `q` | Add a task on this day |
 | `a` | Choose calendars |
 
-The task keys above, such as `c`, `s`, and `y`, act on the selected task.
+The task keys above, such as `c`, `s`, and `y`, act on the selected task. On a coming date of a repeating task, `c`, **⇧ K**, and the arrows act on that date only.
 
 ## On a task
 

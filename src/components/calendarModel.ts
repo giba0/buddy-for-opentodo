@@ -3,7 +3,12 @@ import type { PlanRow } from "./plannerModel";
 
 export type CalendarMode = "day" | "week";
 
-export type CalendarTask = PlanRow & { day: string; start: number | null };
+export type CalendarTask = PlanRow & {
+  day: string;
+  start: number | null;
+  /** The date as the task or series writes it; actions on one date name it. */
+  occurrence: string | null;
+};
 
 export type CalendarEvent = {
   key: string;
@@ -58,9 +63,9 @@ export function addDays(day: string, count: number): string {
   return date.toISOString().slice(0, 10);
 }
 
-/** Weeks start on Monday. */
-export function rangeFor(mode: CalendarMode, day: string): { from: string; to: string; days: string[] } {
-  const from = mode === "day" ? day : addDays(day, -((parts(day).getUTCDay() + 6) % 7));
+/** `firstDay` is the weekday a week starts on: 0 for Sunday, 1 for Monday. */
+export function rangeFor(mode: CalendarMode, day: string, firstDay = 1): { from: string; to: string; days: string[] } {
+  const from = mode === "day" ? day : addDays(day, -((parts(day).getUTCDay() - firstDay + 7) % 7));
   const days = Array.from({ length: mode === "day" ? 1 : 7 }, (_, index) => addDays(from, index));
   return { from, to: days[days.length - 1]!, days };
 }
@@ -77,9 +82,9 @@ export function dayLabel(day: string, options: Intl.DateTimeFormatOptions): stri
   return parts(day).toLocaleDateString("en", { ...options, timeZone: "UTC" });
 }
 
-export function rangeTitle(mode: CalendarMode, day: string): string {
+export function rangeTitle(mode: CalendarMode, day: string, firstDay = 1): string {
   if (mode === "day") return dayLabel(day, { weekday: "long", month: "long", day: "numeric" });
-  const { from, to } = rangeFor(mode, day);
+  const { from, to } = rangeFor(mode, day, firstDay);
   const start = dayLabel(from, { month: "short", day: "numeric" });
   const end = from.slice(0, 7) === to.slice(0, 7) ? String(Number(to.slice(8))) : dayLabel(to, { month: "short", day: "numeric" });
   return `${start} – ${end}`;
@@ -181,13 +186,39 @@ export function meetingMinutes(items: readonly Item[]): number {
   return total;
 }
 
-/** Why a task cannot be placed from here, or null when it can. */
+/** Why an item cannot be placed from here, or null when it can. A coming date moves alone. */
 export function fixedReason(item: Item): string | null {
   if (item.kind === "event") return "Events of other calendars are read-only.";
-  if (item.kind === "repeat") return "This is a coming date of a repeating task. Change it in OpenTodo.";
-  if (item.task.recurring) return "Change the dates of a repeating task in OpenTodo.";
+  if (item.kind === "repeat") return null;
+  if (item.task.recurring) return "This is the series’ own date. Move a coming date, or change it in OpenTodo.";
   if (item.task.completed) return "Reopen the task before moving it.";
   return null;
+}
+
+/** Why an item's length cannot be changed from here, or null when it can. */
+export function sizeReason(item: Item): string | null {
+  if (item.kind === "event") return "Events of other calendars are read-only.";
+  if (item.kind === "repeat") return "Change the length on the series’ own date; it applies to its dates.";
+  if (item.task.completed) return "Reopen the task before changing it.";
+  return null;
+}
+
+export type DateAction = "complete" | "skip";
+
+/** Why one date cannot be completed or skipped, or null when it can. */
+export function dateReason(item: Item, action: DateAction): string | null {
+  if (item.kind === "event") return "Events of other calendars are read-only.";
+  if (item.kind === "task" && !item.task.recurring) return action === "skip" ? "Only a repeating task has dates to skip." : null;
+  if (item.task.completed) return "This date is already done.";
+  return item.task.occurrence ? null : "This date cannot be changed here.";
+}
+
+const LONGEST = DAY_MINUTES;
+
+/** The next quarter hour of length in a direction, from a quarter up to a day. */
+export function resized(minutes: number, longer: boolean): number {
+  const line = longer ? Math.floor(minutes / STEP_MINUTES) + 1 : Math.ceil(minutes / STEP_MINUTES) - 1;
+  return Math.max(STEP_MINUTES, Math.min(line * STEP_MINUTES, LONGEST));
 }
 
 export type Arrow = "ArrowUp" | "ArrowDown" | "ArrowLeft" | "ArrowRight";

@@ -1,0 +1,25 @@
+/** Calendar preferences of this computer; the web app keeps its own per device. */
+export type FirstDay = 0 | 1;
+
+const WEEK_KEY = "buddy.weekStart";
+const HOURS_KEY = "buddy.dayHours";
+export const DEFAULT_DAY_HOURS = 8;
+export const DAY_HOURS = [4, 5, 6, 7, 8, 9, 10, 12];
+
+/** 0 for Sunday, 1 for Monday. */
+export function readFirstDay(): FirstDay {
+  return localStorage.getItem(WEEK_KEY) === "0" ? 0 : 1;
+}
+
+export function writeFirstDay(day: FirstDay): void {
+  localStorage.setItem(WEEK_KEY, String(day));
+}
+
+export function readDayHours(): number {
+  const saved = Number(localStorage.getItem(HOURS_KEY));
+  return DAY_HOURS.includes(saved) ? saved : DEFAULT_DAY_HOURS;
+}
+
+export function writeDayHours(hours: number): void {
+  localStorage.setItem(HOURS_KEY, String(hours));
+}

@@ -29,11 +29,13 @@ The list is read when you open it, kept in memory, and released when you close i
 
 **Week** (`g w`) and **Day** (`g d`) show your tasks by their do date. A task with a time is a block as long as its estimate, or 30 minutes with a dashed edge without one; a task with only a date waits in the **Any time** lane. Completed tasks are struck through. Weeks start on Monday, and on a narrow screen **Calendar** opens on the day.
 
-`j` and `k` select, `[` and `]` go back and forward, `t` returns to today, and `q` opens Quick Add with the selected day already on the line.
+`j` and `k` select, `[` and `]` go back and forward, `t` returns to today, and `q` opens Quick Add with the selected day already on the line. Day and week headers show planned estimates against the length of your day; **Settings** sets that length and whether a week starts on Monday or Sunday.
 
 <img src="images/day.png" alt="Moving a task in the Day calendar, with a preview of its new time" width="860">
 
 To move a task, press the arrows: a quarter of an hour up or down, a day left or right. Nothing is written until **Enter**; **Esc** leaves the task where it was. `u` removes the time and keeps the date, `s` opens the date picker, and **⌘ Z** undoes a move.
+
+**⇧ ↑** and **⇧ ↓** make a task shorter or longer by a quarter of an hour, which changes its estimate. It is previewed and saved like a move.
 
 ### Other calendars
 
@@ -41,9 +43,19 @@ When your server offers [calendar feeds](https://open-todo.app/docs/other-calend
 
 ### Repeating tasks
 
-The coming dates of a repeating task are drawn with a dashed edge, as the server computes them, from today on. They cannot be changed, and neither can the dates of the series: use OpenTodo for that. A server without this list, or more than 40 repeating tasks in a range, leaves some out, and the calendar says so.
+The coming dates of a repeating task are drawn with a dashed edge, as the server computes them, from today on. With one selected:
 
-Month, the two-week Plan, changing a task's length, tasks over several days, deadline markers, filters, and drag and drop are not in the companion yet or stay in OpenTodo.
+| Key | Action, for that date only |
+| --- | --- |
+| `c` | Complete it |
+| **⇧ K** | Skip it |
+| Arrows, then **Enter** | Move it |
+
+**⌘ Z** opens a completed or skipped date again, or moves a moved one back. The date then stays as an item of its own on that day, no longer dashed.
+
+The block on the series' own date can be completed (`c`), skipped (**⇧ K**), and made shorter or longer; the length applies to the series. Completing or skipping it moves the series on, which cannot be undone here. Moving it, and changing the rule, stay in OpenTodo. A server without this list, or more than 40 repeating tasks in a range, leaves some out, and the calendar says so.
+
+Month, the two-week Plan, tasks over several days, deadline markers, filters, and drag and drop are not in the companion yet or stay in OpenTodo.
 
 ## Work on a task from the list
 

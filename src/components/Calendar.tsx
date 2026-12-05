@@ -1,9 +1,10 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import {
-  addDays, clock, columns, dayLabel, firstChoice, fixedReason, isoWeek, itemsFor, length, meetingMinutes, moved,
-  nextQuarter, plannedMinutes, rangeFor, rangeTitle, title, type Arrow, type CalendarData, type CalendarMode,
-  type CalendarTask, type Item, type Place,
+  addDays, clock, columns, dateReason, dayLabel, firstChoice, fixedReason, isoWeek, itemsFor, length, meetingMinutes,
+  moved, nextQuarter, plannedMinutes, rangeFor, rangeTitle, resized, sizeReason, title, type Arrow, type CalendarData,
+  type CalendarMode, type CalendarTask, type DateAction, type Item, type Place,
 } from "./calendarModel";
+import type { FirstDay } from "./calendarSettings";
 import { minutesText, type PlanRow } from "./plannerModel";
 import { PRIORITY_HUES } from "./SearchPanel";
 import { arrowFocus } from "./ShortcutHelp";
@@ -24,7 +25,18 @@ export type CalendarHandle = {
   selectedRow: () => PlanRow | undefined;
 };
 
-type Move = { task: CalendarTask; from: Place; to: Place; saving: boolean };
+export type Change = {
+  kind: "task" | "repeat";
+  task: CalendarTask;
+  from: Place;
+  to: Place;
+  /** Set when the length changes: the estimate as shown, and the new one. */
+  length?: { from: number | null; to: number };
+};
+type Move = Change & { saving: boolean };
+
+const samePlace = (a: Place, b: Place) => a.day === b.day && a.start === b.start;
+const lengthChange = (move: Move) => (move.length && move.length.to !== move.length.from ? move.length : undefined);
 
 type Props = {
   ref: Ref<CalendarHandle>;
@@ -33,6 +45,9 @@ type Props = {
   today: string;
   mode: CalendarMode;
   cursor: string;
+  firstDay: FirstDay;
+  /** The length of a working day, which planned time is shown against. */
+  dayMinutes: number;
   late: number;
   done: number;
   loading: boolean;
@@ -45,7 +60,8 @@ type Props = {
   onOpenInWeb: (taskId: string) => void;
   onRowKey: (event: KeyboardEvent, row: PlanRow) => boolean;
   onComplete: (row: PlanRow) => void;
-  onMove: (row: PlanRow, from: Place, to: Place) => Promise<void>;
+  onChange: (change: Change) => Promise<void>;
+  onDate: (task: CalendarTask, action: DateAction) => void;
   onAdd: (day: string) => void;
   onMessage: (text: string) => void;
 };
@@ -97,7 +113,7 @@ function taskColor(task: CalendarTask): string {
 
 export function Calendar(props: Props) {
   const { data, today, mode, cursor } = props;
-  const range = rangeFor(mode, cursor);
+  const range = rangeFor(mode, cursor, props.firstDay);
   const ready = data !== null && data.from === range.from && data.to === range.to;
   const [hidden, setHidden] = useState(readHidden);
   const items = ready ? itemsFor(data, range.days, hidden) : [];
@@ -145,38 +161,73 @@ export function Calendar(props: Props) {
 
   const save = async () => {
     if (!move || move.saving) return;
-    if (move.to.day === move.from.day && move.to.start === move.from.start) return cancelMove();
+    if (samePlace(move.from, move.to) && !lengthChange(move)) return cancelMove();
     setMove({ ...move, saving: true });
     setSelected(move.task.id);
-    await props.onMove(move.task, move.from, move.to);
+    await props.onChange({ ...move, length: lengthChange(move) });
     setMove(null);
   };
 
-  /** Starts a move of an item, or says why it stays. */
-  const grab = (item: Item | undefined, arrow?: Arrow) => {
-    if (!item) return;
-    const reason = fixedReason(item);
-    if (reason || item.kind !== "task") return props.onMessage(reason ?? "This cannot be moved.");
-    if (props.busy.has(item.task.id)) return;
+  /** A move or resize in progress, or the reason it cannot start. */
+  const begin = (item: Item | undefined, reason: (item: Item) => string | null): Move | null => {
+    if (!item) return null;
+    const refused = reason(item);
+    if (refused || item.kind === "event") {
+      props.onMessage(refused ?? "This cannot be changed.");
+      return null;
+    }
+    if (props.busy.has(item.task.id)) return null;
     const from = { day: item.day, start: item.start };
-    const to = arrow ? moved(from, arrow, item.day === today ? nextQuarter(minutesNow()) : null) : from;
-    setMove({ task: item.task, from, to, saving: false });
-    leaveDay(to.day);
+    return { kind: item.kind, task: item.task, from, to: from, saving: false };
+  };
+
+  const placed = (current: Move, arrow: Arrow): Move => ({
+    ...current,
+    to: moved(current.to, arrow, current.to.day === today ? nextQuarter(minutesNow()) : null),
+  });
+
+  const stretched = (current: Move, longer: boolean): Move => ({
+    ...current,
+    length: { from: current.task.estimate, to: resized(current.length?.to ?? length(current.task), longer) },
+  });
+
+  const grab = (item: Item | undefined, arrow?: Arrow) => {
+    const started = begin(item, fixedReason);
+    if (!started) return;
+    const next = arrow ? placed(started, arrow) : started;
+    setMove(next);
+    leaveDay(next.to.day);
+  };
+
+  const stretch = (item: Item | undefined, longer: boolean) => {
+    const started = begin(item, sizeReason);
+    if (started) setMove(stretched(started, longer));
   };
 
   const nudge = (arrow: Arrow) => {
     if (!move || move.saving) return;
-    const to = moved(move.to, arrow, move.to.day === today ? nextQuarter(minutesNow()) : null);
-    setMove({ ...move, to });
-    leaveDay(to.day);
+    // A series' own date changes length only.
+    if (move.kind === "task" && move.task.recurring) {
+      return props.onMessage("Only the length of the series’ own date changes here.");
+    }
+    const next = placed(move, arrow);
+    setMove(next);
+    leaveDay(next.to.day);
   };
 
   const unschedule = (item: Item | undefined) => {
     if (!item) return;
-    const reason = fixedReason(item);
-    if (reason || item.kind !== "task") return props.onMessage(reason ?? "This cannot be moved.");
+    const started = begin(item, fixedReason);
+    if (!started) return;
     if (item.start === null) return props.onMessage("This task has no time.");
-    if (!props.busy.has(item.task.id)) void props.onMove(item.task, { day: item.day, start: item.start }, { day: item.day, start: null });
+    void props.onChange({ ...started, to: { day: item.day, start: null } });
+  };
+
+  const actOnDate = (item: Item | undefined, action: DateAction) => {
+    if (!item) return;
+    const reason = dateReason(item, action);
+    if (reason || item.kind === "event") return props.onMessage(reason ?? "This cannot be changed.");
+    if (!props.busy.has(item.task.id)) props.onDate(item.task, action);
   };
 
   const turn = (direction: 1 | -1) => {
@@ -212,16 +263,24 @@ export function Calendar(props: Props) {
       const arrow = event.key.startsWith("Arrow") ? (event.key as Arrow) : null;
       // A header button keeps Enter for itself.
       const onControl = event.target instanceof HTMLButtonElement;
+      const sizing = event.shiftKey && (arrow === "ArrowUp" || arrow === "ArrowDown");
       if (move) {
-        if (arrow) nudge(arrow);
+        if (sizing) {
+          const reason = move.kind === "repeat" ? "Change the length on the series’ own date; it applies to its dates." : null;
+          if (reason) props.onMessage(reason);
+          else if (!move.saving) setMove(stretched(move, arrow === "ArrowDown"));
+        } else if (arrow) nudge(arrow);
         else if (event.key === "Enter") void save();
-        else if (event.key === "u") setMove({ ...move, to: { ...move.to, start: null } });
+        else if (event.key === "u" && !(move.kind === "task" && move.task.recurring)) setMove({ ...move, to: { ...move.to, start: null } });
         return true;
       }
       if (shown) {
         if (event.key === "Enter" && !onControl) {
           setDetail(null);
           if (shown.kind === "repeat") props.onOpen(shown.task.id);
+        } else if (shown.kind === "repeat" && (event.key === "c" || event.key === "K")) {
+          setDetail(null);
+          actOnDate(shown, event.key === "c" ? "complete" : "skip");
         } else return false;
         return true;
       }
@@ -230,11 +289,14 @@ export function Calendar(props: Props) {
         const next = index < 0 ? 0 : index + (event.key === "j" ? 1 : -1);
         const target = items[Math.max(0, Math.min(next, items.length - 1))];
         if (target) setSelected(target.key);
-      } else if (arrow) {
+      } else if (sizing) stretch(current, arrow === "ArrowDown");
+      else if (arrow) {
         if (current) grab(current, arrow);
         else if (items[0]) setSelected(items[0].key);
       } else if (event.key === "p") grab(current);
       else if (event.key === "u") unschedule(current);
+      else if (event.key === "K") actOnDate(current, "skip");
+      else if (event.key === "c" && current?.kind === "repeat") actOnDate(current, "complete");
       else if (event.key === "[") turn(-1);
       else if (event.key === "]") turn(1);
       else if (event.key === "t") goToday();
@@ -244,7 +306,9 @@ export function Calendar(props: Props) {
         if (onControl || !current) return false;
         open(current);
       } else if (current?.kind === "task") return props.onRowKey(event, current.task);
-      else if (current && ["c", "y", "s", "d", "m", "L", "F2", "1", "2", "3", "4"].includes(event.key)) props.onMessage(fixedReason(current)!);
+      else if (current && ["c", "y", "s", "d", "m", "L", "F2", "1", "2", "3", "4"].includes(event.key)) {
+        props.onMessage(current.kind === "event" ? "Events of other calendars are read-only." : "Open the series to change this.");
+      }
       else return false;
       return true;
     },
@@ -365,34 +429,41 @@ export function Calendar(props: Props) {
     });
   };
 
+  const newLength = move ? lengthChange(move) : undefined;
+  const ghostLength = move ? newLength?.to ?? length(move.task) : 0;
+
   const ghost = move && (
     move.to.start === null ? (
-      <div id="cal-ghost" className="cal-chip ghost"><span>{move.task.title}</span></div>
+      <div id="cal-ghost" className="cal-chip ghost"><span>{move.task.title}{newLength && ` · ${minutesText(newLength.to)}`}</span></div>
     ) : (
       <div
         id="cal-ghost"
         className="cal-block ghost"
-        style={{ top: (move.to.start / 60) * HOUR + 1, height: Math.max((length(move.task) / 60) * HOUR - 2, 32), left: 2, width: "calc(100% - 4px)" }}
+        style={{ top: (move.to.start / 60) * HOUR + 1, height: Math.max((ghostLength / 60) * HOUR - 2, 32), left: 2, width: "calc(100% - 4px)" }}
       >
         <div className="cal-block-title"><span style={{ WebkitLineClamp: 1 }}>{move.task.title}</span></div>
         <small>
-          {span(move.to.start, Math.min(1440, move.to.start + length(move.task)))}
-          {move.from.start !== null && ` · was ${clock(move.from.start)}`}
+          {span(move.to.start, Math.min(1440, move.to.start + ghostLength))}
+          {newLength
+            ? ` · ${minutesText(newLength.to)}, was ${minutesText(length(move.task))}`
+            : move.from.start !== null && ` · was ${clock(move.from.start)}`}
         </small>
       </div>
     )
   );
 
   const total = plannedMinutes(items);
-  const week = isoWeek(range.from);
+  // The Monday inside the shown week names it.
+  const week = isoWeek(addDays(range.from, props.firstDay === 0 ? 1 : 0));
+  const against = (minutes: number) => `${minutesText(minutes)} / ${minutesText(props.dayMinutes)}`;
   const summary = !ready
     ? props.loading ? "Loading…" : ""
     : mode === "week"
       ? [`Week ${week.week}`, week.year, total > 0 ? `${minutesText(total)} planned` : null].filter(Boolean).join(" · ")
       : [
         range.from === today && props.done > 0 ? `${props.done} done` : null,
-        total > 0 ? `${minutesText(total)} of tasks` : null,
-        meetingMinutes(items) > 0 ? `${minutesText(meetingMinutes(items))} of meetings` : null,
+        total > 0 ? `${against(total)} tasks` : null,
+        meetingMinutes(items) > 0 ? `${minutesText(meetingMinutes(items))} meetings` : null,
       ].filter(Boolean).join(" · ") || "Nothing planned";
 
   const notes = ready ? [
@@ -400,6 +471,19 @@ export function Calendar(props: Props) {
     data.repeatsPartial ? "Some coming dates of repeating tasks are not shown." : null,
     data.truncated ? "This range holds more than Buddy shows." : null,
   ].filter(Boolean) : [];
+
+  /** The item as the move or resize in progress would leave it. */
+  const previewed = (item: Item): Item => {
+    if (!move || item.kind === "event" || item.key !== selected && item.task.id !== move.task.id) return item;
+    const { start, day } = move.to;
+    return {
+      ...item,
+      day,
+      start,
+      end: start === null ? null : Math.min(1440, start + ghostLength),
+      task: { ...item.task, estimate: newLength?.to ?? item.task.estimate },
+    };
+  };
 
   const properties = (item: Item): [string, string][] => {
     const when = item.start === null ? "Any time" : span(item.start, item.end!);
@@ -436,10 +520,28 @@ export function Calendar(props: Props) {
           <div key={term}><dt>{term}</dt><dd>{value}</dd></div>
         ))}
       </dl>
-      {item.kind === "repeat" && <p>A repeating task. This date is shown ahead and cannot be changed here.</p>}
+      {item.kind === "repeat" && <p>One date of a repeating task. The other dates stay as they are.</p>}
       {item.kind === "event" && <p>Read-only. Edit it in its own calendar.</p>}
     </>
   );
+
+  const seriesDate = current?.kind === "task" && current.task.recurring && !current.task.completed;
+  const sideKeys: [string, ...string[]][] | null = move ? [
+    ...(move.kind === "task" ? [["Length, 15 minutes", "⇧↑", "⇧↓"] as [string, ...string[]]] : []),
+    ...(move.kind === "task" && move.task.recurring ? [] : [["Time, 15 minutes", "↑", "↓"], ["One day", "←", "→"]] as [string, ...string[]][]),
+    ["Save", "Enter"],
+    ["Cancel", "Esc"],
+  ] : current?.kind === "repeat" ? [
+    ["Complete this date", "c"], ["Skip this date", "⇧K"], ["Move this date", "←", "↑", "↓", "→"], ["Open the series", "Enter"],
+  ] : seriesDate ? [
+    ["Complete", "c"], ["Skip this date", "⇧K"], ["Length, 15 minutes", "⇧↑", "⇧↓"], ["Open the task", "Enter"],
+  ] : current?.kind === "task" && !current.task.completed ? [
+    ["15 minutes", "↑", "↓"], ["Length", "⇧↑", "⇧↓"], ["One day", "←", "→"], ["Remove the time", "u"], ["Pick a date", "s"],
+  ] : null;
+
+  const moveText = !move ? "" : move.saving ? "Saving…"
+    : newLength && samePlace(move.from, move.to) ? `Length ${minutesText(newLength.to)}`
+      : `Moving ${move.kind === "repeat" ? "this date " : ""}to ${placeText(move.to)}${newLength ? `, ${minutesText(newLength.to)}` : ""}`;
 
   const key = (does: string, ...names: string[]) => (
     <span>{names.map((text) => <kbd key={text}>{text}</kbd>)} {does}</span>
@@ -449,7 +551,7 @@ export function Calendar(props: Props) {
     <main className="cal">
       <header className="cal-head" data-tauri-drag-region>
         <div className="cal-title" data-tauri-drag-region>
-          <h1 data-tauri-drag-region>{rangeTitle(mode, cursor)}</h1>
+          <h1 data-tauri-drag-region>{rangeTitle(mode, cursor, props.firstDay)}</h1>
           <p data-tauri-drag-region>
             {summary}
             {ready && props.late > 0 && range.days.includes(today) && <em>{props.late} late</em>}
@@ -532,7 +634,7 @@ export function Calendar(props: Props) {
                     >
                       {dayLabel(day, { weekday: "short" })}
                       <b>{Number(day.slice(8))}</b>
-                      {mode === "week" && planned > 0 && <small>{minutesText(planned)}</small>}
+                      {mode === "week" && planned > 0 && <small data-over={planned > props.dayMinutes || undefined}>{against(planned)}</small>}
                     </button>
                   );
                 })}
@@ -569,22 +671,17 @@ export function Calendar(props: Props) {
         </div>
         {mode === "day" && (
           <aside className="cal-side">
-            {current ? facts(current) : <p>{ready ? "Nothing on this day. Press q to add a task." : ""}</p>}
-            {current?.kind === "task" && !fixedReason(current) && (
-              <div className="cal-side-keys">
-                <span>15 minutes <span><kbd>↑</kbd> <kbd>↓</kbd></span></span>
-                <span>One day <span><kbd>←</kbd> <kbd>→</kbd></span></span>
-                <span>Remove the time <kbd>u</kbd></span>
-                <span>Pick a date <kbd>s</kbd></span>
-              </div>
-            )}
+            {current ? facts(previewed(current)) : <p>{ready ? "Nothing on this day. Press q to add a task." : ""}</p>}
+            {sideKeys && <div className="cal-side-keys">{sideKeys.map(([does, ...names]) => (
+              <span key={does}>{does} <span>{names.map((text) => <kbd key={text}>{text}</kbd>)}</span></span>
+            ))}</div>}
           </aside>
         )}
       </div>
 
       {move ? (
         <footer className="cal-hints moving" role="status">
-          <strong>{move.saving ? "Saving…" : `Moving to ${placeText(move.to)}`}</strong>
+          <strong>{moveText}</strong>
           <span className="cal-space" />
           <button type="button" onClick={() => void save()}><kbd>Enter</kbd> Save</button>
           <button type="button" onClick={cancelMove}><kbd>Esc</kbd> Cancel</button>
@@ -592,10 +689,12 @@ export function Calendar(props: Props) {
       ) : (
         <footer className="cal-hints">
           {key("Select", "j", "k")}
-          {current && !fixedReason(current) && key("Move", "←", "↑", "↓", "→")}
+          {current && !fixedReason(current) && key(current.kind === "repeat" ? "Move date" : "Move", "←", "↑", "↓", "→")}
           {current && key("Open", "Enter")}
           {current?.kind === "task" && key(current.task.completed ? "Reopen" : "Complete", "c")}
-          {key("Add here", "q")}
+          {current?.kind === "repeat" && key("Complete date", "c")}
+          {(current?.kind === "repeat" || seriesDate) && key("Skip", "⇧K")}
+          {current?.kind !== "repeat" && !seriesDate && key("Add here", "q")}
           <span className="cal-space" />
           {key(mode === "day" ? "Day" : "Week", "[", "]")}
           {key("Today", "t")}
@@ -611,6 +710,8 @@ export function Calendar(props: Props) {
               <button type="button" onClick={() => setDetail(null)}>Close <kbd>Esc</kbd></button>
               {shown.kind === "repeat" && (
                 <>
+                  <button type="button" onClick={() => { setDetail(null); actOnDate(shown, "complete"); }}>Complete <kbd>c</kbd></button>
+                  <button type="button" onClick={() => { setDetail(null); actOnDate(shown, "skip"); }}>Skip <kbd>⇧K</kbd></button>
                   <button type="button" onClick={() => props.onOpenInWeb(shown.task.id)}>Open in OpenTodo</button>
                   <button type="button" className="cal-card-main" onClick={() => { setDetail(null); props.onOpen(shown.task.id); }}>Open the series <kbd>Enter</kbd></button>
                 </>

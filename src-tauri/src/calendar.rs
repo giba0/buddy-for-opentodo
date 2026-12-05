@@ -8,7 +8,7 @@ use chrono::{
     DateTime, Duration, Local, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Timelike,
 };
 use chrono_tz::Tz;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::{
@@ -56,6 +56,9 @@ pub struct Entry {
     day: String,
     /// Minutes after local midnight.
     start: Option<u32>,
+    /// The date as the series or task writes it, which may differ from `day`
+    /// for one kept in another zone. Actions on one date name it.
+    occurrence: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -162,6 +165,10 @@ fn moment<Z: TimeZone>(value: &Value, target: &Z) -> Option<(NaiveDate, Option<N
     }
 }
 
+fn written_date(value: &Value) -> Option<String> {
+    parse_date(value.get("date")?.as_str()?).map(date_text)
+}
+
 fn minutes(time: NaiveTime) -> u32 {
     time.hour() * 60 + time.minute()
 }
@@ -213,6 +220,50 @@ pub fn due_for<Z: TimeZone>(
     Ok(due)
 }
 
+/// An estimate as shown, and what it becomes; `None` is no estimate.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Length {
+    pub from: Option<u64>,
+    pub to: Option<u64>,
+}
+
+/// The longest estimate the server accepts, in minutes.
+const MAX_ESTIMATE: u64 = 10_080;
+
+/// The fields that place a task (`date`, with or without `time`), change its
+/// length, or both. A series keeps its dates here: one date is changed alone.
+pub fn placement_fields<Z: TimeZone>(
+    task: &Value,
+    date: Option<&str>,
+    time: Option<&str>,
+    length: Option<Length>,
+    local: &Z,
+) -> Result<Value, String> {
+    let text = |key: &str| task.get(key).and_then(Value::as_str);
+    let series =
+        text("recurrence").is_some_and(|rule| !rule.is_empty()) && text("series_id").is_none();
+    let mut fields = serde_json::Map::new();
+    if let Some(date) = date {
+        if series {
+            return Err("Change one date of a repeating task, or the series in OpenTodo.".into());
+        }
+        fields.insert("due".into(), due_for(task.get("due"), date, time, local)?);
+    }
+    if let Some(length) = length {
+        if length
+            .to
+            .is_some_and(|to| !(1..=MAX_ESTIMATE).contains(&to))
+        {
+            return Err("The length is invalid.".into());
+        }
+        fields.insert("estimate_minutes".into(), json!(length.to));
+    }
+    if fields.is_empty() {
+        return Err("There is nothing to change.".into());
+    }
+    Ok(Value::Object(fields))
+}
+
 fn list<'a>(response: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
     response
         .get(key)
@@ -238,6 +289,7 @@ fn entries<Z: TimeZone>(
                 row: planner::row(task, suggestions)?,
                 day: date_text(day),
                 start: time.map(minutes),
+                occurrence: written_date(task.get("due")?),
             })
         })
         .collect();
@@ -387,6 +439,7 @@ fn projected<Z: TimeZone>(
                 row: row.clone(),
                 day: date_text(day),
                 start: time.map(minutes),
+                occurrence: written_date(occurrence),
             })
         })
         .take(MAX_RANGE_DAYS as usize)
@@ -485,7 +538,7 @@ mod tests {
     use chrono::{FixedOffset, NaiveDate};
     use serde_json::json;
 
-    use super::{due_for, entries, events, projected, series, Range};
+    use super::{due_for, entries, events, placement_fields, projected, series, Length, Range};
     use crate::opentodo_api::CaptureSuggestions;
 
     fn suggestions() -> CaptureSuggestions {
@@ -631,5 +684,42 @@ mod tests {
         );
         assert!(due_for(None, "2026-12-04", Some("25:00"), &local()).is_err());
         assert!(due_for(None, "soon", None, &local()).is_err());
+    }
+
+    #[test]
+    fn places_and_resizes_without_touching_a_series_dates() {
+        let longer = Some(Length {
+            from: Some(60),
+            to: Some(90),
+        });
+        let task = json!({ "due": { "date": "2026-12-04", "time": "14:00" } });
+        assert_eq!(
+            placement_fields(&task, Some("2026-12-05"), Some("15:00"), longer, &local()).unwrap(),
+            json!({ "due": { "date": "2026-12-05", "time": "15:00" }, "estimate_minutes": 90 })
+        );
+        let series = json!({ "recurrence": "every day", "due": { "date": "2026-12-04" } });
+        assert!(placement_fields(&series, Some("2026-12-05"), None, None, &local()).is_err());
+        assert_eq!(
+            placement_fields(&series, None, None, longer, &local()).unwrap(),
+            json!({ "estimate_minutes": 90 })
+        );
+        // A date moved alone is a task of its own.
+        let record =
+            json!({ "recurrence": "every day", "series_id": "s", "due": { "date": "2026-12-04" } });
+        assert!(placement_fields(&record, Some("2026-12-05"), None, None, &local()).is_ok());
+        let cleared = Some(Length {
+            from: Some(60),
+            to: None,
+        });
+        assert_eq!(
+            placement_fields(&task, None, None, cleared, &local()).unwrap(),
+            json!({ "estimate_minutes": null })
+        );
+        let zero = Some(Length {
+            from: None,
+            to: Some(0),
+        });
+        assert!(placement_fields(&task, None, None, zero, &local()).is_err());
+        assert!(placement_fields(&task, None, None, None, &local()).is_err());
     }
 }

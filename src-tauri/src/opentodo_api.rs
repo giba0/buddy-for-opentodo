@@ -121,6 +121,39 @@ pub async fn list_occurrences(
     Ok(occurrences)
 }
 
+/// What can be done to one date of a repeating task, leaving the others.
+pub enum OccurrenceWrite<'a> {
+    Complete,
+    Skip,
+    Change(&'a Value),
+}
+
+/// Returns the record written for the date, or the series when the server moves
+/// it on instead.
+pub async fn write_occurrence(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+    date: &str,
+    write: OccurrenceWrite<'_>,
+) -> Result<Value, String> {
+    if date.len() != 10 || chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").is_err() {
+        return Err("That is not a valid date.".into());
+    }
+    let url = format!(
+        "{}/occurrences/{date}",
+        task_endpoint(server_origin, task_id)?
+    );
+    let client = build_client()?;
+    let request = match write {
+        OccurrenceWrite::Complete => client.post(format!("{url}/complete")).json(&json!({})),
+        OccurrenceWrite::Skip => client.post(format!("{url}/skip")).json(&json!({})),
+        OccurrenceWrite::Change(fields) => client.patch(url).json(fields),
+    };
+    let (task, _) = send_json(request.bearer_auth(token), token).await?;
+    Ok(task)
+}
+
 /// A task's due date as "YYYY-MM-DD" or "YYYY-MM-DD HH:MM".
 pub fn due_text(task: &Value) -> Option<String> {
     let due = task.get("due")?;

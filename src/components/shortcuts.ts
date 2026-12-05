@@ -111,7 +111,7 @@ export function calendarShortcuts(mod: string): ShortcutSection[] {
   return [
     {
       name: "On the calendar",
-      keys: [["j / k", "Select"], ["Enter", "Open"], ["Arrows", "Move: 15 minutes or a day"], ["p", "Start a move"], ["Enter / Esc", "Save or cancel a move"], ["u", "Remove the time"], ["[ / ]", "Previous or next"], ["t", "Today"], ["q", "Add a task on this day"], ["a", "Choose calendars"]],
+      keys: [["j / k", "Select"], ["Enter", "Open"], ["Arrows", "Move: 15 minutes or a day"], ["⇧ ↑ ↓", "Length: 15 minutes"], ["p", "Start a move"], ["Enter / Esc", "Save or cancel a change"], ["u", "Remove the time"], ["⇧ K", "Skip a repeating date"], ["[ / ]", "Previous or next"], ["t", "Today"], ["q", "Add a task on this day"], ["a", "Choose calendars"]],
     },
     { name: "This task", keys: [...TASK_KEYS, ["F2", "Edit the title"]] },
     GO_SECTION,

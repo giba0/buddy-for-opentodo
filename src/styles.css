@@ -570,6 +570,7 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .cal-day:focus-visible { outline-offset: -2px; }
 .cal-day b { color: var(--text); font-size: 15px; font-weight: 700; }
 .cal-day small { margin-left: auto; overflow: hidden; font-size: 10.5px; white-space: nowrap; }
+.cal-day small[data-over] { color: oklch(0.5283 0.1796 27.4); font-weight: 700; }
 .cal-day[data-past] b { color: var(--muted); }
 .cal-day[data-today] { color: var(--accent); font-weight: 650; }
 .cal-day[data-today] b { display: inline-grid; min-width: 24px; height: 24px; place-items: center; border-radius: 999px; background: var(--accent); color: #fff; font-size: 13px; }
