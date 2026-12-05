@@ -62,11 +62,12 @@ const LAST_MODE_KEY = "buddy.calendarMode";
 /** Below this width seven columns are too narrow to read. */
 const WEEK_WIDTH = 960;
 
-const calendarMode = (view: View): CalendarMode | null => (view === "day" || view === "week" ? view : null);
+const calendarMode = (view: View): CalendarMode | null => (view === "day" || view === "week" || view === "month" ? view : null);
 
 function lastMode(): CalendarMode {
   if (window.innerWidth < WEEK_WIDTH) return "day";
-  return localStorage.getItem(LAST_MODE_KEY) === "day" ? "day" : "week";
+  const saved = localStorage.getItem(LAST_MODE_KEY);
+  return saved === "day" || saved === "month" ? saved : "week";
 }
 
 const VIEWS: { id: View; key: string; name: string; icon: string }[] = [
@@ -503,6 +504,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     inbox: data?.inboxTotal ?? 0,
     day: 0,
     week: 0,
+    month: 0,
   };
 
   const summary = () => {

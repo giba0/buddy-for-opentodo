@@ -548,7 +548,7 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .cal-title h1 { margin: 0; overflow: hidden; font-size: 20px; font-weight: 720; letter-spacing: -.02em; white-space: nowrap; text-overflow: ellipsis; }
 .cal-title p { margin: 2px 0 0; overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
 .cal-title p em { margin-left: 8px; color: oklch(0.5283 0.1796 27.4); font-style: normal; font-weight: 650; }
-.cal-head .planner-timer { max-width: 210px; }
+.cal-head .planner-timer-task span { display: none; }
 .cal-modes { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--sunken); }
 .cal-modes button { height: 26px; padding: 0 11px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; }
 .cal-modes button[aria-pressed="true"] { background: #fff; color: var(--text); box-shadow: 0 1px 2px #0000001a; }
@@ -556,7 +556,8 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .cal-step button, .cal-icon { display: grid; min-width: 28px; height: 28px; place-items: center; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--muted); }
 .cal-step button:hover, .cal-icon:hover, .cal-icon[aria-expanded="true"] { background: var(--sunken); color: var(--text); }
 .cal-step .cal-today { padding: 0 10px; border: 1px solid var(--border); color: var(--text); font-size: 12px; font-weight: 600; }
-.toolbar-popover.cal-calendars { top: 52px; right: 100px; }
+.cal-view svg { stroke-width: 2.8; }
+.toolbar-popover.cal-menu { top: 52px; right: 96px; width: 244px; max-height: calc(100% - 100px); overflow: auto; }
 .cal .planner-error { margin: 0 12px 8px; }
 .cal-note { margin: 0; padding: 0 16px 8px; color: var(--muted); font-size: 11.5px; }
 .cal-body { display: grid; flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--border); }
@@ -642,11 +643,38 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .cal-hints.moving { background: color-mix(in oklab, var(--accent) 10%, #fff); }
 .cal-hints.moving strong { color: var(--accent-hover); font-size: 12px; }
 .cal-hints button { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 11px; }
+.cal-month { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+.cal-month-names, .cal-month-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-month-names { padding: 5px 0; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 11px; text-align: center; }
+.cal-month-days { flex: 1; min-height: 0; }
+.cal-cell { display: flex; min-width: 0; min-height: 0; flex-direction: column; gap: 2px; overflow: hidden; padding: 3px 3px 2px; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.cal-cell:nth-child(7n) { border-right: 0; }
+.cal-cell[data-outside] { background: var(--sunken); }
+.cal-cell[data-today] { background: color-mix(in oklab, var(--accent) 5%, #fff); }
+.cal-cell:is([data-outside], [data-past]) .cal-item:not([data-selected], .ghost) { opacity: .65; }
+.cal-cell-head { display: flex; height: 19px; flex: 0 0 19px; align-items: center; gap: 4px; padding: 0 2px; }
+.cal-cell-head button { display: inline-grid; min-width: 19px; height: 19px; place-items: center; padding: 0; border: 0; border-radius: 999px; background: transparent; font-size: 11.5px; font-weight: 650; }
+.cal-cell[data-today] .cal-cell-head button { background: var(--accent); color: #fff; }
+.cal-cell-head small { overflow: hidden; margin-left: auto; color: var(--muted); font-size: 10px; white-space: nowrap; }
+.cal-cell-head small[data-pressure="over"] { color: oklch(0.5283 0.1796 27.4); font-weight: 700; }
+.cal-cell-head small[data-pressure="tight"] { color: oklch(0.555 0.13 60); font-weight: 700; }
+.cal-cell .cal-more { min-height: 15px; flex: 0 0 15px; }
+.cal-item { display: flex; min-width: 0; height: 18px; flex: 0 0 18px; align-items: center; padding: 0 5px 0 7px; border-radius: 5px; font-size: 10.5px; cursor: default; }
+.cal-item span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cal-item em { color: var(--muted); font-style: normal; font-variant-numeric: tabular-nums; }
+.cal-item.task { background: color-mix(in oklab, var(--c) 13%, #fff); box-shadow: inset 3px 0 0 var(--c); }
+.cal-item.event { border: 1px solid color-mix(in oklab, var(--c) 45%, #fff); background: #fff; box-shadow: inset 3px 0 0 var(--c); }
+.cal-item.event.free { border-style: dashed; box-shadow: none; }
+.cal-item.repeat { border: 1px dashed color-mix(in oklab, var(--c) 60%, #fff); background: #fff; color: var(--muted); }
+.cal-item.done span { color: var(--muted); text-decoration: line-through; }
+.cal-item[data-selected] { outline: 2px solid var(--accent); outline-offset: -1px; opacity: 1; }
+.cal-item[data-origin] { opacity: .35; }
+.cal-item[data-busy] { opacity: .5; }
+.cal-item.ghost { border: 1.5px dashed var(--accent); background: color-mix(in oklab, var(--accent) 18%, #fff); color: var(--accent-hover); font-weight: 650; }
 .planner > .cal ~ .planner-toast { bottom: 46px; }
 @media (max-width: 960px) {
   .cal-body[data-mode="day"] { grid-template-columns: minmax(0, 1fr); }
   .cal-side { display: none; }
-  .cal-head .planner-timer-task span { display: none; }
 }
 
 /* Windows and Linux draw cards with an edge instead of a shadow, which cannot be verified there. */

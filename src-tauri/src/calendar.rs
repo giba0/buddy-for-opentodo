@@ -1,4 +1,4 @@
-//! The Day and Week calendar of the Planner: this user's dated tasks, the
+//! The Day, Week, and Month calendar of the Planner: this user's dated tasks, the
 //! read-only events of their other calendars, and the coming dates of repeating
 //! tasks as the server computes them. Read on demand and never stored.
 
@@ -16,9 +16,13 @@ use crate::{
     planner::{self, Row},
 };
 
-const MAX_RANGE_DAYS: i64 = 7;
+/// Six weeks, the longest Month.
+const MAX_RANGE_DAYS: i64 = 42;
 const MAX_TASKS: usize = 600;
-const MAX_EVENTS: usize = 600;
+const MAX_EVENTS: usize = 1200;
+/// The server lists a bounded number of coming dates per request; a long range
+/// of a frequent series takes a few.
+const MAX_PAGES: usize = 4;
 /// Each repeating task costs one request.
 const MAX_SERIES: usize = 40;
 const SERIES_AT_ONCE: usize = 4;
@@ -446,6 +450,49 @@ fn projected<Z: TimeZone>(
         .collect()
 }
 
+/// Where to go on reading when the server could not list every date up to `to`.
+fn next_page(response: &Value, to: NaiveDate) -> Option<NaiveDate> {
+    if response.get("capped") != Some(&Value::Bool(true)) {
+        return None;
+    }
+    list(response, "occurrences")
+        .filter_map(|occurrence| parse_date(occurrence.get("date")?.as_str()?))
+        .max()
+        .and_then(|last| last.succ_opt())
+        .filter(|next| *next <= to)
+}
+
+/// The occurrences of one series from `from` to `to`, and whether some are missing.
+async fn read_series(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+    from: NaiveDate,
+    to: NaiveDate,
+) -> Result<(Vec<Value>, bool), String> {
+    let mut found = Vec::new();
+    let mut start = from;
+    for _ in 0..MAX_PAGES {
+        let response = opentodo_api::list_occurrences(
+            server_origin,
+            token,
+            task_id,
+            &date_text(start),
+            &date_text(to),
+        )
+        .await?;
+        let next = next_page(&response, to);
+        found.push(response);
+        match next {
+            // A page that would not advance cannot be read past.
+            Some(next) if next <= start => break,
+            Some(next) => start = next,
+            None => return Ok((found, false)),
+        }
+    }
+    Ok((found, true))
+}
+
 async fn read_repeats(
     server_origin: &str,
     token: &str,
@@ -456,8 +503,8 @@ async fn read_repeats(
     let mut partial = series.len() > MAX_SERIES;
     let series: Vec<Row> = series.into_iter().take(MAX_SERIES).collect();
     // A day either side, for series kept in another zone.
-    let from = date_text(range.from.max(today) - Duration::days(1));
-    let to = date_text(range.to + Duration::days(1));
+    let from = range.from.max(today) - Duration::days(1);
+    let to = range.to + Duration::days(1);
     let mut found = Vec::new();
     for group in series.chunks(SERIES_AT_ONCE) {
         let requests: Vec<_> = group
@@ -465,16 +512,18 @@ async fn read_repeats(
             .map(|row| {
                 let (origin, token, id) =
                     (server_origin.to_owned(), token.to_owned(), row.id.clone());
-                let (from, to) = (from.clone(), to.clone());
                 tauri::async_runtime::spawn(async move {
-                    opentodo_api::list_occurrences(&origin, &token, &id, &from, &to).await
+                    read_series(&origin, &token, &id, from, to).await
                 })
             })
             .collect();
         for (row, request) in group.iter().zip(requests) {
             match request.await {
-                Ok(Ok(response)) => {
-                    found.extend(projected(&response, row, range, today, &Local));
+                Ok(Ok((pages, missing))) => {
+                    partial |= missing;
+                    for page in &pages {
+                        found.extend(projected(page, row, range, today, &Local));
+                    }
                 }
                 _ => partial = true,
             }
@@ -538,7 +587,9 @@ mod tests {
     use chrono::{FixedOffset, NaiveDate};
     use serde_json::json;
 
-    use super::{due_for, entries, events, placement_fields, projected, series, Length, Range};
+    use super::{
+        due_for, entries, events, next_page, placement_fields, projected, series, Length, Range,
+    };
     use crate::opentodo_api::CaptureSuggestions;
 
     fn suggestions() -> CaptureSuggestions {
@@ -562,11 +613,12 @@ mod tests {
     }
 
     #[test]
-    fn accepts_up_to_a_week() {
+    fn accepts_up_to_six_weeks() {
         assert!(Range::parse("2026-12-04", "2026-12-04").is_ok());
+        assert!(Range::parse("2026-11-29", "2027-01-09").is_ok());
         for (from, to) in [
             ("2026-12-04", "2026-12-03"),
-            ("2026-12-01", "2026-12-08"),
+            ("2026-11-29", "2027-01-10"),
             ("soon", "2026-12-08"),
         ] {
             assert!(Range::parse(from, to).is_err(), "{from} {to}");
@@ -663,6 +715,23 @@ mod tests {
         assert_eq!(
             (coming[0].day.as_str(), coming[0].start),
             ("2026-12-05", Some(1080))
+        );
+    }
+
+    #[test]
+    fn reads_on_after_a_capped_list() {
+        let listed = |capped: bool| json!({ "capped": capped, "occurrences": [{ "date": "2026-12-30" }, { "date": "2026-12-31" }] });
+        assert_eq!(next_page(&listed(true), day(31)), None);
+        assert_eq!(
+            next_page(&listed(true), NaiveDate::from_ymd_opt(2027, 1, 10).unwrap()),
+            NaiveDate::from_ymd_opt(2027, 1, 1)
+        );
+        assert_eq!(
+            next_page(
+                &listed(false),
+                NaiveDate::from_ymd_opt(2027, 1, 10).unwrap()
+            ),
+            None
         );
     }
 

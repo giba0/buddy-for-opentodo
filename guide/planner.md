@@ -27,7 +27,7 @@ The list is read when you open it, kept in memory, and released when you close i
 
 <img src="images/week.png" alt="The Week calendar with timed tasks, an all-day lane, events of other calendars, and coming dates of repeating tasks" width="860">
 
-**Week** (`g w`) and **Day** (`g d`) show your tasks by their do date. A task with a time is a block as long as its estimate, or 30 minutes with a dashed edge without one; a task with only a date waits in the **Any time** lane. Completed tasks are struck through. Weeks start on Monday, and on a narrow screen **Calendar** opens on the day.
+**Week** (`g w`), **Day** (`g d`), and [**Month**](#month) (`g m`) show your tasks by their do date. A task with a time is a block as long as its estimate, or 30 minutes with a dashed edge without one; a task with only a date waits in the **Any time** lane. Completed tasks are struck through. Weeks start on Monday, and on a narrow screen **Calendar** opens on the day.
 
 `j` and `k` select, `[` and `]` go back and forward, `t` returns to today, and `q` opens Quick Add with the selected day already on the line. Day and week headers show planned estimates against the length of your day; **Settings** sets that length and whether a week starts on Monday or Sunday.
 
@@ -37,9 +37,21 @@ To move a task, press the arrows: a quarter of an hour up or down, a day left or
 
 **⇧ ↑** and **⇧ ↓** make a task shorter or longer by a quarter of an hour, which changes its estimate. It is previewed and saved like a move.
 
+### Month
+
+<img src="images/month.png" alt="The Month calendar with three items in each day and planned time against the length of a day" width="860">
+
+The month is shown in whole weeks. A day lists its all-day events, then what has a time, then the other tasks, and folds the rest into **+N more**, which opens the day. From today on, a day shows the planned estimates against the length of your day: red when the tasks pass it, amber when only the meetings do.
+
+The arrows move the selected task a day left or right, or a week up or down, keeping its time; **Enter** saves. `[` and `]` change the month. Lengths are changed in Day or Week.
+
+### What the calendar shows
+
+The **⋯** button (`v`) holds choices of this computer: whether completed tasks and coming repeating dates are shown, whether tasks are coloured by project, by their first label, or by priority, and which other calendars appear. Planned time counts what is shown.
+
 ### Other calendars
 
-When your server offers [calendar feeds](https://open-todo.app/docs/other-calendars/) or calendar sync, their events appear beside your tasks, read-only. **Enter** shows when and where. The eye button (`a`) hides calendars on this computer; hiding one in the OpenTodo web app does not hide it here.
+When your server offers [calendar feeds](https://open-todo.app/docs/other-calendars/) or calendar sync, their events appear beside your tasks, read-only. **Enter** shows when and where. `a` opens the view menu at the calendars, to hide them on this computer; hiding one in the OpenTodo web app does not hide it here.
 
 ### Repeating tasks
 
@@ -55,7 +67,7 @@ The coming dates of a repeating task are drawn with a dashed edge, as the server
 
 The block on the series' own date can be completed (`c`), skipped (**⇧ K**), and made shorter or longer; the length applies to the series. Completing or skipping it moves the series on, which cannot be undone here. Moving it, and changing the rule, stay in OpenTodo. A server without this list, or more than 40 repeating tasks in a range, leaves some out, and the calendar says so.
 
-Month, the two-week Plan, tasks over several days, deadline markers, filters, and drag and drop are not in the companion yet or stay in OpenTodo.
+Quarter, the Plan of the coming days, tasks over several days, deadline markers, filters, and drag and drop are not in the companion yet or stay in OpenTodo.
 
 ## Work on a task from the list
 

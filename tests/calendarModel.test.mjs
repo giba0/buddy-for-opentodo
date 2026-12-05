@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { columns, dateReason, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, moved, plannedMinutes, rangeFor, rangeTitle, resized, sizeReason } from "../src/components/calendarModel.ts";
+import { addMonths, cellItems, columns, dateReason, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, monthOrder, moved, movedByDays, plannedMinutes, pressure, rangeFor, rangeTitle, resized, sizeReason, visibleItems } from "../src/components/calendarModel.ts";
 
 const task = (id, day, start, extra = {}) => ({ id, title: id, day, start, priority: 4, estimate: null, completed: false, recurring: false, ...extra });
 const event = (key, day, start, end, extra = {}) => ({ key, day, start, end, title: key, calendarId: "a", free: false, ...extra });
@@ -100,4 +100,51 @@ test("a week may start on Sunday", () => {
   assert.deepEqual(rangeFor("week", "2026-12-05", 0).days.filter((_, index) => index === 0 || index === 6), ["2026-11-29", "2026-12-05"]);
   assert.equal(rangeFor("week", "2026-12-06", 0).from, "2026-12-06");
   assert.equal(rangeTitle("week", "2026-12-09", 0), "Dec 6 – 12");
+});
+
+test("a month is shown in whole weeks and steps by months", () => {
+  const december = rangeFor("month", "2026-12-05", 0);
+  assert.deepEqual([december.from, december.to, december.days.length], ["2026-11-29", "2027-01-02", 35]);
+  // A month that needs six weeks, and one that fits in four.
+  assert.equal(rangeFor("month", "2027-05-10", 0).days.length, 42);
+  assert.equal(rangeFor("month", "2027-02-10", 1).days.length, 28);
+  assert.equal(rangeTitle("month", "2026-12-05"), "December 2026");
+  assert.equal(addMonths("2027-01-31", 1), "2027-02-28");
+  assert.equal(addMonths("2026-12-05", 1), "2027-01-05");
+  assert.equal(addMonths("2027-01-05", -1), "2026-12-05");
+});
+
+test("a day of the month reads all-day events, timed items, then the rest", () => {
+  const items = itemsFor(data({
+    tasks: [task("untimed", "2026-12-04", null), task("late", "2026-12-04", 900), task("early", "2026-12-04", 480)],
+    events: [event("holiday", "2026-12-04", null, null), event("meeting", "2026-12-04", 600, 660)],
+  }), ["2026-12-04"], new Set());
+  const ordered = monthOrder(items);
+  assert.deepEqual(ordered.map((item) => item.key), ["holiday", "early", "meeting", "late", "untimed"]);
+  const keys = (cell) => cell.shown.map((item) => item.key);
+  assert.deepEqual(keys(cellItems(ordered, null, 3)), ["holiday", "early"]);
+  assert.equal(cellItems(ordered, null, 3).more, 3);
+  assert.deepEqual(keys(cellItems(ordered, "untimed", 3)), ["holiday", "untimed"]);
+  assert.equal(cellItems(ordered.slice(0, 3), null, 3).more, 0);
+});
+
+test("month arrows move a day or a week and keep the time", () => {
+  const place = { day: "2026-12-30", start: 600 };
+  assert.deepEqual(movedByDays(place, "ArrowDown"), { day: "2027-01-06", start: 600 });
+  assert.deepEqual(movedByDays(place, "ArrowUp"), { day: "2026-12-23", start: 600 });
+  assert.deepEqual(movedByDays({ ...place, start: null }, "ArrowRight"), { day: "2026-12-31", start: null });
+});
+
+test("capacity and the view menu", () => {
+  assert.equal(pressure(500, 0, 480), "over");
+  assert.equal(pressure(450, 60, 480), "tight");
+  assert.equal(pressure(0, 600, 480), undefined);
+  assert.equal(pressure(400, 60, 480), undefined);
+  const items = itemsFor(data({
+    tasks: [task("open", "2026-12-04", 600), task("done", "2026-12-04", 700, { completed: true })],
+    repeats: [task("r", "2026-12-04", 800)],
+    events: [event("m", "2026-12-04", 900, 960)],
+  }), ["2026-12-04"], new Set());
+  assert.deepEqual(visibleItems(items, { completed: false, repeats: false }).map((item) => item.key), ["open", "m"]);
+  assert.equal(visibleItems(items, { completed: true, repeats: true }).length, 4);
 });

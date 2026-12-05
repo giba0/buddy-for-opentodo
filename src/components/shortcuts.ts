@@ -1,6 +1,6 @@
 /** Keys shared with the OpenTodo web app, so the same habits work in both. */
 
-export type PlannerView = "today" | "upcoming" | "inbox" | "day" | "week";
+export type PlannerView = "today" | "upcoming" | "inbox" | "day" | "week" | "month";
 
 export type Destination = PlannerView | "settings";
 
@@ -10,6 +10,7 @@ export const GO_TO: readonly { key: string; to: Destination; name: string }[] = 
   { key: "u", to: "upcoming", name: "Upcoming" },
   { key: "d", to: "day", name: "Day" },
   { key: "w", to: "week", name: "Week" },
+  { key: "m", to: "month", name: "Month" },
   { key: "i", to: "inbox", name: "Inbox" },
   { key: "s", to: "settings", name: "Settings" },
 ];
@@ -111,7 +112,7 @@ export function calendarShortcuts(mod: string): ShortcutSection[] {
   return [
     {
       name: "On the calendar",
-      keys: [["j / k", "Select"], ["Enter", "Open"], ["Arrows", "Move: 15 minutes or a day"], ["⇧ ↑ ↓", "Length: 15 minutes"], ["p", "Start a move"], ["Enter / Esc", "Save or cancel a change"], ["u", "Remove the time"], ["⇧ K", "Skip a repeating date"], ["[ / ]", "Previous or next"], ["t", "Today"], ["q", "Add a task on this day"], ["a", "Choose calendars"]],
+      keys: [["j / k", "Select"], ["Enter", "Open"], ["Arrows", "Move: 15 minutes or a day; in Month, a day or a week"], ["⇧ ↑ ↓", "Length: 15 minutes"], ["p", "Start a move"], ["Enter / Esc", "Save or cancel a change"], ["u", "Remove the time"], ["⇧ K", "Skip a repeating date"], ["[ / ]", "Previous or next"], ["t", "Today"], ["q", "Add a task on this day"], ["v", "View menu"], ["a", "Choose calendars"]],
     },
     { name: "This task", keys: [...TASK_KEYS, ["F2", "Edit the title"]] },
     GO_SECTION,
