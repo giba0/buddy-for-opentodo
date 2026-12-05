@@ -1,7 +1,9 @@
 name: Continuous integration
 
 on:
+  # Branches are checked by their pull request; pushes run on main only.
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
