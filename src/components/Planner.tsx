@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Calendar, placeText, type CalendarHandle, type Change } from "./Calendar";
-import { clock, rangeFor, type CalendarData, type CalendarMode, type CalendarTask, type DateAction, type Place } from "./calendarModel";
+import { addDays, clock, daysBetween, daysText, rangeFor, type CalendarData, type CalendarMode, type CalendarTask, type DateAction, type Place } from "./calendarModel";
 import { readDayHours, readFirstDay, readViewChoices, writeViewChoices, type ViewChoices } from "./calendarSettings";
 import type { CaptureSuggestions } from "./captureSuggestions";
 import { isoDate } from "./lineTokens";
@@ -54,7 +54,7 @@ type Toast = {
   failed?: boolean;
 };
 /** A written change of place or length, as undoing it needs. */
-type Placement = { row: PlanRow; from: Place; to: Place; length?: { from: number | null; to: number | null } };
+type Placement = { first?: Change["first"]; row: PlanRow; from: Place; to: Place; length?: { from: number | null; to: number | null } };
 type Written = { due: string | null };
 type DateResult = { applied: boolean; record: { id: string; due: string | null } | null; seriesDue: string | null };
 
@@ -308,14 +308,16 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       : { text: `Moved ${moved} ${moved === 1 ? "task" : "tasks"} to today.` });
   };
 
-  const writeMove = async ({ row, from, to, length }: Placement) => {
-    const placing = from.day !== to.day || from.start !== to.start;
+  const writeMove = async ({ row, from, to, length, first }: Placement) => {
+    const placing = from.day !== to.day || from.start !== to.start || first?.from !== first?.to;
+    const starts = (row as Partial<CalendarTask>).starts;
     const change = await invoke<{ applied: boolean; task: Written }>("move_task", {
       taskId: row.id,
       expectedDue: row.due,
       date: placing ? to.day : null,
       time: placing && to.start !== null ? clock(to.start) : null,
       length: length ?? null,
+      span: placing && first && starts ? { from: starts, days: daysBetween(first.to, to.day) } : null,
     });
     return change.applied ? change.task.due : undefined;
   };
@@ -329,7 +331,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     return `Moved to ${placeText(to)}.`;
   };
 
-  const changeCalendar = ({ kind, task, from, to, length }: Change) => act(task.id, async () => {
+  const changeCalendar = ({ kind, task, from, to, length, first }: Change) => act(task.id, async () => {
     if (kind === "repeat") {
       const result = await writeDate(task, task.occurrence!, { kind: "move", day: to.day, time: to.start === null ? null : clock(to.start) });
       if (!result.applied) return { text: STALE };
@@ -337,9 +339,12 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       const row = { ...task, id: result.record.id, due: result.record.due, recurring: false };
       return { text: `This date only: ${changed(from, to)}`, back: { row, from, to } };
     }
-    const due = await writeMove({ row: task, from, to, length });
+    const due = await writeMove({ row: task, from, to, length, first });
     if (due === undefined) return { text: STALE };
-    return { text: changed(from, to, length), back: { row: { ...task, due }, from, to, length } };
+    // The written start stays as far before the written due date.
+    const starts = first && due ? addDays(due.slice(0, 10), -daysBetween(first.to, to.day)) : task.starts;
+    const text = first ? `Moved to ${daysText({ first: first.to, last: to.day })}.` : changed(from, to, length);
+    return { text, back: { row: { ...task, due, starts }, from, to, length, first } };
   }, "Could not make the change.");
 
   const planTask = (row: PlanRow, day: string) => act(row.id, async () => {
@@ -445,9 +450,11 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     else if (back) {
       void act(back.row.id, async () => {
         const length = back.length && { from: back.length.to, to: back.length.from };
-        const due = await writeMove({ row: back.row, from: back.to, to: back.from, length });
+        const first = back.first && { from: back.first.to, to: back.first.from };
+        const due = await writeMove({ row: back.row, from: back.to, to: back.from, length, first });
         if (due === undefined) return { text: STALE };
         const placed = back.from.day !== back.to.day || back.from.start !== back.to.start;
+        if (back.first) return { text: `Moved back to ${daysText({ first: back.first.from, last: back.from.day })}.` };
         return { text: placed ? `Moved back to ${placeText(back.from)}.` : "Length put back." };
       }, "Could not undo the change.");
     }
@@ -499,7 +506,8 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         else if (key === "r") void load();
         else if (key === "z" && (toast?.undo || toast?.back || toast?.reopen || toast?.unplan)) undo();
         else return;
-      } else if (event.altKey || isTyping(event.target)) return;
+      // Alt with Shift and an arrow changes the first day of a task on the calendar.
+      } else if ((event.altKey && !(mode && event.shiftKey && event.key.startsWith("Arrow"))) || isTyping(event.target)) return;
       // A move in progress takes every key, "g" included.
       else if (calendar?.moving()) calendar.handle(event);
       else if (chord.handle(event, goTo)) return;

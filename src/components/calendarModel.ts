@@ -8,7 +8,14 @@ export type CalendarTask = PlanRow & {
   start: number | null;
   /** The date as the task or series writes it; actions on one date name it. */
   occurrence: string | null;
+  /** The first day of a task over several days; `day` is its last. */
+  first?: string | null;
+  /** Its start date as written, which a move checks. */
+  starts?: string | null;
 };
+
+/** The first and last day of a task over several days. */
+export type Days = { first: string; last: string };
 
 export type CalendarEvent = {
   key: string;
@@ -40,7 +47,7 @@ export type CalendarData = {
 
 /** Anything drawn on a day. `key` is stable across reads, to keep the selection. */
 export type Item =
-  | { kind: "task"; key: string; day: string; start: number | null; end: number | null; task: CalendarTask }
+  | { kind: "task"; key: string; day: string; start: number | null; end: number | null; task: CalendarTask; span?: Days }
   | { kind: "repeat"; key: string; day: string; start: number | null; end: number | null; task: CalendarTask }
   | { kind: "event"; key: string; day: string; start: number | null; end: number | null; event: CalendarEvent };
 
@@ -176,6 +183,80 @@ function taskItem(kind: "task" | "repeat", task: CalendarTask): Item {
   };
 }
 
+/** A task over several days, once for each shown day. It is never a block of the grid. */
+function pieces(task: CalendarTask, first: string, days: readonly string[]): Item[] {
+  const span = { first, last: task.day };
+  return days.filter((day) => day >= span.first && day <= span.last)
+    .map((day) => ({ kind: "task", key: task.id, day, start: null, end: null, task, span }));
+}
+
+export const spanOf = (item: Item): Days | undefined => (item.kind === "task" ? item.span : undefined);
+
+export function daysBetween(first: string, last: string): number {
+  return Math.round((parts(last).getTime() - parts(first).getTime()) / 86_400_000);
+}
+
+/** "Day 2 of 3", with the due time on the last day. */
+export function spanNote(item: Item): string {
+  const span = spanOf(item);
+  if (!span) return "";
+  const place = `Day ${daysBetween(span.first, item.day) + 1} of ${daysBetween(span.first, span.last) + 1}`;
+  const time = item.kind === "task" && item.day === span.last ? item.task.start : null;
+  return time === null ? place : `${place} · until ${clock(time)}`;
+}
+
+/** "Dec 1 – 3" */
+export function daysText(span: Days): string {
+  const start = dayLabel(span.first, { month: "short", day: "numeric" });
+  if (span.first === span.last) return start;
+  const sameMonth = span.first.slice(0, 7) === span.last.slice(0, 7);
+  return `${start} – ${sameMonth ? Number(span.last.slice(8)) : dayLabel(span.last, { month: "short", day: "numeric" })}`;
+}
+
+/**
+ * The row each task over several days takes among consecutive days, so that its
+ * pieces line up. Earlier and longer ones come first.
+ */
+export function spanRows(items: readonly Item[], days: readonly string[]): { rows: Map<string, number>; count: number } {
+  const found = new Map<string, Days>();
+  for (const item of items) {
+    const span = spanOf(item);
+    if (span && days.includes(item.day)) found.set(item.key, span);
+  }
+  const rows = new Map<string, number>();
+  const ends: string[] = [];
+  const sorted = [...found].sort(([a, x], [b, y]) => x.first.localeCompare(y.first) || y.last.localeCompare(x.last) || a.localeCompare(b));
+  for (const [key, span] of sorted) {
+    let row = ends.findIndex((last) => last < span.first);
+    if (row < 0) row = ends.length;
+    ends[row] = span.last;
+    rows.set(key, row);
+  }
+  return { rows, count: ends.length };
+}
+
+export type SpanPart = "all" | "last" | "first";
+
+/** Where an arrow takes the days of a task, or one end of them. The ends never cross. */
+export function movedSpan(span: Days, arrow: Arrow, part: SpanPart, byWeeks: boolean): Days | null {
+  const sideways = arrow === "ArrowLeft" || arrow === "ArrowRight";
+  if (!sideways && (part !== "all" || !byWeeks)) return null;
+  const count = arrow === "ArrowLeft" ? -1 : arrow === "ArrowRight" ? 1 : arrow === "ArrowUp" ? -7 : 7;
+  if (part === "all") return { first: addDays(span.first, count), last: addDays(span.last, count) };
+  if (part === "last") {
+    const last = addDays(span.last, count);
+    return { ...span, last: last < span.first ? span.first : last };
+  }
+  const first = addDays(span.first, count);
+  return { ...span, first: first > span.last ? span.last : first };
+}
+
+/** One of each item, for moving the selection past the pieces of a task. */
+export function onePerKey(items: readonly Item[]): Item[] {
+  const seen = new Set<string>();
+  return items.filter((item) => !seen.has(item.key) && Boolean(seen.add(item.key)));
+}
+
 const ORDER = { event: 0, task: 1, repeat: 2 } as const;
 
 function compare(a: Item, b: Item): number {
@@ -197,13 +278,14 @@ export function itemsFor(data: CalendarData, days: readonly string[], hidden: Re
   const events: Item[] = data.events
     .filter((event) => !hidden.has(event.calendarId))
     .map((event) => ({ kind: "event", key: event.key, day: event.day, start: event.start, end: event.end, event }));
-  const all = [...events, ...data.tasks.map((task) => taskItem("task", task)), ...data.repeats.map((task) => taskItem("repeat", task))];
+  const tasks = data.tasks.flatMap((task) => (task.first ? pieces(task, task.first, days) : [taskItem("task", task)]));
+  const all = [...events, ...tasks, ...data.repeats.map((task) => taskItem("repeat", task))];
   return days.flatMap((day) => all.filter((item) => item.day === day).sort(compare));
 }
 
 /** A day of the Month reads: all-day events, then by time, then tasks without one. */
 export function monthOrder(items: readonly Item[]): Item[] {
-  const group = (item: Item) => (item.start !== null ? 1 : item.kind === "event" ? 0 : 2);
+  const group = (item: Item) => (spanOf(item) ? -1 : item.start !== null ? 1 : item.kind === "event" ? 0 : 2);
   return [...items].sort((a, b) => a.day.localeCompare(b.day) || group(a) - group(b) || compare(a, b));
 }
 
@@ -280,7 +362,8 @@ export function columns(blocks: readonly { key: string; start: number; end: numb
 /** Open tasks' estimates plus those of the coming dates of repeating tasks. */
 export function plannedMinutes(items: readonly Item[]): number {
   return items.reduce((total, item) =>
-    item.kind === "event" || item.task.completed ? total : total + (item.task.estimate ?? 0), 0);
+    // The estimate of a task over several days counts on its last one.
+    item.kind === "event" || item.task.completed || (spanOf(item) && item.day !== spanOf(item)!.last) ? total : total + (item.task.estimate ?? 0), 0);
 }
 
 /** Time taken by timed busy events, counting overlaps once. */
@@ -314,6 +397,7 @@ export function sizeReason(item: Item): string | null {
   if (item.kind === "event") return "Events of other calendars are read-only.";
   if (item.kind === "repeat") return "Change the length on the series’ own date; it applies to its dates.";
   if (item.task.completed) return "Reopen the task before changing it.";
+  if (spanOf(item)) return "A task over several days has no block to stretch.";
   return null;
 }
 

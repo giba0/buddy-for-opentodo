@@ -2,8 +2,8 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import {
   addDays, addMonths, clock, columns, dateReason, dayLabel, firstChoice, fixedReason, isoWeek, itemsFor, length,
   meetingMinutes, monthOrder, moved, movedByDays, nextQuarter, planPage, plannedMinutes, rangeFor, rangeTitle,
-  quarterStep, resized, sizeReason, title, unplanned, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
-  type DateAction, type Item, type Place,
+  quarterStep, resized, sizeReason, title, unplanned, daysBetween, daysText, movedSpan, onePerKey, spanNote, spanOf, spanRows, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
+  type DateAction, type Days, type Item, type Place, type SpanPart,
 } from "./calendarModel";
 import { CalendarMenu } from "./CalendarMenu";
 import { CalendarMonth } from "./CalendarMonth";
@@ -37,10 +37,13 @@ export type Change = {
   to: Place;
   /** Set when the length changes: the estimate as shown, and the new one. */
   length?: { from: number | null; to: number };
+  /** Set for a task over several days: its first day as shown, and the new one. `from` and `to` are its last. */
+  first?: { from: string; to: string };
 };
 type Move = Change & { saving: boolean };
 
 const samePlace = (a: Place, b: Place) => a.day === b.day && a.start === b.start;
+const unmoved = (move: Change) => samePlace(move.from, move.to) && (!move.first || move.first.from === move.first.to);
 const lengthChange = (move: Move) => (move.length && move.length.to !== move.length.from ? move.length : undefined);
 
 type Props = {
@@ -135,12 +138,16 @@ export function Calendar(props: Props) {
   const byDays = mode === "month" || mode === "plan";
   const ready = data !== null && data.from === range.from && data.to === range.to;
   const [hidden, setHidden] = useState(readHidden);
-  const listed = ready ? visibleItems(itemsFor(data, range.days, hidden), choices) : [];
   const quarter = mode === "quarter";
-  const items = byDays || quarter ? monthOrder(listed) : listed;
   const month = cursor.slice(0, 7);
   const [selected, setSelected] = useState<string | null>(null);
   const [move, setMove] = useState<Move | null>(null);
+  // The days of a task over several of them are previewed in place.
+  const read = ready && move?.first
+    ? { ...data, tasks: [...data.tasks.filter((task) => task.id !== move.task.id), { ...(move.task as CalendarTask), day: move.to.day, first: move.first.to, start: move.to.start }] }
+    : data;
+  const listed = ready ? visibleItems(itemsFor(read!, range.days, hidden), choices) : [];
+  const items = byDays || quarter ? monthOrder(listed) : listed;
   const [detail, setDetail] = useState<string | null>(null);
   /** The view menu, opened at its start or at the calendars. */
   const [menu, setMenu] = useState<"view" | "calendars" | null>(null);
@@ -171,7 +178,7 @@ export function Calendar(props: Props) {
 
   // The Quarter is read by day; nothing in it is selected.
   const current = quarter ? undefined : items.find((item) => item.key === selected);
-  const keys = items.map((item) => item.key).join(" ");
+  const keys = onePerKey(items).map((item) => item.key).join(" ");
   useEffect(() => {
     if (!ready || move || items.some((item) => item.key === selected)) return;
     const own = mode === "month" ? items.filter((item) => item.day.startsWith(month)) : items;
@@ -180,13 +187,20 @@ export function Calendar(props: Props) {
 
   // Keeps what is selected, or being moved, in view.
   useEffect(() => {
-    const id = move ? "cal-ghost" : selected ? `plan-${selected}` : null;
+    const id = move && !move.first ? "cal-ghost" : selected ? `plan-${selected}` : null;
     const element = id ? document.getElementById(id) : null;
     if (element) reveal(element, scroller.current);
-  }, [selected, move?.to.day, move?.to.start, ready]);
+  }, [selected, move?.to.day, move?.to.start, move?.first?.to, ready]);
 
   const leaveDay = (day: string) => {
     if (!range.days.includes(day)) props.onCursor(mode === "plan" ? planPage(range.from, range.days.length, day) : day);
+  };
+
+  /** Turns the page only when the move has left it; several days stay while any of them shows. */
+  const follow = (day: string, first?: string) => {
+    if (first === undefined) leaveDay(day);
+    else if (first > range.to) leaveDay(first);
+    else if (day < range.from) leaveDay(day);
   };
 
   const startPlanning = () => {
@@ -224,12 +238,12 @@ export function Calendar(props: Props) {
   const cancelMove = () => {
     if (!move || move.saving) return;
     setMove(null);
-    leaveDay(move.from.day);
+    follow(move.from.day, move.first?.from);
   };
 
   const save = async () => {
     if (!move || move.saving) return;
-    if (samePlace(move.from, move.to) && !lengthChange(move)) return cancelMove();
+    if (unmoved(move) && !lengthChange(move)) return cancelMove();
     setMove({ ...move, saving: true });
     setSelected(move.task.id);
     await props.onChange({ ...move, length: lengthChange(move) });
@@ -245,8 +259,9 @@ export function Calendar(props: Props) {
       return null;
     }
     if (props.busy.has(item.task.id)) return null;
-    const from = { day: item.day, start: item.start };
-    return { kind: item.kind, task: item.task, from, to: from, saving: false };
+    const days = spanOf(item);
+    const from = days ? { day: days.last, start: item.task.start } : { day: item.day, start: item.start };
+    return { kind: item.kind, task: item.task, from, to: from, saving: false, first: days && { from: days.first, to: days.first } };
   };
 
   const placed = (current: Move, arrow: Arrow): Move => ({
@@ -259,37 +274,56 @@ export function Calendar(props: Props) {
     length: { from: current.task.estimate, to: resized(current.length?.to ?? length(current.task), longer) },
   });
 
-  const grab = (item: Item | undefined, arrow?: Arrow) => {
+  /** A move of the days of a task over several, or of one end; null when the arrow does nothing. */
+  const respanned = (current: Move, arrow: Arrow, part: SpanPart): Move | null => {
+    const next = movedSpan({ first: current.first!.to, last: current.to.day }, arrow, part, byDays);
+    if (!next) {
+      props.onMessage(part === "all" ? "Left and Right move these days." : "Left and Right change this end.");
+      return null;
+    }
+    return { ...current, to: { ...current.to, day: next.last }, first: { ...current.first!, to: next.first } };
+  };
+
+  const partOf = (event: { shiftKey: boolean; altKey: boolean }): SpanPart => (!event.shiftKey ? "all" : event.altKey ? "first" : "last");
+
+  /** Starts or continues a move with an arrow. */
+  const step = (current: Move, arrow: Arrow, part: SpanPart) => {
+    const next = current.first ? respanned(current, arrow, part) : placed(current, arrow);
+    if (!next) return;
+    setMove(next);
+    follow(next.to.day, next.first?.to);
+  };
+
+  const grab = (item: Item | undefined, arrow?: Arrow, part: SpanPart = "all") => {
     const started = begin(item, fixedReason);
     if (!started) return;
-    const next = arrow ? placed(started, arrow) : started;
-    setMove(next);
-    leaveDay(next.to.day);
+    if (arrow) return step(started, arrow, part);
+    setMove(started);
+    follow(started.to.day, started.first?.to);
   };
 
   const stretch = (item: Item | undefined, longer: boolean) => {
+    if (item && spanOf(item)) return props.onMessage("A task over several days has no block to stretch.");
     if (byDays) return props.onMessage("Change the length in Day or Week.");
     const started = begin(item, sizeReason);
     if (started) setMove(stretched(started, longer));
   };
 
-  const nudge = (arrow: Arrow) => {
+  const nudge = (arrow: Arrow, part: SpanPart) => {
     if (!move || move.saving) return;
     // A series' own date changes length only.
     if (move.kind === "task" && move.task.recurring) {
       return props.onMessage("Only the length of the series’ own date changes here.");
     }
-    const next = placed(move, arrow);
-    setMove(next);
-    leaveDay(next.to.day);
+    step(move, arrow, part);
   };
 
   const unschedule = (item: Item | undefined) => {
     if (!item) return;
     const started = begin(item, fixedReason);
     if (!started) return;
-    if (item.start === null) return props.onMessage("This task has no time.");
-    void props.onChange({ ...started, to: { day: item.day, start: null } });
+    if (started.from.start === null) return props.onMessage("This task has no time.");
+    void props.onChange({ ...started, to: { day: started.from.day, start: null } });
   };
 
   const actOnDate = (item: Item | undefined, action: DateAction) => {
@@ -343,12 +377,13 @@ export function Calendar(props: Props) {
       const onControl = event.target instanceof HTMLButtonElement;
       const sizing = event.shiftKey && (arrow === "ArrowUp" || arrow === "ArrowDown");
       if (move) {
-        if (sizing && byDays) props.onMessage("Change the length in Day or Week.");
+        if (sizing && move.first) props.onMessage("A task over several days has no block to stretch.");
+        else if (sizing && byDays) props.onMessage("Change the length in Day or Week.");
         else if (sizing) {
           const reason = move.kind === "repeat" ? "Change the length on the series’ own date; it applies to its dates." : null;
           if (reason) props.onMessage(reason);
           else if (!move.saving) setMove(stretched(move, arrow === "ArrowDown"));
-        } else if (arrow) nudge(arrow);
+        } else if (arrow) nudge(arrow, move.first ? partOf(event) : "all");
         else if (event.key === "Enter") void save();
         else if (event.key === "u" && !(move.kind === "task" && move.task.recurring)) setMove({ ...move, to: { ...move.to, start: null } });
         return true;
@@ -387,13 +422,14 @@ export function Calendar(props: Props) {
         return true;
       }
       if (event.key === "j" || event.key === "k") {
-        const index = items.findIndex((item) => item.key === selected);
+        const walk = onePerKey(items);
+        const index = walk.findIndex((item) => item.key === selected);
         const next = index < 0 ? 0 : index + (event.key === "j" ? 1 : -1);
-        const target = items[Math.max(0, Math.min(next, items.length - 1))];
+        const target = walk[Math.max(0, Math.min(next, walk.length - 1))];
         if (target) setSelected(target.key);
       } else if (sizing) stretch(current, arrow === "ArrowDown");
       else if (arrow) {
-        if (current) grab(current, arrow);
+        if (current) grab(current, arrow, spanOf(current) ? partOf(event) : "all");
         else if (items[0]) setSelected(items[0].key);
       } else if (event.key === "p") grab(current);
       else if (event.key === "v") setMenu("view");
@@ -437,7 +473,8 @@ export function Calendar(props: Props) {
   };
 
   const describe = (item: Item) => {
-    const parts = [item.start === null ? "Any time" : span(item.start, item.end!), dayLabel(item.day, { weekday: "long", month: "long", day: "numeric" })];
+    const when = spanOf(item) ? spanNote(item) : item.start === null ? "Any time" : span(item.start, item.end!);
+    const parts = [when, dayLabel(item.day, { weekday: "long", month: "long", day: "numeric" })];
     return `${title(item)}, ${parts.join(", ")}${item.kind === "repeat" ? ", coming date of a repeating task" : item.kind === "event" ? ", event" : ""}`;
   };
 
@@ -462,7 +499,8 @@ export function Calendar(props: Props) {
   const entry = (item: Item, className: string, style: CSSProperties, content: ReactNode) => (
     <div
       key={item.key}
-      id={`plan-${item.key}`}
+      // The pieces of a task over several days share one id, on the first shown.
+      id={!spanOf(item) || item.day === (spanOf(item)!.first > range.from ? spanOf(item)!.first : range.from) ? `plan-${item.key}` : undefined}
       role="button"
       tabIndex={-1}
       className={className}
@@ -470,7 +508,8 @@ export function Calendar(props: Props) {
       aria-label={describe(item)}
       title={title(item)}
       data-selected={(!move && !inPlanning && item.key === selected) || undefined}
-      data-origin={(move && item.kind === "task" && item.task.id === move.task.id) || undefined}
+      data-moving={(move?.first && item.kind === "task" && item.task.id === move.task.id) || undefined}
+      data-origin={(move && !move.first && item.kind === "task" && item.task.id === move.task.id) || undefined}
       data-busy={(item.kind !== "event" && props.busy.has(item.task.id)) || undefined}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => { if (!move) setSelected(item.key); }}
@@ -493,16 +532,32 @@ export function Calendar(props: Props) {
     { "--c": color(item) } as CSSProperties,
     <>
       {check(item)}
-      <span>{name(item)}</span>
+      <span>{name(item)}{spanOf(item) && <em> {spanNote(item)}</em>}</span>
     </>,
   );
 
-  const monthItem = (item: Item) => entry(
-    item,
-    `cal-item ${kindClass(item)}`,
-    { "--c": color(item) } as CSSProperties,
-    <span>{item.start !== null && <em>{clock(item.start)} </em>}{name(item)}</span>,
-  );
+  const monthItem = (item: Item) => {
+    const days = spanOf(item);
+    if (!days) {
+      return entry(
+        item,
+        `cal-item ${kindClass(item)}`,
+        { "--c": color(item) } as CSSProperties,
+        <span>{item.start !== null && <em>{clock(item.start)} </em>}{name(item)}</span>,
+      );
+    }
+    // A piece of a bar, shaped by where its week and the task begin and end.
+    const index = range.days.indexOf(item.day);
+    const rowFirst = range.days[index - (index % 7)]!;
+    const opens = item.day === days.first;
+    const done = item.kind === "task" && item.task.completed;
+    return entry(
+      item,
+      `cal-item bar${done ? " done" : ""}${opens ? " opens" : ""}${item.day === days.last ? " closes" : ""}`,
+      { "--c": color(item) } as CSSProperties,
+      <span>{opens || item.day === rowFirst ? name(item) : "\u00a0"}</span>,
+    );
+  };
 
   const planItem = (item: Item) => entry(
     item,
@@ -511,7 +566,7 @@ export function Calendar(props: Props) {
     <>
       <b>{title(item)}</b>
       <small>
-        {[
+        {spanOf(item) ? spanNote(item) : [
           item.start === null ? (item.kind === "event" ? "All day" : "Any time") : clock(item.start),
           item.kind === "event"
             ? item.start === null ? null : minutesText(item.end! - item.start)
@@ -525,7 +580,7 @@ export function Calendar(props: Props) {
   const arriving = (name: string, note: string) => (
     <div id="cal-ghost" className="cal-plan-item ghost"><b>{name}</b><small>{note}</small></div>
   );
-  const incoming = move
+  const incoming = move && !move.first
     ? { day: move.to.day, minutes: move.to.day === move.from.day ? 0 : move.task.estimate ?? 0, card: arriving(move.task.title, move.to.start === null ? "Moving here" : `Moving here · ${clock(move.to.start)}`) }
     : inPlanning && chosen
       ? { day: planning.day, minutes: chosen.estimate ?? 0, card: arriving(chosen.title, "Planning here · Enter") }
@@ -535,7 +590,24 @@ export function Calendar(props: Props) {
     ? range.days.slice(Math.floor(Math.max(0, range.days.indexOf(planning.day)) / PLANNING_DAYS) * PLANNING_DAYS).slice(0, PLANNING_DAYS)
     : range.days;
 
-  const laneItems = (day: string) => items.filter((item) => item.day === day && item.start === null);
+  // The Week draws tasks over several days as bars above the lane.
+  const bars = mode === "week" ? spanRows(items, range.days) : null;
+  const laneItems = (day: string) => items.filter((item) => item.day === day && item.start === null && !(bars && spanOf(item)));
+  const weekBars = () => onePerKey(items.filter((item) => spanOf(item))).map((item) => {
+    const days = spanOf(item)!;
+    const first = Math.max(0, range.days.indexOf(days.first));
+    const last = range.days.includes(days.last) ? range.days.indexOf(days.last) : range.days.length - 1;
+    const done = item.kind === "task" && item.task.completed;
+    return entry(
+      item,
+      `cal-bar-task${done ? " done" : ""}${days.first >= range.from ? " opens" : " resumes"}${days.last <= range.to ? " closes" : " goes-on"}`,
+      { "--c": color(item), gridColumn: `${first + 2} / ${last + 3}`, gridRow: bars!.rows.get(item.key)! + 1 } as CSSProperties,
+      <>
+        {check(item)}
+        <span>{name(item)} <small>{daysText(days)}</small></span>
+      </>,
+    );
+  });
   const limit = LANE_ROWS[mode];
   const laneOpen = expanded || range.days.some((day) => laneItems(day).findIndex((item) => item.key === selected) >= limit);
 
@@ -574,7 +646,7 @@ export function Calendar(props: Props) {
   const newLength = move ? lengthChange(move) : undefined;
   const ghostLength = move ? newLength?.to ?? length(move.task) : 0;
 
-  const ghost = move && (
+  const ghost = move && !move.first && (
     mode === "month" ? (
       <div id="cal-ghost" className="cal-item ghost"><span>{move.to.start !== null && <em>{clock(move.to.start)} </em>}{move.task.title}</span></div>
     ) : move.to.start === null ? (
@@ -625,7 +697,7 @@ export function Calendar(props: Props) {
 
   /** The item as the move or resize in progress would leave it. */
   const previewed = (item: Item): Item => {
-    if (!move || item.kind === "event" || item.key !== selected && item.task.id !== move.task.id) return item;
+    if (!move || move.first || item.kind === "event" || item.key !== selected && item.task.id !== move.task.id) return item;
     const { start, day } = move.to;
     return {
       ...item,
@@ -650,8 +722,11 @@ export function Calendar(props: Props) {
       ];
     }
     const task = item.task;
+    const days = spanOf(item);
     return [
-      ["Do", `${formatDay(item.day)}${item.start === null ? "" : ` ${when}`}`],
+      days
+        ? ["Days", `${daysText(days)}${task.start === null ? "" : `, until ${clock(task.start)}`}`]
+        : ["Do", `${formatDay(item.day)}${item.start === null ? "" : ` ${when}`}`],
       ...(task.estimate ? [["Estimate", minutesText(task.estimate)] as [string, string]] : []),
       ...(task.project ? [["Project", task.project] as [string, string]] : []),
       ...(task.priority < 4 ? [["Priority", String(task.priority)] as [string, string]] : []),
@@ -677,7 +752,11 @@ export function Calendar(props: Props) {
   );
 
   const seriesDate = current?.kind === "task" && current.task.recurring && !current.task.completed;
-  const sideKeys: [string, ...string[]][] | null = move ? [
+  const alt = navigator.userAgent.includes("Mac") ? "⌥" : "Alt ";
+  const spanKeys: [string, ...string[]][] = [["Move the days", "←", "→"], ["Last day", "⇧←", "⇧→"], ["First day", `${alt}⇧←`, `${alt}⇧→`]];
+  const spanned = move ? move.first !== undefined : current !== undefined && spanOf(current) !== undefined && !fixedReason(current);
+  const sideKeys: [string, ...string[]][] | null = spanned ? [...spanKeys, ...(move ? [["Save", "Enter"], ["Cancel", "Esc"]] : [["Open the task", "Enter"]]) as [string, ...string[]][]]
+    : move ? [
     ...(move.kind === "task" ? [["Length, 15 minutes", "⇧↑", "⇧↓"] as [string, ...string[]]] : []),
     ...(move.kind === "task" && move.task.recurring ? [] : [["Time, 15 minutes", "↑", "↓"], ["One day", "←", "→"]] as [string, ...string[]][]),
     ["Save", "Enter"],
@@ -691,6 +770,7 @@ export function Calendar(props: Props) {
   ] : null;
 
   const moveText = !move ? "" : move.saving ? "Saving…"
+    : move.first ? `Moving to ${daysText({ first: move.first.to, last: move.to.day })}`
     : newLength && samePlace(move.from, move.to) ? `Length ${minutesText(newLength.to)}`
       : `Moving ${move.kind === "repeat" ? "this date " : ""}to ${placeText(move.to)}${newLength ? `, ${minutesText(newLength.to)}` : ""}`;
 
@@ -811,6 +891,7 @@ export function Calendar(props: Props) {
                   );
                 })}
               </div>
+              {bars && bars.count > 0 && <div className="cal-columns cal-bars">{weekBars()}</div>}
               <div className="cal-columns cal-lane" data-open={laneOpen || undefined}>
                 <span>Any time</span>
                 {range.days.map((day) => {
@@ -871,6 +952,8 @@ export function Calendar(props: Props) {
         <footer className="cal-hints moving" role="status">
           <strong>{moveText}</strong>
           <span className="cal-space" />
+          {move.first && key("Last day", "⇧←", "⇧→")}
+          {move.first && key("First day", `${alt}⇧←`, `${alt}⇧→`)}
           <button type="button" onClick={() => void save()}><kbd>Enter</kbd> Save</button>
           <button type="button" onClick={cancelMove}><kbd>Esc</kbd> Cancel</button>
         </footer>
@@ -887,12 +970,14 @@ export function Calendar(props: Props) {
       ) : (
         <footer className="cal-hints">
           {key("Select", "j", "k")}
-          {current && !fixedReason(current) && key(current.kind === "repeat" ? "Move date" : byDays ? "Move a day or a week" : "Move", "←", "↑", "↓", "→")}
+          {current && !fixedReason(current) && (spanOf(current)
+            ? <>{key("Move the days", "←", "→")}{key("Last day", "⇧←", "⇧→")}</>
+            : key(current.kind === "repeat" ? "Move date" : byDays ? "Move a day or a week" : "Move", "←", "↑", "↓", "→"))}
           {current && key("Open", "Enter")}
           {current?.kind === "task" && key(current.task.completed ? "Reopen" : "Complete", "c")}
           {current?.kind === "repeat" && key("Complete date", "c")}
           {(current?.kind === "repeat" || seriesDate) && key("Skip", "⇧K")}
-          {current?.kind !== "repeat" && !seriesDate && key("Add here", "q")}
+          {current?.kind !== "repeat" && !seriesDate && !spanned && key("Add here", "q")}
           <span className="cal-space" />
           {mode !== "plan" && key(MODES.find(([item]) => item === mode)![1], "[", "]")}
           {mode === "month" ? key("Menu", "v") : mode === "plan" ? key("From Inbox", "l") : key("Today", "t")}

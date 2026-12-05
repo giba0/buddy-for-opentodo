@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addMonths, cellItems, columns, dateReason, dayLoad, monthDays, planPage, quarterStep, unplanned, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, monthOrder, moved, movedByDays, plannedMinutes, pressure, rangeFor, rangeTitle, resized, sizeReason, visibleItems } from "../src/components/calendarModel.ts";
+import { addMonths, cellItems, columns, dateReason, dayLoad, daysText, movedSpan, onePerKey, spanNote, spanRows, monthDays, planPage, quarterStep, unplanned, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, monthOrder, moved, movedByDays, plannedMinutes, pressure, rangeFor, rangeTitle, resized, sizeReason, visibleItems } from "../src/components/calendarModel.ts";
 
 const task = (id, day, start, extra = {}) => ({ id, title: id, day, start, priority: 4, estimate: null, completed: false, recurring: false, ...extra });
 const event = (key, day, start, end, extra = {}) => ({ key, day, start, end, title: key, calendarId: "a", free: false, ...extra });
@@ -190,4 +190,38 @@ test("keys move the chosen day of the quarter", () => {
   assert.equal(quarterStep("2026-12-08", "Home"), "2026-12-01");
   assert.equal(quarterStep("2026-02-08", "End"), "2026-02-28");
   assert.equal(quarterStep("2026-12-08", "j"), null);
+});
+
+test("a task over several days has a piece on each shown day and counts once", () => {
+  const days = rangeFor("week", "2026-12-02").days;
+  const items = itemsFor(data({ tasks: [task("trip", "2026-12-02", 1020, { first: "2026-11-27", estimate: 60 })] }), days, new Set());
+  assert.deepEqual(items.map((item) => item.day), ["2026-11-30", "2026-12-01", "2026-12-02"]);
+  assert.ok(items.every((item) => item.start === null && item.key === "trip"));
+  assert.equal(onePerKey(items).length, 1);
+  assert.equal(plannedMinutes(items), 60);
+  assert.equal(spanNote(items[0]), "Day 4 of 6");
+  assert.equal(spanNote(items[2]), "Day 6 of 6 · until 17:00");
+  assert.equal(daysText(items[0].span), "Nov 27 – Dec 2");
+  assert.equal(sizeReason(items[0]), "A task over several days has no block to stretch.");
+});
+
+test("rows of several-day tasks line up and are reused", () => {
+  const days = rangeFor("week", "2026-12-02").days;
+  const items = itemsFor(data({ tasks: [
+    task("a", "2026-12-02", null, { first: "2026-11-30" }),
+    task("b", "2026-12-04", null, { first: "2026-12-01" }),
+    task("c", "2026-12-06", null, { first: "2026-12-03" }),
+  ] }), days, new Set());
+  const { rows, count } = spanRows(items, days);
+  assert.deepEqual([rows.get("a"), rows.get("b"), rows.get("c"), count], [0, 1, 0, 2]);
+});
+
+test("arrows move the days of a task or one of its ends", () => {
+  const span = { first: "2026-12-01", last: "2026-12-02" };
+  assert.deepEqual(movedSpan(span, "ArrowRight", "all", false), { first: "2026-12-02", last: "2026-12-03" });
+  assert.deepEqual(movedSpan(span, "ArrowDown", "all", true), { first: "2026-12-08", last: "2026-12-09" });
+  assert.equal(movedSpan(span, "ArrowDown", "all", false), null);
+  assert.deepEqual(movedSpan(span, "ArrowLeft", "last", true), { first: "2026-12-01", last: "2026-12-01" });
+  assert.deepEqual(movedSpan({ first: "2026-12-01", last: "2026-12-01" }, "ArrowLeft", "last", true), { first: "2026-12-01", last: "2026-12-01" });
+  assert.deepEqual(movedSpan(span, "ArrowRight", "first", false), { first: "2026-12-02", last: "2026-12-02" });
 });

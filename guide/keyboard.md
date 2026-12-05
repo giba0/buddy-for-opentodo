@@ -61,6 +61,8 @@ Both can be changed in Settings.
 | **← →** | Move the task a day |
 | **↑ ↓** in Month and Plan | Move the task a week |
 | **⇧ ↑ ↓** | Shorter or longer by 15 minutes |
+| **⇧ ← →** | Last day of a task over several days |
+| **⌥ ⇧ ← →** · **Alt ⇧ ← →** | Its first day |
 | `p` | Start a move without changing anything yet |
 | **Esc** | Cancel a move or a change of length |
 | **⇧ K** | Skip a date of a repeating task |

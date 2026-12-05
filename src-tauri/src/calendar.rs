@@ -78,6 +78,10 @@ pub struct Entry {
     /// The date as the series or task writes it, which may differ from `day`
     /// for one kept in another zone. Actions on one date name it.
     occurrence: Option<String>,
+    /// The first local day of a task over several days; `day` is its last.
+    first: Option<String>,
+    /// Its start date as written, which a move checks and shifts.
+    starts: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -239,6 +243,25 @@ pub fn due_for<Z: TimeZone>(
     Ok(due)
 }
 
+/// The first and last day, as written, of a task drawn over several days.
+pub fn written_span(task: &Value) -> Option<(NaiveDate, NaiveDate)> {
+    (task.get("span") == Some(&Value::Bool(true))).then_some(())?;
+    let start = parse_date(task.get("start")?.as_str()?)?;
+    let due = parse_date(task.get("due")?.get("date")?.as_str()?)?;
+    (start <= due).then_some((start, due))
+}
+
+/// The start of a task over several days as shown, and the days it is to take
+/// before its last one.
+#[derive(Clone, Debug, Deserialize)]
+pub struct Span {
+    pub from: String,
+    pub days: i64,
+}
+
+/// The longest range written from here, in days before the last.
+const MAX_SPAN_DAYS: i64 = 366;
+
 /// An estimate as shown, and what it becomes; `None` is no estimate.
 #[derive(Clone, Copy, Debug, Deserialize)]
 pub struct Length {
@@ -256,9 +279,14 @@ pub fn placement_fields<Z: TimeZone>(
     date: Option<&str>,
     time: Option<&str>,
     length: Option<Length>,
+    span: Option<&Span>,
     local: &Z,
 ) -> Result<Value, String> {
     let text = |key: &str| task.get(key).and_then(Value::as_str);
+    // Moving only the last day of a range could put it before the first.
+    if written_span(task).is_some() != span.is_some() && date.is_some() {
+        return Err("This task’s days have changed. Refresh and try again.".into());
+    }
     let series =
         text("recurrence").is_some_and(|rule| !rule.is_empty()) && text("series_id").is_none();
     let mut fields = serde_json::Map::new();
@@ -266,7 +294,16 @@ pub fn placement_fields<Z: TimeZone>(
         if series {
             return Err("Change one date of a repeating task, or the series in OpenTodo.".into());
         }
-        fields.insert("due".into(), due_for(task.get("due"), date, time, local)?);
+        let due = due_for(task.get("due"), date, time, local)?;
+        if let Some(span) = span {
+            let last = due.get("date").and_then(Value::as_str).and_then(parse_date);
+            let start = last
+                .filter(|_| (0..=MAX_SPAN_DAYS).contains(&span.days))
+                .and_then(|last| last.checked_sub_signed(Duration::days(span.days)))
+                .ok_or("The days are invalid.")?;
+            fields.insert("start".into(), json!(date_text(start)));
+        }
+        fields.insert("due".into(), due);
     }
     if let Some(length) = length {
         if length
@@ -303,12 +340,17 @@ fn entries<Z: TimeZone>(
         .filter(|task| planner::is_mine(task, user_id))
         .filter_map(|task| {
             let (day, time) = moment(task.get("due")?, local)?;
-            range.contains(day).then_some(())?;
+            // A zone that moves the last day moves the first one with it.
+            let span = written_span(task).map(|(start, due)| (start, day - (due - start)));
+            let first = span.map_or(day, |(_, first)| first);
+            (first <= range.to && day >= range.from).then_some(())?;
             Some(Entry {
                 row: planner::row(task, suggestions)?,
                 day: date_text(day),
                 start: time.map(minutes),
                 occurrence: written_date(task.get("due")?),
+                first: span.map(|(_, first)| date_text(first)),
+                starts: span.map(|(start, _)| date_text(start)),
             })
         })
         .collect();
@@ -459,6 +501,9 @@ fn projected<Z: TimeZone>(
                 day: date_text(day),
                 start: time.map(minutes),
                 occurrence: written_date(occurrence),
+                // The list of coming dates carries no start.
+                first: None,
+                starts: None,
             })
         })
         .take(MAX_RANGE_DAYS as usize)
@@ -626,6 +671,7 @@ mod tests {
 
     use super::{
         due_for, entries, events, next_page, placement_fields, projected, series, Length, Range,
+        Span,
     };
     use crate::opentodo_api::CaptureSuggestions;
 
@@ -684,6 +730,69 @@ mod tests {
                 pair("2026-11-30", "2026-12-31")
             ]
         );
+    }
+
+    #[test]
+    fn keeps_tasks_over_several_days_that_cross_the_range() {
+        let task = |id: &str, start: &str, due: &str, span: bool| json!({ "id": id, "title": id, "start": start, "span": span, "due": { "date": due } });
+        let list = json!({ "tasks": [
+            task("into", "2026-11-28", "2026-12-01", true),
+            task("beyond", "2026-12-05", "2026-12-10", true),
+            task("around", "2026-11-01", "2027-01-15", true),
+            task("deferred", "2026-12-01", "2026-12-10", false),
+            task("past", "2026-11-20", "2026-11-29", true),
+        ] });
+        let found = entries(&list, "me", week(), &suggestions(), &local());
+        let placed: Vec<_> = found
+            .iter()
+            .map(|entry| {
+                (
+                    entry.row.id.as_str(),
+                    entry.first.as_deref(),
+                    entry.day.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            placed,
+            [
+                ("into", Some("2026-11-28"), "2026-12-01"),
+                ("beyond", Some("2026-12-05"), "2026-12-10"),
+                ("around", Some("2026-11-01"), "2027-01-15"),
+            ]
+        );
+    }
+
+    #[test]
+    fn moves_both_ends_of_a_task_over_several_days() {
+        let task = json!({ "span": true, "start": "2026-12-01", "due": { "date": "2026-12-03" } });
+        let span = |days| Span {
+            from: "2026-12-01".into(),
+            days,
+        };
+        let place = |date, span: Option<&Span>| {
+            placement_fields(&task, Some(date), None, None, span, &local())
+        };
+        assert_eq!(
+            place("2026-11-29", Some(&span(2))).unwrap(),
+            json!({ "start": "2026-11-27", "due": { "date": "2026-11-29" } })
+        );
+        assert_eq!(
+            place("2026-12-03", Some(&span(0))).unwrap()["start"],
+            "2026-12-03"
+        );
+        assert!(place("2026-11-29", None).is_err());
+        assert!(place("2026-11-29", Some(&span(-1))).is_err());
+        let plain = json!({ "due": { "date": "2026-12-03" } });
+        assert!(placement_fields(
+            &plain,
+            Some("2026-12-04"),
+            None,
+            None,
+            Some(&span(1)),
+            &local()
+        )
+        .is_err());
     }
 
     #[test]
@@ -824,32 +933,40 @@ mod tests {
         });
         let task = json!({ "due": { "date": "2026-12-04", "time": "14:00" } });
         assert_eq!(
-            placement_fields(&task, Some("2026-12-05"), Some("15:00"), longer, &local()).unwrap(),
+            placement_fields(
+                &task,
+                Some("2026-12-05"),
+                Some("15:00"),
+                longer,
+                None,
+                &local()
+            )
+            .unwrap(),
             json!({ "due": { "date": "2026-12-05", "time": "15:00" }, "estimate_minutes": 90 })
         );
         let series = json!({ "recurrence": "every day", "due": { "date": "2026-12-04" } });
-        assert!(placement_fields(&series, Some("2026-12-05"), None, None, &local()).is_err());
+        assert!(placement_fields(&series, Some("2026-12-05"), None, None, None, &local()).is_err());
         assert_eq!(
-            placement_fields(&series, None, None, longer, &local()).unwrap(),
+            placement_fields(&series, None, None, longer, None, &local()).unwrap(),
             json!({ "estimate_minutes": 90 })
         );
         // A date moved alone is a task of its own.
         let record =
             json!({ "recurrence": "every day", "series_id": "s", "due": { "date": "2026-12-04" } });
-        assert!(placement_fields(&record, Some("2026-12-05"), None, None, &local()).is_ok());
+        assert!(placement_fields(&record, Some("2026-12-05"), None, None, None, &local()).is_ok());
         let cleared = Some(Length {
             from: Some(60),
             to: None,
         });
         assert_eq!(
-            placement_fields(&task, None, None, cleared, &local()).unwrap(),
+            placement_fields(&task, None, None, cleared, None, &local()).unwrap(),
             json!({ "estimate_minutes": null })
         );
         let zero = Some(Length {
             from: None,
             to: Some(0),
         });
-        assert!(placement_fields(&task, None, None, zero, &local()).is_err());
-        assert!(placement_fields(&task, None, None, None, &local()).is_err());
+        assert!(placement_fields(&task, None, None, zero, None, &local()).is_err());
+        assert!(placement_fields(&task, None, None, None, None, &local()).is_err());
     }
 }

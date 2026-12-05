@@ -172,6 +172,16 @@ fn resolve_date(value: &str, parsed_due: Option<&Value>) -> Result<String, Strin
 fn edit_fields(edit: &TaskEdit, task: &Value, parsed_due: Option<&Value>) -> Result<Value, String> {
     let current = task.get("due").filter(|due| due.is_object());
     let reschedule = |due: Value| {
+        let date = due.get("date").and_then(Value::as_str);
+        if calendar::written_span(task)
+            .zip(date)
+            .is_some_and(|((start, _), date)| date < start.format("%Y-%m-%d").to_string().as_str())
+        {
+            return Err(
+                "That date is before this task’s first day. Move its bar on the calendar instead."
+                    .to_owned(),
+            );
+        }
         if task
             .get("recurrence")
             .and_then(Value::as_str)
@@ -404,8 +414,6 @@ pub async fn add_task_link(
     .await
 }
 
-/// Places the task on a local day and time, as chosen on the calendar. Nothing is
-/// written when its date had changed since it was shown.
 /// Places the task, changes its length, or both. Nothing is written when either
 /// no longer reads as shown.
 #[allow(clippy::too_many_arguments)]
@@ -419,6 +427,7 @@ pub async fn move_task(
     date: Option<String>,
     time: Option<String>,
     length: Option<calendar::Length>,
+    span: Option<calendar::Span>,
 ) -> Result<TaskChange, String> {
     let fetched = fetch(&window, &state, &task_id).await?;
     let current = fetched.task;
@@ -426,6 +435,10 @@ pub async fn move_task(
     if current.completed
         || current.due != expected_due
         || length.is_some_and(|length| length.from != estimate)
+        || span.as_ref().is_some_and(|span| {
+            calendar::written_span(&fetched.raw).is_none()
+                || fetched.raw.get("start").and_then(Value::as_str) != Some(span.from.as_str())
+        })
     {
         return Ok(TaskChange {
             applied: false,
@@ -437,6 +450,7 @@ pub async fn move_task(
         date.as_deref(),
         time.as_deref(),
         length,
+        span.as_ref(),
         &chrono::Local,
     )?;
     let response = opentodo_api::patch_task(
