@@ -6,7 +6,7 @@ The project's own code and documentation are under the [MIT licence](LICENSE); c
 
 ## Workflow
 
-Work from a focused branch such as `feat/quick-capture-polish` or `fix/tray-menu`. Inspect the checkout before editing. Keep unrelated work intact. `main` is the integration branch. Changes reach it through a pull request: GitHub Actions runs the checks there and again on `main`, and `main` accepts a change only when they pass on macOS, Windows, and Linux.
+Work from a focused branch such as `feat/quick-capture-polish` or `fix/tray-menu`. Inspect the checkout before editing. Keep unrelated work intact. `main` is the integration branch. Changes reach it through a pull request. A pull request covers one context, as an issue would: further work on the same context goes into the same pull request, and another context gets its own. Commit locally as often as useful, and push when the work is ready, since every push to an open pull request runs the checks again. `main` accepts a pull request only when it is up to date and GitHub Actions passes on macOS, Windows, and Linux.
 
 Before implementation, identify the requirement, dependencies, acceptance criteria, and applicable ADRs. Keep proposals separate from accepted decisions. Use a short implementation plan for each substantial subsystem once its dependencies are resolved.
 
