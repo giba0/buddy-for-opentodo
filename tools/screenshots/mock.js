@@ -117,7 +117,7 @@ window.__TAURI_INTERNALS__ = {
       case "get_tray_refresh": return 5;
       case "get_search_completed": return false;
       case "get_link_target": return { prefersApp: true, appFound: true };
-      case "get_update_status": return { current: "0.4.2-alpha.1", available: null, enabled: true };
+      case "get_update_status": return { current: "0.4.1-alpha.1", available: null, enabled: true };
       case "get_timer_in_tray": case "get_reminders_enabled": return true;
       case "tray_panel_data": return {
         enabled: true, connected: true, failed: false, updated: "09:20", shortcut: "shift+super+Space", timer,

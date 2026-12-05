@@ -4,8 +4,6 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
-## [0.4.2-alpha.1] - 2026-12-05
-
 ### Changed
 
 - **Open OpenTodo** and task links open in the web app installed for your server, when there is one: a Safari web app on macOS, or a Microsoft Edge app on Windows. Otherwise the default browser is used, as before. Settings has a choice to always use the browser. On Windows, an app that is already open gets a second window.

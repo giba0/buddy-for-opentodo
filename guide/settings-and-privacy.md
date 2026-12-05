@@ -22,6 +22,8 @@ To record a shortcut, choose **Change shortcut** and press it. It must include a
 
 ## Opening OpenTodo
 
+> Not in a release yet: it arrives after `0.4.1-alpha.1`.
+
 **Open OpenTodo** and task links use the web app you installed for your server, when Buddy finds one:
 
 | System | Installed app Buddy recognises |
