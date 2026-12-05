@@ -8,6 +8,7 @@ export type PlanRow = {
   deadline: string | null;
   recurring: boolean;
   subtask: boolean;
+  depth?: number;
   hasDescription: boolean;
   completed: boolean;
   project: string | null;

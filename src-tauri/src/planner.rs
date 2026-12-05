@@ -9,9 +9,9 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
-use crate::{account, calendar, desktop, opentodo_api, timer, AppState};
+use crate::{account, calendar, desktop, lists, opentodo_api, timer, AppState};
 
-const MAX_ROWS: usize = 300;
+pub const MAX_ROWS: usize = 300;
 const MAX_ROW_LABELS: usize = 8;
 
 #[derive(Default)]
@@ -36,6 +36,8 @@ pub struct Row {
     deadline: Option<String>,
     pub recurring: bool,
     subtask: bool,
+    /// How far under its parent a project or label list draws it.
+    pub depth: u8,
     has_description: bool,
     pub completed: bool,
     project: Option<String>,
@@ -43,7 +45,7 @@ pub struct Row {
     labels: Vec<Tag>,
     estimate: Option<u64>,
     #[serde(skip)]
-    position: f64,
+    pub position: f64,
     #[serde(skip)]
     completed_at: i64,
 }
@@ -77,6 +79,8 @@ pub struct PlannerData {
     suggestions: opentodo_api::CaptureSuggestions,
     timer: Option<timer::Running>,
     calendar: Option<calendar::Calendar>,
+    counts: lists::Counts,
+    list: Option<lists::List>,
 }
 
 fn parse_day(value: Option<&Value>) -> Option<NaiveDate> {
@@ -134,6 +138,7 @@ pub fn row(task: &Value, suggestions: &opentodo_api::CaptureSuggestions) -> Opti
         deadline: text("deadline").map(|date| date.chars().take(10).collect()),
         recurring: text("recurrence").is_some_and(|rule| !rule.is_empty()),
         subtask: present("parent_id"),
+        depth: 0,
         has_description: text("description").is_some_and(|text| !text.trim().is_empty()),
         completed: present("completed_at"),
         project: project.map(|project| project.name.clone()),
@@ -278,6 +283,7 @@ pub async fn planner_load(
     window: WebviewWindow,
     from: Option<String>,
     to: Option<String>,
+    list: Option<lists::ListRef>,
 ) -> Result<PlannerData, String> {
     desktop::require_capture_window(&window)?;
     let range = match (from, to) {
@@ -286,12 +292,24 @@ pub async fn planner_load(
     };
     let account = app.state::<AppState>().require_active_account()?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
-    let (list, suggestions) = tokio::try_join!(
+    let sectioned = list
+        .as_ref()
+        .is_some_and(|list| list.kind == lists::Kind::Project);
+    let (tasks, suggestions, headings) = tokio::try_join!(
         opentodo_api::list_tasks(&account.server_origin, &token),
         opentodo_api::list_capture_suggestions(&account.server_origin, &token),
+        async {
+            if sectioned {
+                opentodo_api::list_sections(&account.server_origin, &token)
+                    .await
+                    .map(Some)
+            } else {
+                Ok(None)
+            }
+        },
     )?;
     let today = Local::now().date_naive();
-    let sections = plan(&list, &account.user_id, today, &suggestions, |ms| {
+    let sections = plan(&tasks, &account.user_id, today, &suggestions, |ms| {
         DateTime::from_timestamp_millis(ms).map(|at| at.with_timezone(&Local).date_naive())
     })?;
     let calendar = match range {
@@ -302,13 +320,17 @@ pub async fn planner_load(
                 &account.user_id,
                 range,
                 today,
-                &list,
+                &tasks,
                 &suggestions,
             )
             .await,
         ),
         None => None,
     };
+    let counts = lists::counts(&tasks, today, &suggestions)?;
+    let list = list
+        .map(|wanted| lists::list(&tasks, headings.as_ref(), &wanted, today, &suggestions))
+        .transpose()?;
     let current = app.state::<AppState>().require_active_account()?;
     if current.key() != account.key() {
         return Err("The account changed. Refresh the Planner.".into());
@@ -324,6 +346,7 @@ pub async fn planner_load(
     .flatten()
     .map(|row| row.id.clone())
     .chain(calendar.iter().flat_map(calendar::Calendar::task_ids))
+    .chain(list.iter().flat_map(lists::List::task_ids))
     .collect();
     *app.state::<Planner>()
         .0
@@ -338,6 +361,8 @@ pub async fn planner_load(
         suggestions,
         timer: timer::current(&app),
         calendar,
+        counts,
+        list,
     })
 }
 

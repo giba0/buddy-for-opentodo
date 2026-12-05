@@ -20,9 +20,14 @@ const row = (id, title, offset, extra = {}) => {
   return { ...base, id, title, date, due: date ? date + (extra.time ? ` ${extra.time}` : "") : null, ...extra };
 };
 const suggestions = {
-  projects: [{ id: "p1", name: "Work", parentId: null, color: "#3b82f6" }, { id: "p2", name: "Home", parentId: null, color: "#16a34a" }],
+  projects: [
+    { id: "p1", name: "Work", parentId: null, color: "#3b82f6" }, { id: "p3", name: "Design", parentId: "p1", color: "#8b5cf6" },
+    { id: "p4", name: "Release 2.0", parentId: "p1", color: "#0891b2" }, { id: "p2", name: "Home", parentId: null, color: "#16a34a" },
+    { id: "p5", name: "Family", parentId: null, color: "#ea580c" },
+  ],
   labels: [{ id: "l1", name: "meeting", color: "#f59e0b" }, { id: "l2", name: "team", color: "#10b981" }, { id: "l3", name: "research", color: "#8b5cf6" }],
 };
+const counts = { projects: { p1: 9, p3: 7, p4: 3, p2: 6 }, labels: { l1: 2, l2: 3, l3: 1 } };
 const timer = { taskId: "d", title: "Plan the sprint", startedAt: Date.now() - 1145000, plannedEndAt: null };
 const planner = {
   today: day(0), plannedMinutes: 195, upcomingTotal: 5, inboxTotal: 3, suggestions, timer,
@@ -123,6 +128,24 @@ const calendarData = (from, to) => ({
   eventsState: "ready", repeatsPartial: false, truncated: false,
 });
 
+// The project opened from the sidebar.
+const designList = () => ({
+  kind: "project", id: "p3", open: 7, done: 3,
+  groups: [
+    { key: "none", name: "No section", later: false, rows: [
+      row("pd1", "Collect references", 0, { estimate: 30, priority: 1 }),
+      row("pd2", "Agree on the colour palette", null, { priority: 1 }),
+    ] },
+    { key: "s1", name: "Landing page", later: false, rows: [
+      row("pd3", "Write the landing page copy", 4, { estimate: 120, priority: 1 }),
+      row("pd4", "Design the pricing table", 6, { estimate: 90, priority: 1 }),
+      row("pd5", "Review it on a phone", null, { estimate: 45, priority: 2, subtask: true, depth: 1 }),
+    ] },
+    { key: "s2", name: "Icons", later: false, rows: [row("pd6", "Draw the icon set", 11, { estimate: 150 })] },
+    { key: "later", name: "Later", later: true, rows: [row("pd7", "Try a dark theme", null)] },
+  ],
+});
+
 let asked = false;
 const lists = () => [planner.earlier, planner.dueToday, planner.done, planner.upcoming, planner.inbox];
 const find = (id) => lists().flat().find((entry) => entry.id === id);
@@ -151,7 +174,7 @@ const update = (id, change) => {
   }
   return taskFor(id);
 };
-const page = { quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
+const page = { project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
 
 window.__TAURI_INTERNALS__ = {
   invoke: async (command, args) => {
@@ -163,7 +186,7 @@ window.__TAURI_INTERNALS__ = {
       case "capture_timer": return null;
       case "preview_quick_add": return { title: "Prepare the demo", chips: chips(args.line), fields: {}, unmatched: [] };
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
-      case "planner_load": return structuredClone({ ...planner, calendar: args?.from ? calendarData(args.from, args.to) : null });
+      case "planner_load": return structuredClone({ ...planner, counts, list: args?.list ? designList() : null, calendar: args?.from ? calendarData(args.from, args.to) : null });
       case "move_task": return { applied: true, task: { ...taskFor(args.taskId), due: args.date ?? args.expectedDue } };
       case "change_date": return { applied: true, record: { id: "record", due: args.date }, seriesDue: null };
       case "reopen_date": return null;
@@ -291,6 +314,7 @@ const steps = {
   search: [() => type(">f"), () => press("Enter"), () => type("demo")],
   note: [() => type(">n"), () => press("Enter"), () => type("Ideas for the retrospective")],
   upcoming: [() => press("g"), () => press("u")],
+  project: [() => [...document.querySelectorAll(".side-row")].find((item) => item.textContent.startsWith("Design")).click()],
   task: [() => press("Enter")],
   keys: [() => press("?")],
   week: [() => press("g"), () => press("w")],

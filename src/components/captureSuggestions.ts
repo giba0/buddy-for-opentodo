@@ -62,7 +62,7 @@ export function captureTokenAtCaret(value: string, caret: number): CaptureToken 
   };
 }
 
-function projectPath(project: CaptureProject, projectsById: Map<string, CaptureProject>): CaptureProject[] {
+export function projectPath(project: CaptureProject, projectsById: Map<string, CaptureProject>): CaptureProject[] {
   const ancestors: CaptureProject[] = [];
   const seen = new Set([project.id]);
   let parentId = project.parentId;

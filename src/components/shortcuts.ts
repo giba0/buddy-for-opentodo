@@ -1,8 +1,13 @@
 /** Keys shared with the OpenTodo web app, so the same habits work in both. */
 
+import type { Finding } from "./sidebarModel";
+
 export type PlannerView = "today" | "upcoming" | "inbox" | "day" | "week" | "month" | "quarter" | "plan";
 
-export type Destination = PlannerView | "settings";
+/** A place the Planner can be opened on: a view, or its sidebar looking for a list. */
+export type PlannerEntry = PlannerView | Finding;
+
+export type Destination = PlannerEntry | "settings";
 
 /** The second key of "g", as in OpenTodo. */
 /** A capital `key` needs Shift; the others work with or without it. */
@@ -15,6 +20,9 @@ export const GO_TO: readonly { key: string; label?: string; to: Destination; nam
   { key: "q", to: "quarter", name: "Quarter" },
   { key: "C", label: "⇧C", to: "plan", name: "Plan" },
   { key: "i", to: "inbox", name: "Inbox" },
+  { key: "/", to: "find", name: "Find a list" },
+  { key: "P", label: "⇧P", to: "projects", name: "Projects" },
+  { key: "l", to: "labels", name: "Labels" },
   { key: "s", to: "settings", name: "Settings" },
 ];
 
@@ -105,8 +113,12 @@ export function plannerShortcuts(mod: string): ShortcutSection[] {
     },
     GO_SECTION,
     {
+      name: "Sidebar",
+      keys: [["[", "Hide or show it"], ["← / →", "Fold sub-projects"]],
+    },
+    {
       name: "Everywhere",
-      keys: [["q", "Add a task"], [`${mod} K`, "Find a task"], [`${mod} Z`, "Undo a completion"], [`${mod} R`, "Refresh"], ["Esc", "Back to Quick Add"], ["?", "This list"]],
+      keys: [["q", "Add a task, into the open list"], [`${mod} K`, "Find a task"], [`${mod} Z`, "Undo a completion"], [`${mod} R`, "Refresh"], ["Esc", "Back to Quick Add"], ["?", "This list"]],
     },
   ];
 }

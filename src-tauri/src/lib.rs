@@ -3,6 +3,7 @@ mod calendar;
 mod desktop;
 mod file_drop;
 mod installed_app;
+mod lists;
 mod opentodo_api;
 mod planner;
 mod pointer;

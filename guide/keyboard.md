@@ -29,6 +29,11 @@ Both can be changed in Settings.
 | `g` `q` | Calendar, quarter |
 | `g` **⇧ C** | Calendar, Plan of the coming days |
 | `g` `i` | Inbox |
+| `g` `/` | Find a project or a label |
+| `g` **⇧ P** | Find a project |
+| `g` `l` | Find a label |
+| `[` | Hide or show the sidebar, outside the calendar |
+| `←` `→` | Fold or unfold sub-projects in the sidebar |
 | `g` `s` | Settings |
 
 ## Tasks in a list

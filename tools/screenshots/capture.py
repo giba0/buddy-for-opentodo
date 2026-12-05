@@ -29,6 +29,7 @@ SCENES = {
     "note": (760, 250),
     "today": PAGE,
     "upcoming": PAGE,
+    "project": PAGE,
     "task": PAGE,
     "keys": PAGE,
     "week": PAGE,

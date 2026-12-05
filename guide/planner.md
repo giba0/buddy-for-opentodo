@@ -21,6 +21,24 @@ Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. I
 
 The list is read when you open it, kept in memory, and released when you close it. Very large lists are cut to keep the window light; the full list is always in OpenTodo.
 
+## Projects and labels
+
+The sidebar lists your projects, as a tree, and your labels, in the order OpenTodo keeps them. Open one to work on its open tasks with the same keys as the other lists: a project by section, with its sub-projects linked above and deferred and Someday tasks under **Later**; a label by project. `q` starts a task already filed there.
+
+<img src="images/project.png" alt="A project opened from the sidebar, its tasks grouped by section" width="860">
+
+| Key | Does |
+| --- | --- |
+| `g` `/` | Find a project or a label |
+| `g` **⇧ P** | Find a project |
+| `g` `l` | Find a label |
+| `←` `→` | Fold or unfold the sub-projects of the focused project |
+| `[` | Hide or show the sidebar, outside the calendar |
+
+Numbers show on a project while you point at it, on a folded one, which counts its sub-projects, and on the open label. Projects count open tasks that are not deferred or in Someday. What is folded or hidden is remembered on this computer. Creating, renaming, and reordering projects, labels, and sections stays in OpenTodo, as do saved views and favourites.
+
+*Not in a release yet.*
+
 ## Calendar
 
 > Not in a release yet: it arrives after `0.4.1-alpha.1`.
