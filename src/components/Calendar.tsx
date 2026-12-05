@@ -2,12 +2,13 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import {
   addDays, addMonths, clock, columns, dateReason, dayLabel, firstChoice, fixedReason, isoWeek, itemsFor, length,
   meetingMinutes, monthOrder, moved, movedByDays, nextQuarter, planPage, plannedMinutes, rangeFor, rangeTitle,
-  resized, sizeReason, title, unplanned, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
+  quarterStep, resized, sizeReason, title, unplanned, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
   type DateAction, type Item, type Place,
 } from "./calendarModel";
 import { CalendarMenu } from "./CalendarMenu";
 import { CalendarMonth } from "./CalendarMonth";
 import { CalendarPlan, PlanningList, PLANNING_DAYS } from "./CalendarPlan";
+import { CalendarQuarter, daySummary } from "./CalendarQuarter";
 import type { FirstDay, ViewChoices } from "./calendarSettings";
 import { minutesText, type PlanRow } from "./plannerModel";
 import { PRIORITY_HUES } from "./SearchPanel";
@@ -15,8 +16,8 @@ import { formatDay } from "./TaskProperties";
 
 const HOUR = 41;
 const OPENING_HOUR = 8;
-const LANE_ROWS = { day: 6, week: 3, month: 0, plan: 0 };
-const MODES: readonly [CalendarMode, string, string][] = [["day", "Day", "d"], ["week", "Week", "w"], ["month", "Month", "m"], ["plan", "Plan", "⇧C"]];
+const LANE_ROWS = { day: 6, week: 3, month: 0, quarter: 0, plan: 0 };
+const MODES: readonly [CalendarMode, string, string][] = [["day", "Day", "d"], ["week", "Week", "w"], ["month", "Month", "m"], ["quarter", "Quarter", "q"], ["plan", "Plan", "⇧C"]];
 const HIDDEN_KEY = "buddy.hiddenCalendars";
 const CHECK = "M5.5 10.5l3 3 6-6.5";
 
@@ -135,7 +136,8 @@ export function Calendar(props: Props) {
   const ready = data !== null && data.from === range.from && data.to === range.to;
   const [hidden, setHidden] = useState(readHidden);
   const listed = ready ? visibleItems(itemsFor(data, range.days, hidden), choices) : [];
-  const items = byDays ? monthOrder(listed) : listed;
+  const quarter = mode === "quarter";
+  const items = byDays || quarter ? monthOrder(listed) : listed;
   const month = cursor.slice(0, 7);
   const [selected, setSelected] = useState<string | null>(null);
   const [move, setMove] = useState<Move | null>(null);
@@ -167,7 +169,8 @@ export function Calendar(props: Props) {
     if (scroller.current) scroller.current.scrollTop = OPENING_HOUR * HOUR - 8;
   }, [mode, ready]);
 
-  const current = items.find((item) => item.key === selected);
+  // The Quarter is read by day; nothing in it is selected.
+  const current = quarter ? undefined : items.find((item) => item.key === selected);
   const keys = items.map((item) => item.key).join(" ");
   useEffect(() => {
     if (!ready || move || items.some((item) => item.key === selected)) return;
@@ -298,7 +301,9 @@ export function Calendar(props: Props) {
 
   const turn = (direction: 1 | -1) => {
     setSelected(null);
-    props.onCursor(mode === "month" ? addMonths(cursor, direction) : addDays(cursor, direction * (mode === "week" ? 7 : range.days.length)));
+    props.onCursor(mode === "month" || quarter
+      ? addMonths(cursor, direction * (quarter ? 3 : 1))
+      : addDays(cursor, direction * (mode === "week" ? 7 : range.days.length)));
   };
 
   const goToday = () => {
@@ -307,7 +312,7 @@ export function Calendar(props: Props) {
   };
 
   const shownToday = mode === "month" ? today.startsWith(month) : range.days.includes(today);
-  const focusDay = current?.day ?? (shownToday ? today : mode === "month" ? `${month}-01` : range.from);
+  const focusDay = quarter ? cursor : current?.day ?? (shownToday ? today : mode === "month" ? `${month}-01` : range.from);
 
   const openDay = (day: string) => {
     props.onCursor(day);
@@ -365,6 +370,19 @@ export function Calendar(props: Props) {
         else if (event.key === "Enter" && !onControl) void writePlan();
         else if (event.key === "l") setPlanning(null);
         else if (event.key === "v") setMenu("view");
+        else return false;
+        return true;
+      }
+      if (quarter) {
+        const day = quarterStep(cursor, event.key);
+        if (day) props.onCursor(day);
+        else if (event.key === "Enter" && !onControl) openDay(cursor);
+        else if (event.key === "v") setMenu("view");
+        else if (event.key === "a" && data && data.calendars.length > 0) setMenu("calendars");
+        else if (event.key === "[") turn(-1);
+        else if (event.key === "]") turn(1);
+        else if (event.key === "t") goToday();
+        else if (event.key === "q") props.onAdd(cursor);
         else return false;
         return true;
       }
@@ -587,7 +605,9 @@ export function Calendar(props: Props) {
     ? inPlanning ? "Pick a task, then a day" : rangeTitle(mode, cursor, props.firstDay, choices.planDays)
     : !ready
     ? props.loading ? "Loading…" : ""
-    : mode === "month"
+    : quarter
+      ? `${dayLabel(cursor, { weekday: "short", month: "short", day: "numeric" })}: ${daySummary(items.filter((item) => item.day === cursor))}`
+      : mode === "month"
       ? ahead > 0 ? `${minutesText(ahead)} planned from ${today.startsWith(month) ? "today" : "its start"}` : "Nothing planned ahead"
       : mode === "week"
       ? [`Week ${week.week}`, week.year, total > 0 ? `${minutesText(total)} planned` : null].filter(Boolean).join(" · ")
@@ -681,32 +701,34 @@ export function Calendar(props: Props) {
   return (
     <main className="cal">
       <header className="cal-head" data-tauri-drag-region>
-        <div className="cal-title" data-tauri-drag-region>
+        <div className="cal-line" data-tauri-drag-region>
           <h1 data-tauri-drag-region>
             {mode !== "plan" ? rangeTitle(mode, cursor, props.firstDay)
               : inPlanning ? "Plan from the Inbox" : `${cursor === today ? "Next " : ""}${range.days.length} days`}
           </h1>
-          <p data-tauri-drag-region>
+          {props.actions}
+        </div>
+        <div className="cal-line" data-tauri-drag-region>
+          <p data-tauri-drag-region aria-live={quarter ? "polite" : undefined}>
             {summary}
-            {ready && props.late > 0 && range.days.includes(today) && <em>{props.late} late</em>}
+            {ready && props.late > 0 && (quarter ? cursor === today : range.days.includes(today)) && <em>{props.late} late</em>}
           </p>
+          <div className="cal-modes" role="group" aria-label="Calendar view">
+            {MODES.map(([item, text, letter]) => (
+              <button type="button" key={item} aria-pressed={mode === item} title={`${text} (g ${letter})`} onClick={() => props.onMode(item)}>
+                {text}
+              </button>
+            ))}
+          </div>
+          <div className="cal-step">
+            <button type="button" aria-label={`Previous ${mode}`} title={`Previous ${mode} ([)`} onClick={() => turn(-1)}><Icon path="M12 5.500 7.500 10l4.500 4.500" /></button>
+            <button type="button" className="cal-today" title="Today (t)" onClick={goToday}>Today</button>
+            <button type="button" aria-label={`Next ${mode}`} title={`Next ${mode} (])`} onClick={() => turn(1)}><Icon path="M8 5.500 12.500 10 8 14.500" /></button>
+          </div>
+          <button type="button" className="cal-icon cal-view" aria-label="View" title="View (v)" aria-expanded={menu !== null} onClick={() => setMenu(menu ? null : "view")}>
+            <Icon path="M4.500 10h.010M10 10h.010M15.500 10h.010" />
+          </button>
         </div>
-        <div className="cal-modes" role="group" aria-label="Calendar view">
-          {MODES.map(([item, text, letter]) => (
-            <button type="button" key={item} aria-pressed={mode === item} title={`${text} (g ${letter})`} onClick={() => props.onMode(item)}>
-              {text}
-            </button>
-          ))}
-        </div>
-        <div className="cal-step">
-          <button type="button" aria-label={`Previous ${mode}`} title={`Previous ${mode} ([)`} onClick={() => turn(-1)}><Icon path="M12 5.500 7.500 10l4.500 4.500" /></button>
-          <button type="button" className="cal-today" title="Today (t)" onClick={goToday}>Today</button>
-          <button type="button" aria-label={`Next ${mode}`} title={`Next ${mode} (])`} onClick={() => turn(1)}><Icon path="M8 5.500 12.500 10 8 14.500" /></button>
-        </div>
-        <button type="button" className="cal-icon cal-view" aria-label="View" title="View (v)" aria-expanded={menu !== null} onClick={() => setMenu(menu ? null : "view")}>
-          <Icon path="M4.500 10h.010M10 10h.010M15.500 10h.010" />
-        </button>
-        {props.actions}
       </header>
 
       {menu && (
@@ -739,6 +761,18 @@ export function Calendar(props: Props) {
               incoming={incoming}
               render={planItem}
               onDay={openDay}
+            />
+          ) : quarter ? (
+            <CalendarQuarter
+              months={[0, 1, 2].map((offset) => addMonths(range.from, offset).slice(0, 7))}
+              today={today}
+              chosen={cursor}
+              firstDay={props.firstDay}
+              items={items}
+              dayMinutes={props.dayMinutes}
+              color={color}
+              onDay={openDay}
+              onMonth={(day) => { props.onCursor(day); props.onMode("month"); }}
             />
           ) : mode === "month" ? (
             <CalendarMonth
@@ -839,6 +873,16 @@ export function Calendar(props: Props) {
           <span className="cal-space" />
           <button type="button" onClick={() => void save()}><kbd>Enter</kbd> Save</button>
           <button type="button" onClick={cancelMove}><kbd>Esc</kbd> Cancel</button>
+        </footer>
+      ) : quarter ? (
+        <footer className="cal-hints">
+          {key("Day or week", "←", "↑", "↓", "→")}
+          {key("Month", "PgUp", "PgDn")}
+          {key("Open the day", "Enter")}
+          <span className="cal-space" />
+          {key("Quarter", "[", "]")}
+          {key("Today", "t")}
+          {key("All keys", "?")}
         </footer>
       ) : (
         <footer className="cal-hints">

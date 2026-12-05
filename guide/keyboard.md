@@ -26,6 +26,7 @@ Both can be changed in Settings.
 | `g` `d` | Calendar, day |
 | `g` `w` | Calendar, week |
 | `g` `m` | Calendar, month |
+| `g` `q` | Calendar, quarter |
 | `g` **⇧ C** | Calendar, Plan of the coming days |
 | `g` `i` | Inbox |
 | `g` `s` | Settings |
@@ -64,9 +65,10 @@ Both can be changed in Settings.
 | **Esc** | Cancel a move or a change of length |
 | **⇧ K** | Skip a date of a repeating task |
 | `u` | Remove the time |
-| `[` / `]` | Previous or next day, week, month, or Plan page |
+| `[` / `]` | Previous or next day, week, month, quarter, or Plan page |
 | `t` | Today |
 | `q` | Add a task on this day |
+| Arrows, **Page Up** / **Page Down**, **Home** / **End** in Quarter | Choose a day, a week, a month, or its ends; **Enter** opens the day |
 | `l` in Plan | Plan from the Inbox: **↑ ↓** task, **← →** day, **Enter** save, **Esc** close |
 | `v` | View menu |
 | `a` | View menu, at the calendars |

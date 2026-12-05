@@ -144,7 +144,7 @@ const update = (id, change) => {
   }
   return taskFor(id);
 };
-const page = { plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
+const page = { quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
 
 window.__TAURI_INTERNALS__ = {
   invoke: async (command, args) => {
@@ -289,6 +289,7 @@ const steps = {
   week: [() => press("g"), () => press("w")],
   month: [() => press("g"), () => press("m")],
   plan: [() => press("g"), () => chord("C", { shiftKey: true })],
+  quarter: [() => press("g"), () => press("q"), () => press("ArrowRight"), () => press("ArrowRight"), () => press("ArrowRight")],
   inboxplan: [() => press("g"), () => chord("C", { shiftKey: true }), () => press("l"), () => press("ArrowRight"), () => press("ArrowRight")],
   day: [() => press("g"), () => press("d"), () => press("ArrowUp"), () => press("ArrowUp"), () => press("ArrowUp")],
 }[scene] ?? [];

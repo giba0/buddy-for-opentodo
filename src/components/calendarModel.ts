@@ -1,7 +1,7 @@
 /** Dates, layout, and keyboard moves of the calendar. */
 import type { PlanRow } from "./plannerModel";
 
-export type CalendarMode = "day" | "week" | "month" | "plan";
+export type CalendarMode = "day" | "week" | "month" | "quarter" | "plan";
 
 export type CalendarTask = PlanRow & {
   day: string;
@@ -86,6 +86,11 @@ export function rangeFor(mode: CalendarMode, day: string, firstDay = 1, planDays
     const last = addDays(addMonths(first, 1), -1);
     count = (parts(weekStart(last)).getTime() - parts(from).getTime()) / 86_400_000 + 7;
   }
+  else if (mode === "quarter") {
+    // The three months of the calendar quarter.
+    from = quarterStart(day);
+    count = (parts(addMonths(from, 3)).getTime() - parts(from).getTime()) / 86_400_000;
+  }
   const days = Array.from({ length: count }, (_, index) => addDays(from, index));
   return { from, to: days[days.length - 1]!, days };
 }
@@ -99,6 +104,28 @@ export function addMonths(day: string, count: number): string {
   const length = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate();
   date.setUTCDate(Math.min(wanted, length));
   return date.toISOString().slice(0, 10);
+}
+
+function quarterStart(day: string): string {
+  const month = Number(day.slice(5, 7));
+  return `${day.slice(0, 4)}-${String(month - ((month - 1) % 3)).padStart(2, "0")}-01`;
+}
+
+/** The days of a month as "2026-12", and the empty cells before its first one. */
+export function monthDays(month: string, firstDay = 1): { blank: number; days: string[] } {
+  const first = `${month}-01`;
+  const count = (parts(addMonths(first, 1)).getTime() - parts(first).getTime()) / 86_400_000;
+  return { blank: (parts(first).getUTCDay() - firstDay + 7) % 7, days: Array.from({ length: count }, (_, index) => addDays(first, index)) };
+}
+
+/** Where a key takes the chosen day of the Quarter, or null when it is not one. */
+export function quarterStep(day: string, key: string): string | null {
+  const days: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+  if (key in days) return addDays(day, days[key]!);
+  if (key === "PageUp" || key === "PageDown") return addMonths(day, key === "PageUp" ? -1 : 1);
+  if (key === "Home") return `${day.slice(0, 7)}-01`;
+  if (key === "End") return addDays(addMonths(`${day.slice(0, 7)}-01`, 1), -1);
+  return null;
 }
 
 /** The ISO 8601 week number and the year it belongs to. */
@@ -122,6 +149,7 @@ export function planPage(from: string, span: number, day: string): string {
 export function rangeTitle(mode: CalendarMode, day: string, firstDay = 1, planDays: number = DEFAULT_PLAN_DAYS): string {
   if (mode === "day") return dayLabel(day, { weekday: "long", month: "long", day: "numeric" });
   if (mode === "month") return dayLabel(day, { month: "long", year: "numeric" });
+  if (mode === "quarter") return `Q${Math.ceil(Number(day.slice(5, 7)) / 3)} ${day.slice(0, 4)}`;
   const { from, to } = rangeFor(mode, day, firstDay, planDays);
   const start = dayLabel(from, { month: "short", day: "numeric" });
   const end = from.slice(0, 7) === to.slice(0, 7) ? String(Number(to.slice(8))) : dayLabel(to, { month: "short", day: "numeric" });

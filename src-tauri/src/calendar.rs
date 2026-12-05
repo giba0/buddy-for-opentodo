@@ -1,4 +1,4 @@
-//! The Day, Week, and Month calendar of the Planner: this user's dated tasks, the
+//! The Day, Week, Month, Quarter, and Plan calendar of the Planner: this user's dated tasks, the
 //! read-only events of their other calendars, and the coming dates of repeating
 //! tasks as the server computes them. Read on demand and never stored.
 
@@ -17,9 +17,12 @@ use crate::{
 };
 
 /// Six weeks, the longest Month.
-const MAX_RANGE_DAYS: i64 = 42;
-const MAX_TASKS: usize = 600;
-const MAX_EVENTS: usize = 1200;
+/// A calendar quarter is the longest range shown.
+const MAX_RANGE_DAYS: i64 = 92;
+const MAX_TASKS: usize = 1500;
+const MAX_EVENTS: usize = 3000;
+/// The server refuses event requests longer than 92 days, and each is padded.
+const EVENT_WINDOW_DAYS: i64 = 60;
 /// The server lists a bounded number of coming dates per request; a long range
 /// of a frequent series takes a few.
 const MAX_PAGES: usize = 4;
@@ -49,6 +52,18 @@ impl Range {
 
     fn contains(&self, day: NaiveDate) -> bool {
         (self.from..=self.to).contains(&day)
+    }
+
+    /// The range in consecutive parts short enough for one event request.
+    fn event_windows(&self) -> Vec<Self> {
+        let mut found = Vec::new();
+        let mut from = self.from;
+        while from <= self.to {
+            let to = self.to.min(from + Duration::days(EVENT_WINDOW_DAYS - 1));
+            found.push(Self { from, to });
+            from = to + Duration::days(1);
+        }
+        found
     }
 }
 
@@ -533,6 +548,30 @@ async fn read_repeats(
     (found, partial)
 }
 
+/// Events of the range, each part clipped to its own days so none repeats.
+/// `None` when the server has no calendar feeds.
+async fn read_events(
+    server_origin: &str,
+    token: &str,
+    range: Range,
+) -> Result<Option<(Vec<Feed>, Vec<Event>)>, String> {
+    let mut calendars = Vec::new();
+    let mut found = Vec::new();
+    for window in range.event_windows() {
+        let before = date_text(window.from - Duration::days(1));
+        let after = date_text(window.to + Duration::days(1));
+        let Some(response) =
+            opentodo_api::list_calendar_events(server_origin, token, &before, &after).await?
+        else {
+            return Ok(None);
+        };
+        let (feeds, events) = events(&response, window, &Local);
+        calendars = feeds;
+        found.extend(events);
+    }
+    Ok(Some((calendars, found)))
+}
+
 /// Builds the calendar around a task list already read. Events and coming dates
 /// that cannot be read are reported, never fatal.
 pub async fn load(
@@ -544,15 +583,13 @@ pub async fn load(
     tasks: &Value,
     suggestions: &CaptureSuggestions,
 ) -> Calendar {
-    let before = date_text(range.from - Duration::days(1));
-    let after = date_text(range.to + Duration::days(1));
     let repeating = series(tasks, user_id, range, today, suggestions);
     let (feed_response, (repeats, repeats_partial)) = tokio::join!(
-        opentodo_api::list_calendar_events(server_origin, token, &before, &after),
+        read_events(server_origin, token, range),
         read_repeats(server_origin, token, repeating, range, today),
     );
     let (events_state, (calendars, mut events)) = match feed_response {
-        Ok(Some(response)) => (EventsState::Ready, events(&response, range, &Local)),
+        Ok(Some(found)) => (EventsState::Ready, found),
         Ok(None) => (EventsState::Off, Default::default()),
         Err(_) => (EventsState::Failed, Default::default()),
     };
@@ -613,16 +650,40 @@ mod tests {
     }
 
     #[test]
-    fn accepts_up_to_six_weeks() {
+    fn accepts_up_to_a_quarter() {
         assert!(Range::parse("2026-12-04", "2026-12-04").is_ok());
-        assert!(Range::parse("2026-11-29", "2027-01-09").is_ok());
+        assert!(Range::parse("2026-10-01", "2026-12-31").is_ok());
         for (from, to) in [
             ("2026-12-04", "2026-12-03"),
-            ("2026-11-29", "2027-01-10"),
+            ("2026-10-01", "2027-01-01"),
             ("soon", "2026-12-08"),
         ] {
             assert!(Range::parse(from, to).is_err(), "{from} {to}");
         }
+    }
+
+    #[test]
+    fn reads_the_events_of_a_long_range_in_parts() {
+        let parts = |from, to| -> Vec<(String, String)> {
+            Range::parse(from, to)
+                .unwrap()
+                .event_windows()
+                .iter()
+                .map(|part| (part.from.to_string(), part.to.to_string()))
+                .collect()
+        };
+        let pair = |from: &str, to: &str| (from.to_owned(), to.to_owned());
+        assert_eq!(
+            parts("2026-11-30", "2026-12-06"),
+            [pair("2026-11-30", "2026-12-06")]
+        );
+        assert_eq!(
+            parts("2026-10-01", "2026-12-31"),
+            [
+                pair("2026-10-01", "2026-11-29"),
+                pair("2026-11-30", "2026-12-31")
+            ]
+        );
     }
 
     #[test]

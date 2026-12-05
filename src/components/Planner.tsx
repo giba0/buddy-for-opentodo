@@ -65,12 +65,12 @@ const LAST_MODE_KEY = "buddy.calendarMode";
 const WEEK_WIDTH = 960;
 
 const calendarMode = (view: View): CalendarMode | null =>
-  (view === "day" || view === "week" || view === "month" || view === "plan" ? view : null);
+  (view === "day" || view === "week" || view === "month" || view === "quarter" || view === "plan" ? view : null);
 
 function lastMode(): CalendarMode {
   if (window.innerWidth < WEEK_WIDTH) return "day";
   const saved = localStorage.getItem(LAST_MODE_KEY);
-  return saved === "day" || saved === "month" || saved === "plan" ? saved : "week";
+  return saved === "day" || saved === "month" || saved === "quarter" || saved === "plan" ? saved : "week";
 }
 
 const VIEWS: { id: View; key: string; name: string; icon: string }[] = [
@@ -527,6 +527,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     day: 0,
     week: 0,
     month: 0,
+    quarter: 0,
     plan: 0,
   };
 

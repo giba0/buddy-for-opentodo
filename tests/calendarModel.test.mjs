@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addMonths, cellItems, columns, dateReason, dayLoad, planPage, unplanned, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, monthOrder, moved, movedByDays, plannedMinutes, pressure, rangeFor, rangeTitle, resized, sizeReason, visibleItems } from "../src/components/calendarModel.ts";
+import { addMonths, cellItems, columns, dateReason, dayLoad, monthDays, planPage, quarterStep, unplanned, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, monthOrder, moved, movedByDays, plannedMinutes, pressure, rangeFor, rangeTitle, resized, sizeReason, visibleItems } from "../src/components/calendarModel.ts";
 
 const task = (id, day, start, extra = {}) => ({ id, title: id, day, start, priority: 4, estimate: null, completed: false, recurring: false, ...extra });
 const event = (key, day, start, end, extra = {}) => ({ key, day, start, end, title: key, calendarId: "a", free: false, ...extra });
@@ -171,4 +171,23 @@ test("only open one-off tasks without a do date wait to be planned", () => {
   const row = (id, extra = {}) => ({ id, due: null, completed: false, recurring: false, ...extra });
   const rows = [row("free"), row("dated", { due: "2026-12-04" }), row("done", { completed: true }), row("series", { recurring: true })];
   assert.deepEqual(unplanned(rows).map((item) => item.id), ["free"]);
+});
+
+test("the quarter holds its three calendar months", () => {
+  const range = rangeFor("quarter", "2026-12-08");
+  assert.deepEqual([range.from, range.to, range.days.length], ["2026-10-01", "2026-12-31", 92]);
+  assert.equal(rangeFor("quarter", "2027-03-31").days.length, 90);
+  assert.equal(rangeTitle("quarter", "2026-12-08"), "Q4 2026");
+  assert.equal(monthDays("2026-10", 0).blank, 4);
+  assert.equal(monthDays("2026-11", 1).blank, 6);
+  assert.equal(monthDays("2027-02").days.length, 28);
+});
+
+test("keys move the chosen day of the quarter", () => {
+  assert.equal(quarterStep("2026-12-31", "ArrowRight"), "2027-01-01");
+  assert.equal(quarterStep("2026-12-08", "ArrowUp"), "2026-12-01");
+  assert.equal(quarterStep("2026-12-31", "PageUp"), "2026-11-30");
+  assert.equal(quarterStep("2026-12-08", "Home"), "2026-12-01");
+  assert.equal(quarterStep("2026-02-08", "End"), "2026-02-28");
+  assert.equal(quarterStep("2026-12-08", "j"), null);
 });

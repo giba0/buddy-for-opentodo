@@ -11,6 +11,7 @@ test("goes to a view with g and a second key", () => {
   assert.equal(chordStep(true, { key: "d" }).to, "day");
   assert.equal(chordStep(true, { key: "w" }).to, "week");
   assert.equal(chordStep(true, { key: "C" }).to, "plan");
+  assert.equal(chordStep(true, { key: "q" }).to, "quarter");
 });
 
 test("an unknown second key ends the chord and does nothing else", () => {
