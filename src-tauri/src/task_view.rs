@@ -6,8 +6,8 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::{
-    account, calendar, desktop, opentodo_api, opentodo_api::Owner, planner, search, tray_tasks,
-    ActiveAccount, AppState,
+    account, calendar, desktop, opentodo_api, opentodo_api::OccurrenceWrite, opentodo_api::Owner,
+    planner, search, tray_tasks, ActiveAccount, AppState,
 };
 
 const MAX_LABELS: usize = 64;
@@ -406,6 +406,9 @@ pub async fn add_task_link(
 
 /// Places the task on a local day and time, as chosen on the calendar. Nothing is
 /// written when its date had changed since it was shown.
+/// Places the task, changes its length, or both. Nothing is written when either
+/// no longer reads as shown.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn move_task(
     app: AppHandle,
@@ -413,31 +416,34 @@ pub async fn move_task(
     state: State<'_, AppState>,
     task_id: String,
     expected_due: Option<String>,
-    date: String,
+    date: Option<String>,
     time: Option<String>,
+    length: Option<calendar::Length>,
 ) -> Result<TaskChange, String> {
     let fetched = fetch(&window, &state, &task_id).await?;
     let current = fetched.task;
-    if current.completed || current.due != expected_due {
+    let estimate = fetched.raw.get("estimate_minutes").and_then(Value::as_u64);
+    if current.completed
+        || current.due != expected_due
+        || length.is_some_and(|length| length.from != estimate)
+    {
         return Ok(TaskChange {
             applied: false,
             task: current,
         });
     }
-    if current.recurrence.is_some() {
-        return Err(REPEATING_DATES.into());
-    }
-    let due = calendar::due_for(
-        fetched.raw.get("due"),
-        &date,
+    let fields = calendar::placement_fields(
+        &fetched.raw,
+        date.as_deref(),
         time.as_deref(),
+        length,
         &chrono::Local,
     )?;
     let response = opentodo_api::patch_task(
         &fetched.account.server_origin,
         &fetched.token,
         &task_id,
-        &json!({ "due": due }),
+        &fields,
         None,
     )
     .await?;
@@ -445,6 +451,125 @@ pub async fn move_task(
         applied: true,
         task: updated(&app, &response)?,
     })
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum DateAction {
+    Complete,
+    Skip,
+    Move { day: String, time: Option<String> },
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DateChange {
+    applied: bool,
+    /// The record written for the date; absent when the series moved on.
+    record: Option<DateRecord>,
+    /// Where the series stands after moving on.
+    series_due: Option<String>,
+}
+
+#[derive(Serialize)]
+struct DateRecord {
+    id: String,
+    due: Option<String>,
+}
+
+/// Completes, skips, or moves one date of a repeating task, from its current
+/// date on. The series must read as shown, so a retry cannot reach another date.
+#[allow(clippy::too_many_arguments)]
+#[tauri::command]
+pub async fn change_date(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    task_id: String,
+    expected_due: Option<String>,
+    date: String,
+    action: DateAction,
+) -> Result<DateChange, String> {
+    let fetched = fetch(&window, &state, &task_id).await?;
+    let current = &fetched.task;
+    if current.completed || current.due != expected_due {
+        return Ok(DateChange {
+            applied: false,
+            record: None,
+            series_due: None,
+        });
+    }
+    if current.recurrence.is_none() {
+        return Err("This task does not repeat.".into());
+    }
+    let moved;
+    let write = match &action {
+        DateAction::Complete => OccurrenceWrite::Complete,
+        DateAction::Skip => OccurrenceWrite::Skip,
+        DateAction::Move { day, time } => {
+            let due =
+                calendar::due_for(fetched.raw.get("due"), day, time.as_deref(), &chrono::Local)?;
+            moved = json!({ "due": due });
+            OccurrenceWrite::Change(&moved)
+        }
+    };
+    let response = opentodo_api::write_occurrence(
+        &fetched.account.server_origin,
+        &fetched.token,
+        &task_id,
+        &date,
+        write,
+    )
+    .await?;
+    let answer = task_detail(&response)?;
+    if answer.id == task_id {
+        let series = updated(&app, &response)?;
+        return Ok(DateChange {
+            applied: true,
+            record: None,
+            series_due: series.due,
+        });
+    }
+    // The record may be undone before any list shows it.
+    state.remember_created(&fetched.account, Owner::Task, &answer.id)?;
+    updated(&app, &response)?;
+    Ok(DateChange {
+        applied: true,
+        record: Some(DateRecord {
+            id: answer.id,
+            due: answer.due,
+        }),
+        series_due: None,
+    })
+}
+
+/// Undoes completing or skipping one date: its record is open again on it.
+#[tauri::command]
+pub async fn reopen_date(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    task_id: String,
+) -> Result<(), String> {
+    let fetched = fetch(&window, &state, &task_id).await?;
+    if fetched
+        .raw
+        .get("series_id")
+        .and_then(Value::as_str)
+        .is_none()
+    {
+        return Err("This is not a date of a repeating task.".into());
+    }
+    let response = opentodo_api::patch_task(
+        &fetched.account.server_origin,
+        &fetched.token,
+        &task_id,
+        &json!({ "completed_at": null, "skipped": false }),
+        None,
+    )
+    .await?;
+    updated(&app, &response)?;
+    Ok(())
 }
 
 /// Completes or reopens the task as it was shown. Reading it first keeps a retry

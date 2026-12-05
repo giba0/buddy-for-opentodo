@@ -61,7 +61,7 @@ const chips = (line) => [["due", "friday 10:00"], ["project", "#Work"], ["label"
 
 // The calendar shows the week around today.
 const monday = -((new Date().getDay() + 6) % 7);
-const on = (id, title, offset, start, extra = {}) => ({ ...row(id, title, offset, { ...extra, time: start === null ? null : `${pad(Math.floor(start / 60))}:${pad(start % 60)}` }), day: day(offset), start });
+const on = (id, title, offset, start, extra = {}) => ({ ...row(id, title, offset, { ...extra, time: start === null ? null : `${pad(Math.floor(start / 60))}:${pad(start % 60)}` }), day: day(offset), start, occurrence: day(offset) });
 const w = (weekday) => monday + weekday;
 const violet = { project: "Design", projectColor: "#8b5cf6" };
 const event = (key, offset, title, start, end, calendarId, extra = {}) => ({ key, day: day(offset), start, end, title, location: null, calendarId, free: false, begins: `${day(offset)}`, ends: `${day(offset)}`, ...extra });
@@ -139,7 +139,9 @@ window.__TAURI_INTERNALS__ = {
       case "capture_timer": return null;
       case "preview_quick_add": return { title: "Prepare the demo", chips: chips(args.line), fields: {}, unmatched: [] };
       case "planner_load": return structuredClone({ ...planner, calendar: args?.from ? calendarData(args.from, args.to) : null });
-      case "move_task": return { applied: true, task: { ...taskFor(args.taskId), due: args.date } };
+      case "move_task": return { applied: true, task: { ...taskFor(args.taskId), due: args.date ?? args.expectedDue } };
+      case "change_date": return { applied: true, record: { id: "record", due: args.date }, seriesDue: null };
+      case "reopen_date": return null;
       case "get_task": return taskFor(args.taskId);
       case "create_quick_add": return { id: "z", title: "Prepare the demo", warnings: [] };
       case "set_task_completed": return { applied: true, task: complete(args.taskId, args.completed ?? true) };

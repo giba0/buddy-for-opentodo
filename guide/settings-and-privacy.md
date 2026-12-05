@@ -12,6 +12,8 @@ Open Settings with `g s`, `>gs`, or the tray menu.
 | **Quick Add shortcut** | The global shortcut for Quick Add |
 | **Open OpenTodo shortcut** | The global shortcut that opens your OpenTodo |
 | **Open OpenTodo in** | The [installed app](#opening-opentodo), if there is one, or your default browser |
+| **Week starts on** | Monday or Sunday, for the [calendar](planner.md#calendar) |
+| **Length of a day** | The hours planned time is shown against |
 | **Tasks in the tray menu** | How often the tray panel updates (1, 5, 15, or 30 minutes), or do not show tasks |
 | **Reminders** | Show the reminder card |
 | **Running timer** | Show it beside the tray icon |
@@ -48,7 +50,7 @@ The request carries no token, server address, or task data. As with any web requ
 | --- | --- |
 | API token | Your operating system's credential store |
 | Server address and settings | Small files in the app's configuration folder |
-| Last calendar view and hidden calendars | The app's web view storage |
+| Calendar choices: last view, hidden calendars, week start, length of a day | The app's web view storage |
 | Tasks, projects, labels, search results, calendar events | In memory only |
 | Unsaved note or text | In memory only; quitting discards it |
 

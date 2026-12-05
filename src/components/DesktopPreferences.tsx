@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+import { DAY_HOURS, readDayHours, readFirstDay, writeDayHours, writeFirstDay, type FirstDay } from "./calendarSettings";
 import { type UpdateStatus, useUpdateStatus } from "./useUpdateStatus";
 
 type ShortcutTarget = "quick-add" | "show-main";
@@ -156,6 +157,21 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
       .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the link setting."));
   }
 
+  const [firstDay, setFirstDay] = useState(readFirstDay);
+  const [dayHours, setDayHours] = useState(readDayHours);
+
+  function changeFirstDay(day: FirstDay) {
+    writeFirstDay(day);
+    setFirstDay(day);
+    setMessage("Calendar setting saved.");
+  }
+
+  function changeDayHours(hours: number) {
+    writeDayHours(hours);
+    setDayHours(hours);
+    setMessage("Calendar setting saved.");
+  }
+
   const [update, setUpdate] = useUpdateStatus();
   const [checking, setChecking] = useState(false);
 
@@ -266,6 +282,27 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
           >
             <option value="app">Installed app, if any</option>
             <option value="browser">Default browser</option>
+          </select>
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="week-setting-title">
+          <div>
+            <h2 id="week-setting-title">Week starts on</h2>
+            <p>The first day of the Week calendar on this computer.</p>
+          </div>
+          <select className="settings-select" aria-labelledby="week-setting-title" value={firstDay} onChange={(event) => changeFirstDay(event.currentTarget.value === "0" ? 0 : 1)}>
+            <option value={1}>Monday</option>
+            <option value={0}>Sunday</option>
+          </select>
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="day-setting-title">
+          <div>
+            <h2 id="day-setting-title">Length of a day</h2>
+            <p>The calendar shows planned time against it.</p>
+          </div>
+          <select className="settings-select" aria-labelledby="day-setting-title" value={dayHours} onChange={(event) => changeDayHours(Number(event.currentTarget.value))}>
+            {DAY_HOURS.map((hours) => <option key={hours} value={hours}>{hours} hours</option>)}
           </select>
         </section>
 
