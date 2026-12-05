@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    open_todo_foundation_lib::run()
+    buddy_lib::run()
 }

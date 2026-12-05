@@ -1,7 +1,7 @@
 {
-  "name": "opentodo-desktop",
+  "name": "buddy-for-opentodo",
   "version": "0.3.0-alpha.1",
-  "description": "Independent OpenTodo desktop companion",
+  "description": "Buddy, an unofficial desktop companion for OpenTodo",
   "type": "module",
   "scripts": {
     "dev": "vite dev",

@@ -110,7 +110,7 @@ impl AppState {
             .ok_or_else(|| "Connect an OpenTodo account before using Quick Add.".to_owned())?;
         if account.encrypted {
             return Err(
-                "End-to-end encrypted accounts are not supported by this companion yet. Use the OpenTodo PWA.".into(),
+                "End-to-end encrypted accounts are not supported by Buddy yet. Use the OpenTodo PWA.".into(),
             );
         }
         if account.scope != "full" {
@@ -457,7 +457,7 @@ pub fn run() {
             desktop::set_show_main_shortcut
         ])
         .run(tauri::generate_context!())
-        .expect("Failed to run the desktop companion");
+        .expect("Failed to run Buddy");
 }
 
 #[cfg(test)]

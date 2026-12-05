@@ -348,6 +348,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "buddy-for-opentodo"
+version = "0.3.0-alpha.1"
+dependencies = [
+ "chrono",
+ "keyring",
+ "opentodo-core",
+ "reqwest 0.12.28",
+ "security-framework",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-nspanel",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-opener",
+ "tokio",
+ "unicode-normalization",
+]
+
+[[package]]
 name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2707,26 +2727,6 @@ dependencies = [
  "serde",
  "serde_json",
  "url",
-]
-
-[[package]]
-name = "opentodo-desktop"
-version = "0.3.0-alpha.1"
-dependencies = [
- "chrono",
- "keyring",
- "opentodo-core",
- "reqwest 0.12.28",
- "security-framework",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-nspanel",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-opener",
- "tokio",
- "unicode-normalization",
 ]
 
 [[package]]

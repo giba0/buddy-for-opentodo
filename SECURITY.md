@@ -8,7 +8,7 @@ Only the newest preview release receives fixes.
 
 Please **do not** open a public issue for a security problem.
 
-Use GitHub's private reporting: [**Report a vulnerability**](https://github.com/giba0/open-todo-desktop/security/advisories/new). Include the version, the operating system, what an attacker could do, and the steps to see it. Never include a real API token or personal data.
+Use GitHub's private reporting: [**Report a vulnerability**](https://github.com/giba0/buddy-for-opentodo/security/advisories/new). Include the version, the operating system, what an attacker could do, and the steps to see it. Never include a real API token or personal data.
 
 This is a volunteer project, so no response time is promised. You will be credited in the advisory unless you ask not to be.
 

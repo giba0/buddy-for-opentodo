@@ -69,7 +69,7 @@ pub fn create(app: &AppHandle) -> Result<(), String> {
         .always_on_top(true)
         .skip_taskbar(true)
         .visible(false)
-        .initialization_script("window.__OPEN_TODO_DESKTOP_TRAY__ = true;")
+        .initialization_script("window.__BUDDY_TRAY__ = true;")
         .build()
         .map_err(|_| "Could not create the tray panel")?;
     #[cfg(target_os = "macos")]
@@ -114,7 +114,7 @@ pub fn show(app: &AppHandle) {
     let handle = app.clone();
     let shown = app.run_on_main_thread(move || {
         arrange(&handle, &window);
-        let _ = window.eval("window.dispatchEvent(new Event('opentodo-desktop-activate-tray'));");
+        let _ = window.eval("window.dispatchEvent(new Event('buddy-for-opentodo-activate-tray'));");
         if desktop::show_floating_panel(&handle, &window).is_err() {
             eprintln!("Could not show the tray panel");
         }
@@ -169,7 +169,7 @@ pub fn toggle(app: &AppHandle, icon: Rect) {
 
 pub fn notify(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(LABEL) {
-        let _ = window.eval("window.dispatchEvent(new Event('opentodo-desktop-tray-updated'));");
+        let _ = window.eval("window.dispatchEvent(new Event('buddy-for-opentodo-tray-updated'));");
     }
 }
 

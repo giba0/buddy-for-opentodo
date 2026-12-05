@@ -2,9 +2,9 @@
 // Every task, project, and address below is invented.
 const scene = location.hash.slice(1);
 const video = scene.startsWith("video-") ? scene.slice(6) : null;
-if (scene === "tray") window.__OPEN_TODO_DESKTOP_TRAY__ = true;
-else if (scene === "reminder") window.__OPEN_TODO_DESKTOP_REMINDER__ = true;
-else window.__OPEN_TODO_DESKTOP_CAPTURE__ = true;
+if (scene === "tray") window.__BUDDY_TRAY__ = true;
+else if (scene === "reminder") window.__BUDDY_REMINDER__ = true;
+else window.__BUDDY_CAPTURE__ = true;
 
 const pad = (n) => String(n).padStart(2, "0");
 const day = (offset) => {
@@ -224,5 +224,5 @@ const steps = {
   task: [() => press("Enter")],
   keys: [() => press("?")],
 }[scene] ?? [];
-setTimeout(() => window.dispatchEvent(new Event("opentodo-desktop-activate-capture")), 200);
+setTimeout(() => window.dispatchEvent(new Event("buddy-for-opentodo-activate-capture")), 200);
 steps.forEach((step, index) => setTimeout(step, 1000 + index * 700));

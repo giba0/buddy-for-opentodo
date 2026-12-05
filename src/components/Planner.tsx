@@ -147,11 +147,11 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       }, REFRESH_DELAY_MS);
     };
     void load();
-    window.addEventListener("opentodo-desktop-planner", later);
+    window.addEventListener("buddy-for-opentodo-planner", later);
     window.addEventListener("focus", later);
     return () => {
       window.clearTimeout(pending);
-      window.removeEventListener("opentodo-desktop-planner", later);
+      window.removeEventListener("buddy-for-opentodo-planner", later);
       window.removeEventListener("focus", later);
     };
   }, [load]);

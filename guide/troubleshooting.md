@@ -11,7 +11,7 @@
 
 ## The shortcut does nothing
 
-Another application probably owns it. Pick another in Settings. On Linux with **Wayland**, global shortcuts may not be available to applications at all: use the tray menu, or bind a system shortcut if your desktop allows it, and please [tell us](https://github.com/giba0/open-todo-desktop/issues/new/choose) which desktop you use.
+Another application probably owns it. Pick another in Settings. On Linux with **Wayland**, global shortcuts may not be available to applications at all: use the tray menu, or bind a system shortcut if your desktop allows it, and please [tell us](https://github.com/giba0/buddy-for-opentodo/issues/new/choose) which desktop you use.
 
 ## I cannot connect
 
@@ -49,4 +49,4 @@ On GNOME you may need an extension for status icons. On Windows look behind the 
 
 ## Report a problem
 
-[Open an issue](https://github.com/giba0/open-todo-desktop/issues/new/choose) with your operating system and version, the app version, your desktop environment and X11 or Wayland on Linux, and the steps. **Remove tokens, server addresses, and personal task text** from logs and screenshots.
+[Open an issue](https://github.com/giba0/buddy-for-opentodo/issues/new/choose) with your operating system and version, the app version, your desktop environment and X11 or Wayland on Linux, and the steps. **Remove tokens, server addresses, and personal task text** from logs and screenshots.

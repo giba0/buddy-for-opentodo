@@ -86,12 +86,13 @@ pub async fn connect(input: &str, token: &str) -> Result<ConnectionResult, Strin
     let account = AccountInfo::from_json(&body).map_err(str::to_owned)?;
     if account.encryption.enabled {
         return Err(
-            "End-to-end encrypted accounts are not supported by this companion yet. Use the OpenTodo PWA.".into(),
+            "End-to-end encrypted accounts are not supported by Buddy yet. Use the OpenTodo PWA."
+                .into(),
         );
     }
     if account.auth.scope != "full" {
         return Err(
-            "This companion needs an API token with full access. Create one in OpenTodo settings and try again.".into(),
+            "Buddy needs an API token with full access. Create one in OpenTodo settings and try again.".into(),
         );
     }
     save_token(origin.as_str(), &account.user.id, token)?;
@@ -162,10 +163,10 @@ pub fn restore_account() -> AccountRestoreResult {
         return AccountRestoreResult::NeedsReconnect {
             server_url: origin.as_str().to_owned(),
             message: if encrypted {
-                "This companion does not support end-to-end encrypted accounts yet. Use the OpenTodo PWA.".into()
-            } else {
-                "This companion needs a full-access API token. Reconnect with a full-access token."
+                "Buddy does not support end-to-end encrypted accounts yet. Use the OpenTodo PWA."
                     .into()
+            } else {
+                "Buddy needs a full-access API token. Reconnect with a full-access token.".into()
             },
         };
     }

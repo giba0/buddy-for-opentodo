@@ -7,11 +7,11 @@
 **Your keyboard-first desktop companion for OpenTodo.**<br>
 Capture a task from any app, plan your day, and get back to work.
 
-[![CI](https://github.com/giba0/open-todo-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/giba0/open-todo-desktop/actions/workflows/ci.yml)
-[![Latest preview](https://img.shields.io/github/v/release/giba0/open-todo-desktop?include_prereleases&label=preview)](https://github.com/giba0/open-todo-desktop/releases/latest)
+[![CI](https://github.com/giba0/buddy-for-opentodo/actions/workflows/ci.yml/badge.svg)](https://github.com/giba0/buddy-for-opentodo/actions/workflows/ci.yml)
+[![Latest preview](https://img.shields.io/github/v/release/giba0/buddy-for-opentodo?include_prereleases&label=preview)](https://github.com/giba0/buddy-for-opentodo/releases/latest)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-informational)
 
-[Download](https://github.com/giba0/open-todo-desktop/releases/latest) · [User guide](guide/README.md) · [Keyboard](guide/keyboard.md) · [Troubleshooting](guide/troubleshooting.md)
+[Download](https://github.com/giba0/buddy-for-opentodo/releases/latest) · [User guide](guide/README.md) · [Keyboard](guide/keyboard.md) · [Troubleshooting](guide/troubleshooting.md)
 
 <img src="guide/images/today.png" alt="The Planner showing overdue and today's tasks with a running timer" width="860">
 
@@ -56,7 +56,7 @@ Capture a task from any app, plan your day, and get back to work.
 
 ## Get started
 
-1. **Download** the installer for your system from the [latest release](https://github.com/giba0/open-todo-desktop/releases/latest).
+1. **Download** the installer for your system from the [latest release](https://github.com/giba0/buddy-for-opentodo/releases/latest).
 
    | System | File |
    | --- | --- |
@@ -98,7 +98,7 @@ An early preview. The `v0.3.0-alpha.1` installers still carry the earlier name, 
 | Windows | Built and checked by CI, not yet confirmed on real machines |
 | Linux | Built and checked by CI, not yet confirmed on real machines; behaviour may differ between X11 and Wayland |
 
-[Reports from Windows and Linux](https://github.com/giba0/open-todo-desktop/issues/new/choose) are especially welcome.
+[Reports from Windows and Linux](https://github.com/giba0/buddy-for-opentodo/issues/new/choose) are especially welcome.
 
 ## Documentation
 
@@ -127,4 +127,4 @@ Built with [Tauri 2](https://tauri.app), Rust, React, and TypeScript. See [Contr
 
 A licence for the project's own code **has not been chosen yet**. Until it is, no permission to copy, modify, or redistribute that code is granted beyond what GitHub's terms allow.
 
-The application icon is derived from OpenTodo and has [its own notice](src-tauri/icons/LICENSE-OpenTodo.txt). Earlier installers (`v0.1.0-alpha.9` and before) bundled the OpenTodo web client; that source, under AGPL-3.0-only with its notices, remains in the [`v0.1.0-alpha.9` tag](https://github.com/giba0/open-todo-desktop/tree/v0.1.0-alpha.9). The companion does not contain it.
+The application icon is derived from OpenTodo and has [its own notice](src-tauri/icons/LICENSE-OpenTodo.txt). Earlier installers (`v0.1.0-alpha.9` and before) bundled the OpenTodo web client; that source, under AGPL-3.0-only with its notices, remains in the [`v0.1.0-alpha.9` tag](https://github.com/giba0/buddy-for-opentodo/tree/v0.1.0-alpha.9). The companion does not contain it.

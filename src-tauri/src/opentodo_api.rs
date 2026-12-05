@@ -949,7 +949,7 @@ async fn create_reminder(
                 .ok_or_else(|| "The parser returned an invalid reminder time.".to_owned())?;
             body["fire_at"] = json!(local_time_to_unix_millis(date, time)?);
         }
-        _ => return Err("This reminder type is not supported by the companion.".into()),
+        _ => return Err("This reminder type is not supported by Buddy.".into()),
     }
     send_json(
         client

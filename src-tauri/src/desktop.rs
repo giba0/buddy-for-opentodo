@@ -51,7 +51,7 @@ const CAPTURE_SHORTCUT_FILE: &str = "quick-capture-shortcut.txt";
 const SHOW_MAIN_SHORTCUT_FILE: &str = "show-main-window-shortcut.txt";
 const SEARCH_COMPLETED_FILE: &str = "search-completed.txt";
 const CAPTURE_ACTIVATION_SCRIPT: &str =
-    "window.dispatchEvent(new Event('opentodo-desktop-activate-capture'));";
+    "window.dispatchEvent(new Event('buddy-for-opentodo-activate-capture'));";
 
 pub struct DesktopState {
     server_origin: Mutex<Option<Url>>,
@@ -657,7 +657,7 @@ pub fn show_capture_window(app: &AppHandle) {
             .skip_taskbar(true)
             .visible(false)
             .center()
-            .initialization_script("window.__OPEN_TODO_DESKTOP_CAPTURE__ = true;")
+            .initialization_script("window.__BUDDY_CAPTURE__ = true;")
             .build();
 
     match result {

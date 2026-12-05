@@ -296,7 +296,7 @@ fn render(app: &AppHandle) {
             }
             (Some(window), false) => {
                 let _ =
-                    window.eval("window.dispatchEvent(new Event('opentodo-desktop-reminders'));");
+                    window.eval("window.dispatchEvent(new Event('buddy-for-opentodo-reminders'));");
             }
             (None, false) => {
                 if let Err(error) = create(&handle) {
@@ -325,7 +325,7 @@ fn create(app: &AppHandle) -> Result<(), String> {
         .focused(false)
         .accept_first_mouse(true)
         .visible(false)
-        .initialization_script("window.__OPEN_TODO_DESKTOP_REMINDER__ = true;");
+        .initialization_script("window.__BUDDY_REMINDER__ = true;");
     // A reminder must not take the keyboard from whatever is being typed.
     #[cfg(not(target_os = "macos"))]
     let builder = builder.focusable(false);

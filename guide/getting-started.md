@@ -12,7 +12,7 @@ You need:
 
 ## Install
 
-Download a file from the [latest release](https://github.com/giba0/open-todo-desktop/releases/latest). Only download from that page.
+Download a file from the [latest release](https://github.com/giba0/buddy-for-opentodo/releases/latest). Only download from that page.
 
 ### macOS
 

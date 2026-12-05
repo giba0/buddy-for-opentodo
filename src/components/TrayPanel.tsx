@@ -117,11 +117,11 @@ export function TrayPanel() {
       load();
     };
     activate();
-    window.addEventListener("opentodo-desktop-activate-tray", activate);
-    window.addEventListener("opentodo-desktop-tray-updated", load);
+    window.addEventListener("buddy-for-opentodo-activate-tray", activate);
+    window.addEventListener("buddy-for-opentodo-tray-updated", load);
     return () => {
-      window.removeEventListener("opentodo-desktop-activate-tray", activate);
-      window.removeEventListener("opentodo-desktop-tray-updated", load);
+      window.removeEventListener("buddy-for-opentodo-activate-tray", activate);
+      window.removeEventListener("buddy-for-opentodo-tray-updated", load);
     };
   }, [load]);
 

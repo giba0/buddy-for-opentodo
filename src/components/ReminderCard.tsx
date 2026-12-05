@@ -50,8 +50,8 @@ export function ReminderCard() {
     document.documentElement.classList.add("capture-mode");
     document.body.classList.add("capture-mode");
     load();
-    window.addEventListener("opentodo-desktop-reminders", load);
-    return () => window.removeEventListener("opentodo-desktop-reminders", load);
+    window.addEventListener("buddy-for-opentodo-reminders", load);
+    return () => window.removeEventListener("buddy-for-opentodo-reminders", load);
   }, [load]);
 
   // The window appears once the card has been drawn and measured.
