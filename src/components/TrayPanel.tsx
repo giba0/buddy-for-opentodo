@@ -294,7 +294,7 @@ export function TrayPanel() {
           <button type="button" className="tray-icon-button" aria-label="Settings" title={`Settings (${MOD_KEY},)`} onClick={() => perform({ type: "settings" })}>
             <Icon path="M3.500 6h6M14 6h2.500M3.500 14h2.500M10.500 14h6M11.800 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM8.200 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" />
           </button>
-          <button type="button" className="tray-icon-button" aria-label="Quit OpenTodo Desktop" title="Quit" onClick={() => perform({ type: "quit" })}>
+          <button type="button" className="tray-icon-button" aria-label="Quit Buddy" title="Quit" onClick={() => perform({ type: "quit" })}>
             <Icon path="M10 3v7M6.200 5.600a6 6 0 1 0 7.600 0" />
           </button>
         </footer>

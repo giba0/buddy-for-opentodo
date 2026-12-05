@@ -32,8 +32,8 @@ The app lives in the notification area. Windows may hide the icon behind the **^
 ### Linux
 
 - **AppImage:** `chmod +x OpenTodo*_amd64.AppImage`, then run it.
-- **Debian and Ubuntu:** `sudo apt install ./OpenTodo*_amd64.deb`
-- **Fedora and similar:** `sudo dnf install ./OpenTodo*.x86_64.rpm`
+- **Debian and Ubuntu:** `sudo apt install ./*OpenTodo*_amd64.deb`
+- **Fedora and similar:** `sudo dnf install ./*OpenTodo*.x86_64.rpm`
 
 The tray icon needs a desktop environment with status icon support. Some, such as GNOME, need an extension for it. A token is stored through your desktop's secret service, so a keyring must be available.
 
@@ -68,6 +68,10 @@ If the shortcut does nothing, another app may be using it: choose a different on
 ## Upgrade
 
 Quit the app and install the new version over it. Your account and settings are kept.
+
+### Coming from OpenTodo Desktop
+
+Previews up to `v0.3.0-alpha.1` were named **OpenTodo Desktop**. Because the name changed, Buddy can be installed beside the old app instead of replacing it. Quit and uninstall OpenTodo Desktop, then install Buddy. The app identifier is unchanged, so your account and settings are meant to carry over; if the uninstaller offers to delete application data, leave that off.
 
 Coming from `v0.1.0-alpha.9` or earlier? That was a different application containing the whole web client. Its unsynchronized data is **not** imported. Confirm that your changes reached the server before removing it.
 

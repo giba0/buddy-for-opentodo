@@ -902,7 +902,7 @@ export function QuickAddPalette() {
           if (event.target === event.currentTarget) void dismiss();
         }}
       >
-        <section className="floating-page" key="page" ref={cardRef} aria-label="OpenTodo companion">
+        <section className="floating-page" key="page" ref={cardRef} aria-label="Buddy for OpenTodo">
           {page === "planner" ? (
             <Planner
               initialView={plannerView.current}

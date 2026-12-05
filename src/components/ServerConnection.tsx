@@ -38,7 +38,7 @@ export function ServerConnection({ onConnected }: { onConnected: () => void }) {
       <section className="setup-card" aria-labelledby="setup-title">
         <div className="setup-brand">
           <span className="setup-mark" aria-hidden="true">✓</span>
-          <span>OPENTODO COMPANION</span>
+          <span>BUDDY FOR OPENTODO</span>
           <span className="setup-unofficial">UNOFFICIAL</span>
         </div>
         <header className="page-header">

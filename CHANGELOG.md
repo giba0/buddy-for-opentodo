@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Changed
+
+- The app is now called Buddy for OpenTodo and has its own icon and menu bar icon. The app identifier is unchanged. Because the product name changed, the next installer can sit beside an older OpenTodo Desktop installation; uninstall the old one first.
+
 ### Added
 
 - A user guide with screenshots and short recordings, a rewritten README, security, support, and conduct documents, and issue and pull request templates.

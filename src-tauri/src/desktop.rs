@@ -366,7 +366,7 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     let open_item = MenuItem::with_id(app, "open-pwa", "Open OpenTodo", true, None::<&str>)?;
     let settings_item =
         MenuItem::with_id(app, "desktop-settings", "Settings…", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit", "Quit OpenTodo Desktop", true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", "Quit Buddy", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
         &[
@@ -383,7 +383,7 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     )?;
 
     let tray = TrayIconBuilder::with_id("main-tray")
-        .tooltip("OpenTodo Companion (Unofficial)")
+        .tooltip("Buddy for OpenTodo (Unofficial)")
         .menu(&menu);
 
     // A left click opens the task panel; the menu stays on the right button.

@@ -2,9 +2,9 @@
 
 <img src="src-tauri/icons/128x128.png" alt="" width="84">
 
-# OpenTodo Desktop
+# Buddy for OpenTodo
 
-**A keyboard-first desktop companion for OpenTodo.**<br>
+**Your keyboard-first desktop companion for OpenTodo.**<br>
 Capture a task from any app, plan your day, and get back to work.
 
 [![CI](https://github.com/giba0/open-todo-desktop/actions/workflows/ci.yml/badge.svg)](https://github.com/giba0/open-todo-desktop/actions/workflows/ci.yml)
@@ -17,7 +17,7 @@ Capture a task from any app, plan your day, and get back to work.
 
 </div>
 
-> **Unofficial community project.** OpenTodo Desktop is not made, maintained, sponsored, or endorsed by [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) or its maintainers, and is not affiliated with them. We built it because we love OpenTodo.
+> **Unofficial community project.** Buddy is not made, maintained, sponsored, or endorsed by [OpenTodo](https://github.com/OpenTodoApp/OpenTodo) or its maintainers, and is not affiliated with them. We built it because we love OpenTodo.
 
 ## Why a companion
 
@@ -90,7 +90,7 @@ End-to-end encrypted accounts are not supported. Use the OpenTodo PWA for those.
 
 ## Project status
 
-An early preview, `v0.3.0-alpha.1`.
+An early preview. The `v0.3.0-alpha.1` installers still carry the earlier name, OpenTodo Desktop, and its icon; Buddy arrives with the next preview.
 
 | Platform | Status |
 | --- | --- |

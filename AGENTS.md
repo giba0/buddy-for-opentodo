@@ -4,7 +4,7 @@
 
 Build an independent community OpenTodo desktop companion for macOS, Linux, and Windows with Tauri 2. A small local React/TypeScript interface provides one floating window with Quick Add, the Planner, preferences, and account setup. Rust owns native window lifecycle, the system tray, global shortcuts, secure credential access, and direct HTTPS API calls. The official OpenTodo server parses and stores tasks; the full task workspace remains in the user's browser or installed PWA, apart from the bounded views approved below. Android and iOS are a separate future phase.
 
-The owner approved this REST-only companion direction on 2026-12-04. Companion previews start at `v0.2.0-alpha.1`; the alpha.9 and earlier assets contain the earlier full-client architecture and must not be described as the companion. The public product name and project-wide license for original shell code remain undecided. Never imply official OpenTodo affiliation.
+The owner approved this REST-only companion direction on 2026-12-04. Companion previews start at `v0.2.0-alpha.1`; the alpha.9 and earlier assets contain the earlier full-client architecture and must not be described as the companion. The owner chose the public product name **Buddy for OpenTodo** (short form: Buddy) and its icon on 2026-12-05. The app identifier, credential-store service names, internal crate and package names, and the repository name are unchanged. The project-wide license for original shell code remains undecided. Never imply official OpenTodo affiliation.
 
 ## Language
 
@@ -36,7 +36,7 @@ The owner approved this REST-only companion direction on 2026-12-04. Companion p
 - Owner-approved on 2026-12-04: while it runs, the companion shows due time reminders in its own card, which must not take keyboard focus, and writes only the chosen answer (done, snooze, dismiss, timer). It keeps no reminder store. Operating-system notifications, location reminders, and delivery while the process is not running are not provided. Do not claim that external-browser notifications can be intercepted by the companion.
 - Global Quick Add is a dedicated floating Tauri window. A tray action or registered shortcut opens the requested page directly, without an intermediate screen. macOS AppKit operations run on the main thread. Windows, Linux X11, and Wayland behavior require platform-specific validation.
 - Release automation builds and publishes prereleases only when an authorized SemVer tag is pushed. macOS remains the primary runtime-validation platform; Windows/Linux builds do not prove their runtime behavior.
-- Proposed: project-wide license for original desktop-shell code, public product name, minimum supported OpenTodo server version, exact native plugin set, numerical performance budgets, and signing identity. Do not silently convert a proposal into an accepted decision.
+- Proposed: project-wide license for original desktop-shell code, minimum supported OpenTodo server version, exact native plugin set, numerical performance budgets, and signing identity. Do not silently convert a proposal into an accepted decision.
 - Use sequential MADR records in `docs/`; preserve accepted history and supersede decisions explicitly. Do not reopen Tauri without new material evidence.
 
 ## Engineering boundaries

@@ -197,7 +197,7 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
       <section className="preferences-card" aria-labelledby="preferences-title">
         <header className="preferences-header">
           <div>
-            <p className="preferences-eyebrow">OPENTODO COMPANION</p>
+            <p className="preferences-eyebrow">BUDDY FOR OPENTODO</p>
             <h1 id="preferences-title">Settings</h1>
           </div>
         </header>

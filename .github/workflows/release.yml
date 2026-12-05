@@ -137,9 +137,9 @@ jobs:
           APPLE_SIGNING_IDENTITY: ${{ startsWith(matrix.platform, 'macos-') && '-' || '' }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: OpenTodo Desktop ${{ github.ref_name }}
+          releaseName: Buddy for OpenTodo ${{ github.ref_name }}
           releaseBody: |
-            This is an early preview of an unofficial OpenTodo Desktop companion. We built it because we love OpenTodo; it is not affiliated with or endorsed by OpenTodo or its maintainers.
+            This is an early preview of Buddy for OpenTodo, an unofficial companion. We built it because we love OpenTodo; it is not affiliated with or endorsed by OpenTodo or its maintainers.
 
             It offers Quick Add, task search and editing, timers, reminders while it runs, and a keyboard-first Planner; see `CHANGELOG.md` for what changed. This companion uses OpenTodo's official Quick Add parser and REST API. It does not bundle the OpenTodo web frontend; the full task workspace remains in the OpenTodo PWA. See `src-tauri/icons/LICENSE-OpenTodo.txt` for the icon notice. The project-wide license for original desktop-shell code has not yet been decided.
 
