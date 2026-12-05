@@ -16,7 +16,7 @@ This is a volunteer project, so no response time is promised. You will be credit
 
 In scope: this application, for example exposure of the API token, requests sent to an unintended server, or content from the server running code in the app.
 
-Problems in the OpenTodo server or web app belong to [OpenTodo](https://github.com/OpenTodoApp/OpenTodo).
+Problems in the OpenTodo server or web app belong to [OpenTodo](https://open-todo.app/).
 
 ## What users should know
 
