@@ -1,10 +1,11 @@
 [package]
-name = "opentodo-desktop"
+name = "buddy-for-opentodo"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [lib]
-name = "open_todo_foundation_lib"
+name = "buddy_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

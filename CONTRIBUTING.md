@@ -1,5 +1,9 @@
 # Contributing
 
+Thank you for helping. Bug reports, platform reports from Windows and Linux, documentation fixes, and code are all welcome. Please read the [code of conduct](CODE_OF_CONDUCT.md). For anything larger than a small fix, open an issue first.
+
+The project's own code and documentation are under the [MIT licence](LICENSE); contributions are accepted under the same licence. The icons are the exception and stay under AGPL-3.0.
+
 ## Workflow
 
 Work from a focused branch such as `feat/quick-capture-polish` or `fix/tray-menu`. Inspect the checkout before editing. Keep unrelated work intact. `main` is the integration branch. GitHub Actions CI is configured; branch protection may not be enabled.
@@ -10,6 +14,8 @@ All authored artifacts, commit messages, PR titles, and descriptions must be in 
 
 ## Local development
 
+You need Node.js 24 (the version CI uses), the Rust toolchain named in `rust-toolchain.toml`, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system.
+
 Install the companion's locked frontend dependency tree from a clean checkout, then start the native Tauri app:
 
 ```sh
@@ -18,6 +24,29 @@ npm run tauri -- dev
 ```
 
 Never commit `node_modules`, generated build output, credentials, API tokens, or personal task data. The earlier full-client source remains in the `v0.1.0-alpha.9` tag.
+
+Checks to run before a pull request:
+
+```sh
+npm run check
+npm test
+npm run build
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+```
+
+## Documentation and pictures
+
+User documentation lives in `README.md` and `guide/`. The pictures and recordings are generated from the built interface with invented data, on macOS, with `ffmpeg` for the recordings:
+
+```sh
+npm run build
+python3 tools/screenshots/capture.py              # everything
+python3 tools/screenshots/capture.py today tray   # only some
+```
+
+The scenes and the invented data are in `tools/screenshots/mock.js`. Never publish a picture that contains real tasks, names, server addresses, or tokens.
 
 ## Commits
 

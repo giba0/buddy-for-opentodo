@@ -4,9 +4,28 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.4.0-alpha.1] - 2026-12-05
+
+The companion is now Buddy for OpenTodo.
+
+### Upgrade notes
+
+- Buddy is installed as a new application with a new identifier, `io.github.giba0.buddy`. Uninstall OpenTodo Desktop, install Buddy, connect your server again, and set your shortcuts and preferences. Nothing is lost on the server.
+- Windows and Linux have not been runtime-validated by the project owner. Please report what you find.
+
+### Changed
+
+- New name, **Buddy for OpenTodo**, with its own application icon and menu bar icon. The executable, package, and repository are `buddy-for-opentodo`.
+
+### Added
+
+- The MIT license for the project's own code and documentation. The icons stay under AGPL-3.0.
+- A user guide with screenshots and short recordings, a rewritten README, security, support, and conduct documents, and issue and pull request templates.
+
 ### Removed
 
 - The archived OpenTodo v1.13.3 source, the unused synchronization and storage crates, and the third-party notices file. The earlier source remains in the `v0.1.0-alpha.9` tag.
+- The installers of earlier previews were withdrawn from the releases page. Their tags remain.
 
 ## [0.3.0-alpha.1] - 2026-12-04
 

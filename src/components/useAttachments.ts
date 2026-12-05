@@ -127,10 +127,10 @@ export function useAttachments(options: Options) {
       })();
     };
     window.addEventListener("paste", handlePaste, true);
-    window.addEventListener("opentodo-desktop-files", handleDrop);
+    window.addEventListener("buddy-for-opentodo-files", handleDrop);
     return () => {
       window.removeEventListener("paste", handlePaste, true);
-      window.removeEventListener("opentodo-desktop-files", handleDrop);
+      window.removeEventListener("buddy-for-opentodo-files", handleDrop);
     };
   }, [addFiles, options.active]);
 

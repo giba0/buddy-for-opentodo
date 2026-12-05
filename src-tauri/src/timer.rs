@@ -15,7 +15,7 @@ const POLL: Duration = Duration::from_secs(60);
 const MIN_GAP: Duration = Duration::from_secs(1);
 const MAX_TITLE_CHARS: usize = 24;
 const HIDDEN_FILE: &str = "timer-in-tray.txt";
-const TOOLTIP: &str = "OpenTodo Companion (Unofficial)";
+const TOOLTIP: &str = "Buddy for OpenTodo (Unofficial)";
 
 #[derive(Default)]
 pub struct Timer {

@@ -112,9 +112,9 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
     const refocus = () => {
       if (autoFocus) requestAnimationFrame(() => view.focus());
     };
-    window.addEventListener("opentodo-desktop-activate-capture", refocus);
+    window.addEventListener("buddy-for-opentodo-activate-capture", refocus);
     return () => {
-      window.removeEventListener("opentodo-desktop-activate-capture", refocus);
+      window.removeEventListener("buddy-for-opentodo-activate-capture", refocus);
       viewRef.current = null;
       handle.current = null;
       view.destroy();

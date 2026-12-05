@@ -1,0 +1,228 @@
+// Stands in for the native side while documentation screenshots are rendered.
+// Every task, project, and address below is invented.
+const scene = location.hash.slice(1);
+const video = scene.startsWith("video-") ? scene.slice(6) : null;
+if (scene === "tray") window.__BUDDY_TRAY__ = true;
+else if (scene === "reminder") window.__BUDDY_REMINDER__ = true;
+else window.__BUDDY_CAPTURE__ = true;
+
+const pad = (n) => String(n).padStart(2, "0");
+const day = (offset) => {
+  const d = new Date();
+  d.setDate(d.getDate() + offset);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+const work = { project: "Work", projectColor: "#3b82f6" };
+const home = { project: "Home", projectColor: "#16a34a" };
+const base = { time: null, due: null, deadline: null, recurring: false, subtask: false, hasDescription: false, completed: false, project: null, projectColor: null, labels: [], estimate: null, priority: 4 };
+const row = (id, title, offset, extra = {}) => {
+  const date = offset === null ? null : day(offset);
+  return { ...base, id, title, date, due: date ? date + (extra.time ? ` ${extra.time}` : "") : null, ...extra };
+};
+const suggestions = {
+  projects: [{ id: "p1", name: "Work", parentId: null, color: "#3b82f6" }, { id: "p2", name: "Home", parentId: null, color: "#16a34a" }],
+  labels: [{ id: "l1", name: "meeting", color: "#f59e0b" }, { id: "l2", name: "team", color: "#10b981" }, { id: "l3", name: "research", color: "#8b5cf6" }],
+};
+const timer = { taskId: "d", title: "Plan the sprint", startedAt: Date.now() - 1145000, plannedEndAt: null };
+const planner = {
+  today: day(0), plannedMinutes: 195, upcomingTotal: 5, inboxTotal: 3, suggestions, timer,
+  earlier: [
+    row("a", "Compare the hosting options and their running costs", -3, { ...work, priority: 1, estimate: 60, hasDescription: true, labels: [{ name: "research", color: "#8b5cf6" }] }),
+    row("b", "Water the plants", -1, { ...home, recurring: true, priority: 2, estimate: 15 }),
+  ],
+  dueToday: [
+    row("d", "Plan the sprint", 0, { ...work, time: "09:00", priority: 2, estimate: 45, labels: [{ name: "meeting", color: "#f59e0b" }, { name: "team", color: "#10b981" }] }),
+    row("e", "Review the release notes", 0, { ...work, priority: 3, deadline: day(10) }),
+    row("c", "Book the train tickets", 0, { ...home, time: "17:30", estimate: 30 }),
+  ],
+  done: [row("f", "Reply to the vendor", 0, { ...work, completed: true })],
+  upcoming: [
+    row("g", "Draft the proposal", 1, { ...work, time: "10:00", estimate: 90, priority: 2 }),
+    row("h", "Water the plants", 1, { ...home, recurring: true }),
+    row("i", "Dentist appointment", 4, { ...home, time: "14:30" }),
+    row("j", "Prepare the demo", 4, { ...work, deadline: day(12), labels: [{ name: "team", color: "#10b981" }] }),
+    row("k", "Renew the domain", 20, work),
+  ],
+  inbox: [
+    row("l", "Read the article about local-first software", null),
+    row("m", "Idea: a weekly review checklist", null, { hasDescription: true, priority: 3 }),
+    row("n", "Ask about the new keyboard", null),
+  ],
+};
+const task = {
+  id: "d", title: "Plan the sprint", descriptionEditable: true, bodyVersion: "1", completed: false,
+  description: "## Agenda\n\n- Review what shipped\n- Choose the **next** goals\n- Assign owners\n\nNotes live right here, in Markdown.",
+  due: `${day(0)} 09:00`, deadline: day(10), priority: 2, projectId: "p1", labelIds: ["l1", "l2"], recurrence: null, subtask: false,
+};
+const trayRow = ({ id, title, priority, date, time, recurring, project, projectColor }) => ({ id, title, priority, date, time, recurring, project, projectColor });
+const chips = (line) => [["due", "friday 10:00"], ["project", "#Work"], ["label", "@team"], ["priority", "p2"]]
+  .filter(([, word]) => line.includes(word))
+  .map(([kind, word]) => ({ kind, text: word, start: line.indexOf(word), end: line.indexOf(word) + word.length }));
+
+let asked = false;
+const lists = () => [planner.earlier, planner.dueToday, planner.done, planner.upcoming, planner.inbox];
+const find = (id) => lists().flat().find((entry) => entry.id === id);
+const take = (id) => lists().forEach((list) => { const at = list.findIndex((entry) => entry.id === id); if (at >= 0) list.splice(at, 1); });
+const taskFor = (id) => {
+  const found = find(id);
+  if (!found || id === task.id) return structuredClone(task);
+  return { ...task, id, title: found.title, description: "", due: found.due, deadline: found.deadline, priority: found.priority, projectId: found.project === "Home" ? "p2" : found.project ? "p1" : null, labelIds: [] };
+};
+const complete = (id, completed) => {
+  const found = find(id);
+  if (found && completed) { take(id); planner.done.push({ ...found, completed: true }); }
+  return { ...taskFor(id), completed };
+};
+const update = (id, change) => {
+  const found = find(id);
+  if (found && change?.field === "priority") found.priority = change.value;
+  if (found && change?.field === "project") {
+    const project = suggestions.projects.find((entry) => entry.id === change.id);
+    found.project = project?.name ?? null;
+    found.projectColor = project?.color ?? null;
+  }
+  if (found && change?.field === "dueDate") {
+    take(id);
+    planner.upcoming.unshift({ ...found, date: day(3), due: day(3) });
+  }
+  return taskFor(id);
+};
+const page = { "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
+
+window.__TAURI_INTERNALS__ = {
+  invoke: async (command, args) => {
+    switch (command) {
+      case "take_requested_page": if (asked) return null; asked = true; return page;
+      case "take_requested_task": return null;
+      case "capture_account_connected": return scene !== "connect";
+      case "capture_suggestions": return structuredClone(suggestions);
+      case "capture_timer": return null;
+      case "preview_quick_add": return { title: "Prepare the demo", chips: chips(args.line), fields: {}, unmatched: [] };
+      case "planner_load": return structuredClone(planner);
+      case "get_task": return taskFor(args.taskId);
+      case "create_quick_add": return { id: "z", title: "Prepare the demo", warnings: [] };
+      case "set_task_completed": return { applied: true, task: complete(args.taskId, args.completed ?? true) };
+      case "update_task": return update(args.taskId, args.change ?? args.edit);
+      case "task_timer": return true;
+      case "load_search_index": return 42;
+      case "search_tasks": return [
+        { id: "j", title: "Prepare the demo", completed: false, due: day(4), priority: 4, projectId: "p1" },
+        { id: "o", title: "Record a short demo video", completed: false, due: day(6), priority: 2, projectId: "p1" },
+        { id: "q", title: "Send the demo link to the team", completed: false, due: null, priority: 3, projectId: "p1" },
+      ];
+      case "get_account_status": return { serverOrigin: "https://todo.example.com", scope: "full", encrypted: false };
+      case "get_saved_server_url": return "";
+      case "get_capture_shortcut": return navigator.platform.includes("Mac") ? "shift+super+Space" : "shift+control+Space";
+      case "get_show_main_shortcut": return "alt+super+KeyO";
+      case "get_tray_refresh": return 5;
+      case "get_search_completed": return false;
+      case "get_timer_in_tray": case "get_reminders_enabled": return true;
+      case "tray_panel_data": return {
+        enabled: true, connected: true, failed: false, updated: "09:20", shortcut: "shift+super+Space", timer,
+        overdue: planner.earlier.map(trayRow), today: planner.dueToday.map(trayRow),
+        overdueTotal: planner.earlier.length, todayTotal: planner.dueToday.length,
+      };
+      case "reminder_data": return {
+        waiting: 1,
+        card: { id: "r1", title: "Book the train tickets", fireAt: new Date().setHours(17, 0, 0, 0), due: `${day(0)} 17:30`, priority: 2, recurring: false, project: "Home", projectColor: "#16a34a" },
+      };
+      default: return null;
+    }
+  },
+};
+
+// Offscreen views do not advance animations.
+const settle = () => document.getAnimations().forEach((animation) => { try { animation.finish(); } catch { animation.cancel(); } });
+setInterval(settle, 400);
+
+const focused = () => (document.activeElement && document.activeElement !== document.body ? document.activeElement : document.querySelector("input:not([type=file]):not([disabled])") ?? document.body);
+const type = (text) => {
+  const field = focused();
+  field.focus();
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(field, text);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+};
+const press = (key) => focused().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+// A failed step is drawn on the picture, so it cannot go unnoticed.
+window.addEventListener("unhandledrejection", (event) => window.dispatchEvent(new ErrorEvent("error", { message: String(event.reason) })));
+window.addEventListener("error", (event) => {
+  const note = document.createElement("pre");
+  note.style.cssText = "position:fixed;left:0;bottom:0;margin:0;background:#fee;color:#900;font:11px monospace";
+  note.textContent = String(event.message);
+  document.documentElement.appendChild(note);
+});
+// Recordings: each step names the key it shows, then presses it.
+const caption = (text) => {
+  let note = document.getElementById("caption");
+  if (!note) {
+    note = document.createElement("div");
+    note.id = "caption";
+    note.style.cssText = "position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:9999;padding:9px 18px;border-radius:999px;background:#0f172aee;color:#fff;font:600 15px -apple-system,sans-serif;white-space:nowrap;box-shadow:0 6px 24px #0006";
+    document.documentElement.appendChild(note);
+  }
+  note.textContent = text;
+};
+const chord = (key, extra = {}) => focused().dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...extra }));
+async function record(name) {
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const write = async (text, prefix = "") => {
+    // Pickers and fields can take a moment to appear and take focus.
+    for (let tries = 0; tries < 80 && document.activeElement?.tagName !== "INPUT"; tries += 1) await wait(100);
+    for (let length = 1; length <= text.length; length += 1) {
+      type(prefix + text.slice(0, length));
+      await wait(70);
+    }
+  };
+  const key = async (name, text, extra, pause = 1100) => { caption(text); await wait(450); chord(name, extra); await wait(pause); };
+  if (name === "capture") {
+    focused().focus();
+    caption("Type a task in plain words"); await wait(900);
+    await write("Prepare the demo friday 10:00 #Work @team p2"); await wait(1600);
+    caption("Enter adds it to OpenTodo"); await wait(900);
+    document.querySelector("form").requestSubmit(); await wait(1900);
+  }
+  if (name === "find") {
+    focused().focus();
+    caption("Type > to see the commands"); await wait(700);
+    await write(">"); await wait(1500);
+    caption(">f finds a task"); await write("f", ">"); await wait(700);
+    chord("Enter"); await wait(900);
+    await write("demo"); await wait(1800);
+    await key("ArrowDown", "Arrows choose a result", {}, 900);
+    await key("ArrowUp", "Arrows choose a result", {}, 1200);
+  }
+  if (name === "planner") {
+    caption("The Planner, from the keyboard"); await wait(1400);
+    await key("j", "j moves down");
+    await key("j", "j moves down");
+    await key("c", "c completes the task", {}, 1700);
+    await key("g", "g then u: Upcoming", {}, 500); chord("u"); await wait(1700);
+    await key("g", "g then i: Inbox", {}, 500); chord("i"); await wait(1700);
+    await key("g", "g then t: Today", {}, 500); chord("t"); await wait(1400);
+    await key("?", "? lists every key", {}, 2400);
+  }
+  if (name === "edit") {
+    caption("Edit without the mouse"); await wait(1400);
+    await key("3", "1–4 set the priority", {}, 1600);
+    await key("m", "m moves it to a project");
+    await write("hom"); await wait(900);
+    await key("Enter", "Enter chooses", {}, 1700);
+    await key("s", "s schedules it");
+    await write("next monday"); await wait(900);
+    await key("Enter", "Dates can be typed in words", {}, 1900);
+    await key("Enter", "Enter opens a task", {}, 2400);
+    await key("Escape", "Esc goes back", {}, 1500);
+  }
+}
+if (video) setTimeout(() => record(video), 1600);
+const steps = {
+  quickadd: [() => type("Prepare the demo friday 10:00 #Work @team p2")],
+  commands: [() => type(">")],
+  search: [() => type(">f"), () => press("Enter"), () => type("demo")],
+  note: [() => type(">n"), () => press("Enter"), () => type("Ideas for the retrospective")],
+  upcoming: [() => press("g"), () => press("u")],
+  task: [() => press("Enter")],
+  keys: [() => press("?")],
+}[scene] ?? [];
+setTimeout(() => window.dispatchEvent(new Event("buddy-for-opentodo-activate-capture")), 200);
+steps.forEach((step, index) => setTimeout(step, 1000 + index * 700));

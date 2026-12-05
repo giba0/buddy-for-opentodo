@@ -17,9 +17,9 @@ export function useTimerMatches(active: boolean, query: string): SearchResult[] 
     if (!active) return;
     // Closing Quick Add releases the list, so it is read again on return.
     const again = () => setActivation((current) => current + 1);
-    window.addEventListener("opentodo-desktop-activate-capture", again);
+    window.addEventListener("buddy-for-opentodo-activate-capture", again);
     return () => {
-      window.removeEventListener("opentodo-desktop-activate-capture", again);
+      window.removeEventListener("buddy-for-opentodo-activate-capture", again);
       setLoadedAt(0);
       setFound({ query: "", results: NONE });
       void invoke("clear_search_index").catch(() => undefined);

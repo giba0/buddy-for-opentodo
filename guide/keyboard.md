@@ -1,0 +1,88 @@
+# Keyboard
+
+[User guide](README.md) · Next: [Timers, reminders, and tray](timers-reminders-tray.md)
+
+The companion follows the keys of the OpenTodo web app where it has the matching action. On Windows and Linux use **Ctrl** where this page says **⌘**. Single-key shortcuts never fire while you are typing.
+
+Press `?` in the Planner or on a task to see this list in the app.
+
+<img src="images/keys.png" alt="The shortcut list inside the Planner" width="860">
+
+## Anywhere on your computer
+
+| Keys | Action |
+| --- | --- |
+| **⌘⇧Space** (macOS) · **Ctrl+Shift+Space** | Quick Add |
+| **⌘⌥O** (macOS) · **Ctrl+Alt+O** | Open OpenTodo in your browser |
+
+Both can be changed in Settings.
+
+## Go to
+
+| Keys | Where |
+| --- | --- |
+| `g` `t` | Today |
+| `g` `u` | Upcoming |
+| `g` `i` | Inbox |
+| `g` `s` | Settings |
+
+## Tasks in a list
+
+| Keys | Action |
+| --- | --- |
+| `j` / `k` or **↓ ↑** | Move |
+| **Enter** | Open the task |
+| `c` | Complete or reopen |
+| `1`–`4` | Priority |
+| `s` | Schedule (do date) |
+| `d` | Deadline |
+| **⇧ L** | Labels |
+| `m` | Move to a project |
+| `y` | Start or stop the timer |
+| **F2** | Edit the title |
+| `q` | Add a task |
+| **⌘ K** | Find a task |
+| **⌘ Z** | Undo a completion |
+| **⌘ R** | Refresh |
+| **Esc** | Back to Quick Add |
+
+## On a task
+
+The same task keys work, plus:
+
+| Keys | Action |
+| --- | --- |
+| `+` | Add a deadline or a link |
+| **F2** | Edit the title |
+| **Enter** | Edit the description |
+| **⌘ Enter** | Save the text |
+| **⌘ O** | Open in OpenTodo |
+| **Esc** | Leave the field, then go back |
+
+## Pickers
+
+Type to filter, or write a date such as `next fri`. Arrows move, **Enter** chooses, **Esc** closes.
+
+## Quick Add
+
+| Keys | Action |
+| --- | --- |
+| **Enter** | Add |
+| **⌘ Enter** | Add and open |
+| **Shift Enter** | Description (then **⌘ Enter** adds, **⌘ Shift Enter** adds and opens) |
+| `>` | Commands |
+| **⌘ K** | Find a task |
+| **⌘ ⇧ P** | Pin the window |
+| **Esc** | Close |
+
+## Tray panel
+
+| Keys | Action |
+| --- | --- |
+| `j` / `k` or **↓ ↑** | Move |
+| **Enter** | Open the task |
+| `c` or **⌘ D** | Complete |
+| `y` or **⌘ T** | Start or stop the timer |
+| `q` or **⌘ N** | Add a task |
+| **⌘ ,** | Settings |
+| **Esc** | Close |

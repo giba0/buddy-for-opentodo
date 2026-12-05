@@ -76,8 +76,8 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, timed
       if (unsavedRef.current) setGeneration((current) => current + 1);
       else onExit();
     };
-    window.addEventListener("opentodo-desktop-activate-capture", reset);
-    return () => window.removeEventListener("opentodo-desktop-activate-capture", reset);
+    window.addEventListener("buddy-for-opentodo-activate-capture", reset);
+    return () => window.removeEventListener("buddy-for-opentodo-activate-capture", reset);
   }, [onExit]);
 
   useEffect(() => {

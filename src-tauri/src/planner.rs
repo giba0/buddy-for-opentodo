@@ -263,7 +263,7 @@ pub fn release(app: &AppHandle) {
 pub fn notify(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("capture") {
         if window.is_visible().unwrap_or(false) {
-            let _ = window.eval("window.dispatchEvent(new Event('opentodo-desktop-planner'));");
+            let _ = window.eval("window.dispatchEvent(new Event('buddy-for-opentodo-planner'));");
         }
     }
 }

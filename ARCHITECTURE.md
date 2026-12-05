@@ -1,6 +1,6 @@
 # Desktop Architecture
 
-OpenTodo Desktop is an independent Tauri 2 companion for macOS, Windows, and Linux. It provides a native floating capture surface and desktop shortcuts; the configured OpenTodo server remains the source of truth for tasks and synchronization. The full task workspace opens in the user's browser or installed PWA.
+Buddy for OpenTodo is an independent Tauri 2 companion for macOS, Windows, and Linux. It provides a native floating capture surface and desktop shortcuts; the configured OpenTodo server remains the source of truth for tasks and synchronization. The full task workspace opens in the user's browser or installed PWA.
 
 ## Runtime shape
 
@@ -72,4 +72,4 @@ macOS is the primary runtime-validation target. Windows and Linux build success 
 
 ## Licensing and branding
 
-OpenTodo Desktop is an unofficial community project and is not affiliated with or endorsed by OpenTodo or its maintainers. The OpenTodo-derived application icon has its own notice in [`src-tauri/icons/LICENSE-OpenTodo.txt`](src-tauri/icons/LICENSE-OpenTodo.txt). The project-wide license for original desktop-shell code remains undecided.
+Buddy for OpenTodo is an unofficial community project and is not affiliated with or endorsed by OpenTodo or its maintainers. The OpenTodo-derived application icon has its own notice in [`src-tauri/icons/LICENSE-OpenTodo.txt`](src-tauri/icons/LICENSE-OpenTodo.txt). The project's own code and documentation are under the [MIT license](LICENSE), which does not cover those icons.

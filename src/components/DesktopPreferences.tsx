@@ -197,7 +197,7 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
       <section className="preferences-card" aria-labelledby="preferences-title">
         <header className="preferences-header">
           <div>
-            <p className="preferences-eyebrow">OPENTODO COMPANION</p>
+            <p className="preferences-eyebrow">BUDDY FOR OPENTODO</p>
             <h1 id="preferences-title">Settings</h1>
           </div>
         </header>
@@ -240,7 +240,7 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
         <section className="shortcut-setting" aria-labelledby="reminder-setting-title">
           <div>
             <h2 id="reminder-setting-title">Reminders</h2>
-            <p>Shows a card when a reminder comes due while the companion is running. If OpenTodo in your browser also notifies you, you will hear of it twice.</p>
+            <p>Shows a card when a reminder comes due while Buddy is running. If OpenTodo in your browser also notifies you, you will hear of it twice.</p>
           </div>
           <label className="settings-check">
             <input
@@ -286,7 +286,7 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
         </section>
 
         <p className="preferences-status" role="status" aria-live="polite">{message}</p>
-        <footer className="preferences-footer">Shortcuts must include {modifierHint}. Conflicting system shortcuts cannot be registered. The companion needs an internet connection to preview and add tasks.</footer>
+        <footer className="preferences-footer">Shortcuts must include {modifierHint}. Conflicting system shortcuts cannot be registered. Buddy needs an internet connection to preview and add tasks.</footer>
       </section>
     </main>
   );

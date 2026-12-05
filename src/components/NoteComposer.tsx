@@ -100,8 +100,8 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
     const focusTitle = () => requestAnimationFrame(() => titleRef.current?.focus());
     focusTitle();
     if (expanded) return;
-    window.addEventListener("opentodo-desktop-activate-capture", focusTitle);
-    return () => window.removeEventListener("opentodo-desktop-activate-capture", focusTitle);
+    window.addEventListener("buddy-for-opentodo-activate-capture", focusTitle);
+    return () => window.removeEventListener("buddy-for-opentodo-activate-capture", focusTitle);
     // Expanding hands focus to the editor instead.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

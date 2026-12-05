@@ -57,22 +57,22 @@ pub fn handle_drag_event(window: &Window, event: &DragDropEvent) {
     match event {
         DragDropEvent::Enter { paths, .. } if !paths.is_empty() => {
             state.hovering.store(true, Ordering::Release);
-            dispatch(app, "opentodo-desktop-drag", "true");
+            dispatch(app, "buddy-for-opentodo-drag", "true");
         }
         DragDropEvent::Leave => {
             state.hovering.store(false, Ordering::Release);
-            dispatch(app, "opentodo-desktop-drag", "false");
+            dispatch(app, "buddy-for-opentodo-drag", "false");
         }
         DragDropEvent::Drop { paths, .. } => {
             state.hovering.store(false, Ordering::Release);
             state.drops.fetch_add(1, Ordering::AcqRel);
-            dispatch(app, "opentodo-desktop-drag", "false");
+            dispatch(app, "buddy-for-opentodo-drag", "false");
             if paths.is_empty() {
                 return;
             }
             let payload = register(&state, paths);
             if let Ok(detail) = serde_json::to_string(&payload) {
-                dispatch(app, "opentodo-desktop-files", &detail);
+                dispatch(app, "buddy-for-opentodo-files", &detail);
             }
             desktop::focus_capture_window(app);
         }

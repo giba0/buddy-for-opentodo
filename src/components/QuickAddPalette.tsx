@@ -195,7 +195,7 @@ function chipHue(kind: string, text: string): string {
 
 declare global {
   interface Window {
-    __OPEN_TODO_DESKTOP_CAPTURE__?: boolean;
+    __BUDDY_CAPTURE__?: boolean;
   }
 }
 
@@ -287,8 +287,8 @@ export function QuickAddPalette() {
     const drag = (event: Event) => {
       document.documentElement.classList.toggle("drag-active", (event as CustomEvent<boolean>).detail);
     };
-    window.addEventListener("opentodo-desktop-drag", drag);
-    return () => window.removeEventListener("opentodo-desktop-drag", drag);
+    window.addEventListener("buddy-for-opentodo-drag", drag);
+    return () => window.removeEventListener("buddy-for-opentodo-drag", drag);
   }, []);
 
   const refreshSuggestions = useCallback(async (force = false) => {
@@ -347,8 +347,8 @@ export function QuickAddPalette() {
       return;
     }
     refreshTimer();
-    window.addEventListener("opentodo-desktop-activate-capture", refreshTimer);
-    return () => window.removeEventListener("opentodo-desktop-activate-capture", refreshTimer);
+    window.addEventListener("buddy-for-opentodo-activate-capture", refreshTimer);
+    return () => window.removeEventListener("buddy-for-opentodo-activate-capture", refreshTimer);
   }, [accountConnected, refreshTimer, noteTitle, searchStart, trayTask]);
 
   const dismiss = useCallback(async () => {
@@ -424,13 +424,13 @@ export function QuickAddPalette() {
       void checkAccount();
       requestAnimationFrame(() => inputRef.current?.focus());
     };
-    window.addEventListener("opentodo-desktop-activate-capture", activate);
+    window.addEventListener("buddy-for-opentodo-activate-capture", activate);
     void checkAccount(true);
     void invoke("capture_window_ready").catch(() => {
       setStatus("Quick Add could not finish starting. Try opening it again from the tray.");
     });
     return () => {
-      window.removeEventListener("opentodo-desktop-activate-capture", activate);
+      window.removeEventListener("buddy-for-opentodo-activate-capture", activate);
     };
   }, [checkAccount]);
 
@@ -739,8 +739,8 @@ export function QuickAddPalette() {
         showPage(next);
       })().catch(() => undefined);
     };
-    window.addEventListener("opentodo-desktop-activate-capture", open);
-    return () => window.removeEventListener("opentodo-desktop-activate-capture", open);
+    window.addEventListener("buddy-for-opentodo-activate-capture", open);
+    return () => window.removeEventListener("buddy-for-opentodo-activate-capture", open);
   }, []);
 
   // ⌘K finds a task, as it opens search in OpenTodo.
@@ -902,7 +902,7 @@ export function QuickAddPalette() {
           if (event.target === event.currentTarget) void dismiss();
         }}
       >
-        <section className="floating-page" key="page" ref={cardRef} aria-label="OpenTodo companion">
+        <section className="floating-page" key="page" ref={cardRef} aria-label="Buddy for OpenTodo">
           {page === "planner" ? (
             <Planner
               initialView={plannerView.current}

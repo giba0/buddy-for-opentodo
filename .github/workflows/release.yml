@@ -137,17 +137,17 @@ jobs:
           APPLE_SIGNING_IDENTITY: ${{ startsWith(matrix.platform, 'macos-') && '-' || '' }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: OpenTodo Desktop ${{ github.ref_name }}
+          releaseName: Buddy for OpenTodo ${{ github.ref_name }}
           releaseBody: |
-            This is an early preview of an unofficial OpenTodo Desktop companion. We built it because we love OpenTodo; it is not affiliated with or endorsed by OpenTodo or its maintainers.
+            This is an early preview of Buddy for OpenTodo, an unofficial companion. We built it because we love OpenTodo; it is not affiliated with or endorsed by OpenTodo or its maintainers.
 
-            It offers Quick Add, task search and editing, timers, reminders while it runs, and a keyboard-first Planner; see `CHANGELOG.md` for what changed. This companion uses OpenTodo's official Quick Add parser and REST API. It does not bundle the OpenTodo web frontend; the full task workspace remains in the OpenTodo PWA. See `src-tauri/icons/LICENSE-OpenTodo.txt` for the icon notice. The project-wide license for original desktop-shell code has not yet been decided.
+            It offers Quick Add, task search and editing, timers, reminders while it runs, and a keyboard-first Planner; see `CHANGELOG.md` for what changed. Buddy uses OpenTodo's official Quick Add parser and REST API. It does not bundle the OpenTodo web frontend; the full task workspace remains in the OpenTodo PWA. The code is under the MIT license; the icons are modified versions of the OpenTodo mark under AGPL-3.0 (see `src-tauri/icons/LICENSE-OpenTodo.txt`).
 
-            **Requirements:** an OpenTodo server with the required `/api/v1` routes, a full-access API token, and an internet connection to preview and create tasks. The token is stored in the operating-system credential store. End-to-end encrypted accounts are not supported by this companion. Task links open through the system's default browser handler.
+            **Requirements:** an OpenTodo server with the required `/api/v1` routes, a full-access API token, and an internet connection to preview and create tasks. The token is stored in the operating-system credential store. End-to-end encrypted accounts are not supported. Task links open through the system's default browser handler.
 
             Download the installer for your operating system and architecture from the assets below. macOS builds use ad-hoc signing and are not notarized; Windows builds are unsigned. Linux and Windows packages are provided for community testing and have not been runtime-validated by the project owner.
 
-            **Upgrade note:** this release does not import unsynchronized task changes or browser storage from alpha.9, which used a bundled full-client architecture. Confirm all earlier changes reached your OpenTodo server before replacing or removing the old build.
+            **Upgrade note:** Buddy replaces OpenTodo Desktop and installs as a new application. Uninstall the old app, install Buddy, and connect your server again.
           releaseDraft: false
           prerelease: ${{ contains(github.ref_name, '-') }}
           args: ${{ matrix.args }}

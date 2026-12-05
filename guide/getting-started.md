@@ -1,0 +1,85 @@
+# Getting started
+
+[User guide](README.md) · Next: [Quick Add and notes](quick-add.md)
+
+## Before you begin
+
+You need:
+
+- an OpenTodo server reachable over **HTTPS**;
+- an account that does **not** use end-to-end encryption;
+- an internet connection.
+
+## Install
+
+Download a file from the [latest release](https://github.com/giba0/buddy-for-opentodo/releases/latest). Only download from that page.
+
+### macOS
+
+1. Choose `…_aarch64.dmg` for Apple silicon, or `…_x64.dmg` for Intel.
+2. Open it and drag the app to **Applications**.
+3. Open the app. The builds are ad-hoc signed and not notarized, so macOS may block it. Open **System Settings → Privacy & Security** and choose **Open Anyway**.
+
+The app lives in the menu bar and has no Dock window of its own.
+
+### Windows
+
+1. Choose `…_x64-setup.exe`, or `…_x64_en-US.msi` for managed installs.
+2. The installer is unsigned. If SmartScreen appears, choose **More info → Run anyway**.
+
+The app lives in the notification area. Windows may hide the icon behind the **^** arrow.
+
+### Linux
+
+- **AppImage:** `chmod +x OpenTodo*_amd64.AppImage`, then run it.
+- **Debian and Ubuntu:** `sudo apt install ./Buddy*_amd64.deb`
+- **Fedora and similar:** `sudo dnf install ./Buddy*.x86_64.rpm`
+
+The tray icon needs a desktop environment with status icon support. Some, such as GNOME, need an extension for it. A token is stored through your desktop's secret service, so a keyring must be available.
+
+## Create an API token
+
+1. In OpenTodo, open **Settings → Integrations → API tokens**.
+2. Create a token with **full access**. The companion has to create and change tasks.
+3. Copy it. It starts with `ot_`.
+
+Treat the token like a password. Do not paste it into issues, chats, or screenshots.
+
+## Connect
+
+The account page opens on first launch.
+
+<img src="images/connect.png" alt="The account page asking for the server address and the API token" width="860">
+
+1. Enter your server address, for example `https://todo.example.com`.
+2. Paste the token.
+3. Choose **Verify and connect**.
+
+The window stays open while you fetch the token from your browser.
+
+## Your first task
+
+Press **⌘⇧Space** (macOS) or **Ctrl+Shift+Space** (Windows and Linux). Type `Water the plants tomorrow` and press **Enter**.
+
+<img src="images/capture.gif" alt="Adding a task from Quick Add" width="760">
+
+If the shortcut does nothing, another app may be using it: choose a different one in [Settings](settings-and-privacy.md), or open Quick Add from the tray menu.
+
+## Upgrade
+
+Quit the app and install the new version over it. Your account and settings are kept.
+
+### Coming from OpenTodo Desktop
+
+Previews up to `v0.3.0-alpha.1` were named **OpenTodo Desktop** and used a different app identifier. Buddy is installed as a new application: quit and uninstall OpenTodo Desktop, install Buddy, then connect your server again and set your shortcuts and preferences. The old app can leave behind a settings folder and credential-store entries under the name `dev.local.opentodo.desktop`; delete them by hand and revoke the old API token.
+
+Coming from `v0.1.0-alpha.9` or earlier? That was a different application containing the whole web client. Its unsynchronized data is **not** imported. Confirm that your changes reached the server before removing it.
+
+## Uninstall
+
+Quit the app from its tray menu, then remove it the usual way for your system. Two things can remain, and you can delete them by hand:
+
+- the settings folder, named `io.github.giba0.buddy` inside your user configuration directory;
+- the entries named `io.github.giba0.buddy` and `io.github.giba0.buddy.metadata` in your credential store.
+
+Revoke the API token in OpenTodo if you no longer use it.

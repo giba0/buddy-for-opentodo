@@ -1,0 +1,92 @@
+# Quick Add and notes
+
+[User guide](README.md) · Next: [Planner and tasks](planner.md)
+
+## Open and close
+
+- **⌘⇧Space** on macOS, **Ctrl+Shift+Space** on Windows and Linux (you can change it).
+- Or **Quick Add** in the tray menu.
+- **Esc** closes it. Clicking elsewhere closes it too, unless it is pinned.
+
+## Write a task
+
+<img src="images/quickadd.png" alt="A line with date, project, label, and priority highlighted and shown as chips" width="760">
+
+Type in plain words. What your OpenTodo server recognises is tinted in the line and listed as chips below it.
+
+| You type | It means |
+| --- | --- |
+| `tomorrow`, `friday 10:00`, `3 Feb` | Do date and time |
+| `deadline friday` | Deadline |
+| `#Work` | Project |
+| `@team` | Label |
+| `p1` … `p4` | Priority, 1 highest |
+| `+45m`, `+2h` | Estimate |
+
+This is a summary. The parser is OpenTodo's own, so the [OpenTodo Quick Add reference](https://github.com/OpenTodoApp/OpenTodo/blob/main/docs/quick-add.md) describes the full syntax; what your server version supports is what you get. If something has no chip, it stays in the title.
+
+Type `#` or `@` to pick a project or label from a list. The calendar, flag, folder, and tag buttons write the same words for you.
+
+| Key | Action |
+| --- | --- |
+| **Enter** | Add the task |
+| **⌘ Enter** | Add it and open it in your browser |
+| **Shift Enter** | Write a description in Markdown |
+
+While you are writing the description, **⌘ Enter** adds the task and **⌘ Shift Enter** adds and opens it.
+
+## Attachments
+
+Choose **Attach**, paste, or drop files on the window: up to 10 files of 25 MB each (your server may set a lower limit). Files upload after the task is created. If one fails, the task is kept and you can retry or skip the missing files.
+
+## Pin
+
+The pin keeps the window open while you use other apps, for example to copy text. **⌘⇧P** toggles it. On macOS and Windows the window also stays while you drag a file towards it.
+
+## Commands
+
+Type `>` to see them.
+
+<img src="images/commands.png" alt="The list of commands under the Quick Add line" width="760">
+
+| Command | Does |
+| --- | --- |
+| `>n` | Write a note |
+| `>f` | Find a task |
+| `>t` | Start a timer on a task of yours, or on a new one |
+| `>s` | Stop the running timer |
+| `>p` | Open the Planner |
+| `>gt` `>gu` `>gi` `>gs` | Go to Today, Upcoming, Inbox, or Settings |
+
+## Notes
+
+<img src="images/note.png" alt="Writing a note title" width="760">
+
+1. Type `>n`, then a title.
+2. Press **Shift Enter** to write the body in Markdown, with live preview.
+3. Choose projects and labels, and paste pictures if you like.
+4. Save:
+
+| Where you are | Save | Save and open |
+| --- | --- | --- |
+| Title | **Enter** | **⌘ Enter** |
+| Body | **⌘ Enter** | **⌘ Shift Enter** |
+
+An unsaved note stays while the app is running. It is not written to disk, so quitting the app discards it.
+
+## Find a task
+
+<img src="images/find.gif" alt="Searching with >f and moving through the results" width="760">
+
+Type `>f` and some words from a title or description. Accents are ignored. Completed tasks are hidden unless you enable them in Settings.
+
+| Key | Action |
+| --- | --- |
+| **↑ ↓** | Choose a result |
+| **Enter** | Open it here |
+| **⌘ Enter** | Open it in your browser |
+| **⌘ T** | Start its timer |
+
+<img src="images/search.png" alt="Search results for the word demo" width="760">
+
+The task list is fetched when search opens and is kept only in memory.

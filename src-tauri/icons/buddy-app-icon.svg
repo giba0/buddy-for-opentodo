@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Buddy for OpenTodo: adapted from the OpenTodo brand mark, AGPL-3.0 (see LICENSE-OpenTodo.txt). -->
+  <rect width="64" height="64" rx="14" fill="#0f172a"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="5.2">
+    <path d="M18 29l-5 5v14a6 6 0 0 0 6 6h26a6 6 0 0 0 6-6V34l-5-5" stroke="#fff"/>
+    <path d="m24 18 8 8 15-15" stroke="#34d399"/>
+  </g>
+  <circle cx="25" cy="41" r="3.6" fill="#fff"/>
+  <circle cx="39" cy="41" r="3.6" fill="#fff"/>
+  <path d="M28 47q4 3 8 0" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>
+</svg>
