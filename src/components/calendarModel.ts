@@ -1,5 +1,6 @@
 /** Dates, layout, and keyboard moves of the calendar. */
 import type { PlanRow } from "./plannerModel";
+import { clockText } from "./timeFormat.ts";
 
 export type CalendarMode = "agenda" | "day" | "week" | "month" | "quarter" | "plan";
 
@@ -209,7 +210,7 @@ export function spanNote(item: Item): string {
   if (!span) return "";
   const place = `Day ${daysBetween(span.first, item.day) + 1} of ${daysBetween(span.first, span.last) + 1}`;
   const time = item.kind === "task" && item.day === span.last ? item.task.start : null;
-  return time === null ? place : `${place} · until ${clock(time)}`;
+  return time === null ? place : `${place} · until ${clockText(time)}`;
 }
 
 /** "Dec 1 – 3" */

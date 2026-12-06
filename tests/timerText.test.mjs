@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { clock, duration, timeOfDay } from "../src/components/timerText.ts";
-
-test("formats a local time of day", () => {
-  assert.equal(timeOfDay(new Date(2026, 11, 4, 9, 5).getTime()), "09:05");
-});
+import { clock, duration } from "../src/components/timerText.ts";
 
 test("formats elapsed time", () => {
   assert.equal(clock(4_747_000), "1:19:07");

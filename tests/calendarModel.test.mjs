@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { setTimeFormat } from "../src/components/timeFormat.ts";
 import { addMonths, cascade, dueOnDeadline, cellItems, columns, dateReason, dayLoad, daysText, movedSpan, onePerKey, spanNote, spanRows, monthDays, planPage, quarterStep, unplanned, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, monthOrder, moved, movedByDays, plannedMinutes, pressure, rangeFor, rangeTitle, resized, sizeReason, visibleItems } from "../src/components/calendarModel.ts";
 
 const task = (id, day, start, extra = {}) => ({ id, title: id, day, start, priority: 4, estimate: null, completed: false, recurring: false, ...extra });
@@ -200,7 +201,11 @@ test("a task over several days has a piece on each shown day and counts once", (
   assert.equal(onePerKey(items).length, 1);
   assert.equal(plannedMinutes(items), 60);
   assert.equal(spanNote(items[0]), "Day 4 of 6");
+  setTimeFormat("24h");
   assert.equal(spanNote(items[2]), "Day 6 of 6 · until 17:00");
+  setTimeFormat("12h");
+  assert.equal(spanNote(items[2]), "Day 6 of 6 · until 5:00 PM");
+  setTimeFormat("system");
   assert.equal(daysText(items[0].span), "Nov 27 – Dec 2");
   assert.equal(sizeReason(items[0]), "A task over several days has no block to stretch.");
 });

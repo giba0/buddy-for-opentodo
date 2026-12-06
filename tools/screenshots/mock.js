@@ -192,6 +192,8 @@ window.__TAURI_INTERNALS__ = {
     switch (command) {
       case "take_requested_page": if (asked) return null; asked = true; return page;
       case "take_requested_task": return null;
+      // Pictures keep a 24-hour clock whatever the capturing machine's locale.
+      case "time_format": return "24h";
       case "capture_account_connected": return scene !== "connect";
       case "capture_suggestions": return structuredClone(suggestions);
       case "capture_timer": return null;

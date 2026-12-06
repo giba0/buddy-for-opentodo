@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import type { CaptureSuggestions } from "./captureSuggestions";
 import { PRIORITY_HUES, type SearchResult } from "./SearchPanel";
+import { dueTimeText } from "./timeFormat";
 
 export const TIMER_MATCHES_ID = "timer-matches";
 const MAX_MATCHES = 5;
@@ -84,7 +85,7 @@ export function TimerMatches({ line, matches, activeIndex, suggestions, onActiva
           <button {...row(index)} onClick={() => onStart(task)}>
             <i aria-hidden="true" data-hue={PRIORITY_HUES[task.priority - 1]} />
             <span>{task.title}</span>
-            <small>{[suggestions?.projects.find((project) => project.id === task.projectId)?.name, task.due].filter(Boolean).join(" · ")}</small>
+            <small>{[suggestions?.projects.find((project) => project.id === task.projectId)?.name, task.due && dueTimeText(task.due)].filter(Boolean).join(" · ")}</small>
           </button>
         </li>
       ))}

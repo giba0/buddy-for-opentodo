@@ -17,3 +17,8 @@ commands.allow = ["tray_panel_data", "tray_panel_action", "tray_panel_resize"]
 identifier = "allow-reminder"
 description = "Allow the reminder card to read the reminder shown and answer it."
 commands.allow = ["reminder_data", "reminder_action", "reminder_resize"]
+
+[[permission]]
+identifier = "allow-time-format"
+description = "Allow a window to read the account's time format, kept by the native side."
+commands.allow = ["time_format"]

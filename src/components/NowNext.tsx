@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { clock, nowOrNext, type CalendarEvent, type CalendarTask } from "./calendarModel";
+import { nowOrNext, type CalendarEvent, type CalendarTask } from "./calendarModel";
+import { clockText } from "./timeFormat";
 
 export type Schedule = { tasks: CalendarTask[]; events: CalendarEvent[] };
 
@@ -17,10 +18,10 @@ export function NowNext({ schedule, hidden, onOpen }: { schedule: Schedule; hidd
   }, []);
   const found = nowOrNext(schedule.tasks, schedule.events, hidden, now);
   if (!found) return null;
-  const when = found.when === "now" ? `until ${found.end >= 1440 ? "24:00" : clock(found.end)}` : `at ${clock(found.start)}`;
+  const when = found.when === "now" ? `until ${clockText(Math.min(found.end, 1440))}` : `at ${clockText(found.start)}`;
   return (
     <button type="button" className="side-now" title="Open the Agenda (g ⇧A)" onClick={onOpen}>
-      <small>{found.when === "now" ? `Now · ${clock(now)}` : "Next"}</small>
+      <small>{found.when === "now" ? `Now · ${clockText(now)}` : "Next"}</small>
       <span><b>{found.title}</b> {when}</span>
     </button>
   );

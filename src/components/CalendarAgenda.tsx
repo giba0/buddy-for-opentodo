@@ -1,6 +1,7 @@
 import { Fragment, type ReactNode } from "react";
-import { addDays, agendaPart, clock, dayLabel, meetingMinutes, plannedMinutes, type Item } from "./calendarModel";
+import { addDays, agendaPart, dayLabel, meetingMinutes, plannedMinutes, type Item } from "./calendarModel";
 import { minutesText } from "./plannerModel";
+import { clockText } from "./timeFormat";
 
 /** A week as a list: each day's whole-day items, then its times, then the rest. */
 export function CalendarAgenda({ days, today, now, items, render, chip, onDay }: {
@@ -13,7 +14,7 @@ export function CalendarAgenda({ days, today, now, items, render, chip, onDay }:
   chip: (item: Item) => ReactNode;
   onDay: (day: string) => void;
 }) {
-  const line = <div className="cal-agenda-now" aria-label={`Now, ${clock(now)}`}><span>{clock(now)}</span></div>;
+  const line = <div className="cal-agenda-now" aria-label={`Now, ${clockText(now)}`}><span>{clockText(now)}</span></div>;
   return (
     <>
       {days.map((day) => {
