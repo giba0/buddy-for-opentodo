@@ -131,7 +131,7 @@ export function calendarShortcuts(mod: string): ShortcutSection[] {
   return [
     {
       name: "On the calendar",
-      keys: [["j / k", "Select; arrows too in Agenda"], ["Enter", "Open"], ["Arrows", "Move: 15 minutes or a day; in Month and Plan, a day or a week"], ["⇧ ↑ ↓", "Length: 15 minutes"], ["⇧ ← →", "Last day of a task over several days"], [mod === "⌘" ? "⌥ ⇧ ← →" : "Alt ⇧ ← →", "Its first day"], ["p", "Start a move"], ["Enter / Esc", "Save or cancel a change"], ["u", "Remove the time"], ["⇧ K", "Skip a repeating date"], ["[ / ]", "Previous or next"], ["t", "Today"], ["q", "Add a task on this day"], ["l", "Plan from the Inbox, in Plan"], ["PgUp / PgDn", "A month, in Quarter"], ["Home / End", "Ends of the month, in Quarter"], ["v", "View menu"], ["a", "Choose calendars"]],
+      keys: [["j / k", "Select; arrows too in Agenda"], ["Enter", "Open"], ["Arrows", "Move: 15 minutes or a day; in Month and Plan, a day or a week"], ["⇧ ↑ ↓", "Length: 15 minutes"], ["⇧ ← →", "Last day of a task over several days"], [mod === "⌘" ? "⌥ ⇧ ← →" : "Alt ⇧ ← →", "Its first day"], ["p", "Start a move"], ["Enter / Esc", "Save or cancel a change"], ["u", "Remove the time"], ["⇧ K", "Skip a repeating date"], ["[ / ]", "Previous or next"], ["t", "Today"], ["q", "Add a task on this day"], ["l", "Plan from the Inbox, in Plan; show the Inbox to drag from, in Day and Week"], ["PgUp / PgDn", "A month, in Quarter"], ["Home / End", "Ends of the month, in Quarter"], ["v", "View menu"], ["a", "Choose calendars"]],
     },
     { name: "This task", keys: [...TASK_KEYS, ["F2", "Edit the title"]] },
     GO_SECTION,

@@ -5,9 +5,11 @@ macOS only; recordings need ffmpeg. Run from the repository root after `npm run 
 
     python3 tools/screenshots/capture.py            # everything
     python3 tools/screenshots/capture.py today tray # only these
+    python3 tools/screenshots/capture.py --dark week tray   # the dark appearance, as week-dark.png
 """
 import functools
 import http.server
+import os
 import pathlib
 import shutil
 import subprocess
@@ -89,14 +91,19 @@ def main() -> None:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         OUT.mkdir(parents=True, exist_ok=True)
         try:
-            wanted = set(sys.argv[1:])
+            dark = "--dark" in sys.argv
+            wanted = set(arg for arg in sys.argv[1:] if arg != "--dark")
+            env = {**os.environ, **({"SNAP_DARK": "1"} if dark else {})}
             for name, (width, height) in SCENES.items():
                 if wanted and name not in wanted:
                     continue
                 url = f"http://127.0.0.1:{server.server_port}/index.html#{name}"
-                subprocess.run([str(snap), url, str(OUT / f"{name}.png"), "4.5", str(height), str(width)], check=True, timeout=60)
+                picture = OUT / f"{name}-dark.png" if dark else OUT / f"{name}.png"
+                subprocess.run([str(snap), url, str(picture), "4.5", str(height), str(width)], check=True, timeout=60, env=env)
                 print(name)
             for name, (width, height, seconds, gif_width) in RECORDINGS.items():
+                if dark:
+                    break
                 if wanted and name not in wanted and f"{name}.gif" not in wanted:
                     continue
                 frames = work / f"frames-{name}"

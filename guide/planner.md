@@ -145,7 +145,21 @@ The coming dates of a repeating task are drawn with a dashed edge, as the server
 
 The block on the series' own date can be completed (`c`), skipped (**⇧ K**), and made shorter or longer; the length applies to the series. Completing or skipping it moves the series on, which cannot be undone here. Moving it, and changing the rule, stay in OpenTodo. A server without this list, or more than 40 repeating tasks in a range, leaves some out, and the calendar says so.
 
-Filters and drag and drop are not in the companion yet or stay in OpenTodo.
+### Moving with the mouse
+
+Everything the arrows do, the mouse does too, and the same rules and the same **⌘ Z** apply. A drop saves at once; **Esc** during a drag cancels it.
+
+| Drag | To |
+| --- | --- |
+| A block in Day or Week | Another time or day, in steps of 15 minutes, or into **Any time** |
+| The bottom edge of a block | Make it shorter or longer, in steps of 15 minutes |
+| A task in Month or Plan | Another day; it keeps its time |
+| A bar, a task over several days | Another place: all its days move by the same number of days, in Month, Plan, and Week |
+| An Inbox task, from the list beside the calendar | A day in Plan, or a day or an hour in Day and Week |
+
+In Day and Week, `l` shows the Inbox beside the calendar to drag from; in Plan the list opens with `l` as before. The original stays dimmed while a copy shows where the task would land. Events of other calendars, deadlines, completed tasks, and the series' own date cannot be dragged, and the calendar says why. Dragging the ends of a bar, making a task span days, and resizing from the top edge are not in Buddy yet: use the arrows, or OpenTodo.
+
+Filters stay in OpenTodo.
 
 ## Work on a task from the list
 

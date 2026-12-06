@@ -4,9 +4,14 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.6.0-alpha.1] - 2026-12-06
+
 ### Added
 
+- Drag and drop on the calendar. Drag an Inbox task onto the Plan, or onto a day or an hour in Day and Week, where `l` shows the Inbox beside the calendar. Drag a block in Day or Week to another time or day, or into Any time, in steps of 15 minutes, and its bottom edge to change its length. In Month and Plan, drag a task to another day; it keeps its time. Drag a task that spans days and all its days move together, in Month, Plan, and Week. A drop saves at once and **⌘ Z** takes it back; **Esc** cancels a drag. Events of other calendars, deadlines, completed tasks, and a series' own date cannot be dragged. Dragging the ends of a bar and resizing from a block's top edge are not in yet.
 - A dark appearance that follows the system's light or dark setting.
+- `BUDDY_TIMING=1`, set when you start Buddy, prints how long each request to your server takes. It prints no task text, query, or token.
+- A guide section on moving with the mouse, the appearance and clock, the default reminder, and a slow Planner, with pictures of the dark appearance.
 
 ### Changed
 
@@ -14,6 +19,12 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 - Quick Add gives a task with a date the default reminder set in OpenTodo's settings, as the OpenTodo apps do, unless the line already sets a relative reminder.
 - Times of day are drawn faster, and the account's time format is read from the server at most once every 15 minutes.
 - Buddy keeps its connection to your server open and asks for compressed answers, so the Planner and the calendar load faster, most of all on a server that is far from you. Coming back to the window within a minute of the last read no longer reads everything again; the Refresh button does.
+
+### Known limits
+
+- Drag and drop has been tested on macOS only. Please report what you find on Windows and Linux.
+- The dark appearance has been tested on macOS and Windows.
+- The time format needs a server that sends it, which released OpenTodo servers do not yet. Until then Buddy follows the system's clock, so a computer set to a 12-hour clock now shows 12-hour times.
 
 ## [0.5.0-alpha.1] - 2026-12-06
 

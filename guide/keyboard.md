@@ -80,10 +80,11 @@ Both can be changed in Settings.
 | `q` | Add a task on this day |
 | Arrows, **Page Up** / **Page Down**, **Home** / **End** in Quarter | Choose a day, a week, a month, or its ends; **Enter** opens the day |
 | `l` in Plan | Plan from the Inbox: **↑ ↓** task, **← →** day, **Enter** save, **Esc** close |
+| `l` in Day and Week | Show or hide the Inbox beside the calendar, to drag tasks from |
 | `v` | View menu |
 | `a` | View menu, at the calendars |
 
-The task keys above, such as `c`, `s`, and `y`, act on the selected task. On a coming date of a repeating task, `c`, **⇧ K**, and the arrows act on that date only.
+The mouse does the same moves: see [Moving with the mouse](planner.md#moving-with-the-mouse). The task keys above, such as `c`, `s`, and `y`, act on the selected task. On a coming date of a repeating task, `c`, **⇧ K**, and the arrows act on that date only.
 
 ## On a task
 
