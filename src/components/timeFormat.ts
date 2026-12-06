@@ -25,11 +25,40 @@ export function onTimeFormat(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+const cycles = new Map<string, boolean>();
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Whether the locale uses a 24-hour clock. The locale does not change while the app runs, so it is asked once. */
+function localeUses24(locale?: string): boolean {
+  const key = locale ?? "";
+  let known = cycles.get(key);
+  if (known === undefined) {
+    const cycle = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle;
+    known = cycle === "h23" || cycle === "h24";
+    cycles.set(key, known);
+  }
+  return known;
+}
+
+/** A 12-hour formatter, made once per locale and shape: building one is the costly part of showing a time. */
+function twelveHour(locale: string | undefined, minutes: boolean): Intl.DateTimeFormat {
+  const key = `${locale ?? ""}|${minutes}`;
+  let found = formatters.get(key);
+  if (!found) {
+    found = new Intl.DateTimeFormat(locale, minutes
+      ? { hour: "numeric", minute: "2-digit", hour12: true }
+      : { hour: "numeric", hour12: true });
+    formatters.set(key, found);
+  }
+  return found;
+}
+
+const two = (value: number) => String(value).padStart(2, "0");
+
 /** Whether times show on a 24-hour clock: the account's choice, else the locale's. */
 export function uses24Hours(locale?: string): boolean {
   if (current !== "system") return current === "24h";
-  const cycle = new Intl.DateTimeFormat(locale, { hour: "numeric" }).resolvedOptions().hourCycle;
-  return cycle === "h23" || cycle === "h24";
+  return localeUses24(locale);
 }
 
 /** A time of day from minutes after midnight: "09:05" or "9:05 AM". The end of the day (1440) is "24:00" on a 24-hour clock. */
@@ -37,16 +66,16 @@ export function clockText(minutes: number, locale?: string): string {
   const h24 = uses24Hours(locale);
   if (minutes === DAY && h24) return "24:00";
   const wrapped = ((Math.round(minutes) % DAY) + DAY) % DAY;
-  const at = new Date(2000, 0, 1, Math.floor(wrapped / 60), wrapped % 60);
-  return at.toLocaleTimeString(locale, h24
-    ? { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }
-    : { hour: "numeric", minute: "2-digit", hour12: true });
+  const hour = Math.floor(wrapped / 60);
+  const minute = wrapped % 60;
+  if (h24) return `${two(hour)}:${two(minute)}`;
+  return twelveHour(locale, true).format(new Date(2000, 0, 1, hour, minute));
 }
 
 /** An hour mark for a time grid: "13:00" or "1 PM". */
 export function hourText(hour: number, locale?: string): string {
   if (uses24Hours(locale)) return clockText(hour * 60, locale);
-  return new Date(2000, 0, 1, hour % 24).toLocaleTimeString(locale, { hour: "numeric", hour12: true });
+  return twelveHour(locale, false).format(new Date(2000, 0, 1, hour % 24));
 }
 
 /** A stored "HH:MM" time for display; anything else is returned as it is. */
