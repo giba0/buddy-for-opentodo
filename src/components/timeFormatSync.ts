@@ -12,10 +12,16 @@ export function useTimeFormat(): TimeFormat {
  * server), now and whenever this window is shown or focused again.
  */
 export function followTimeFormat(): void {
+  let asking = false;
   const read = () => {
+    // A focus and a visibility change often arrive together: one question is enough.
+    if (asking) return;
+    asking = true;
     invoke<unknown>("time_format").then((value) => {
       if (value === "12h" || value === "24h" || value === "system") setTimeFormat(value);
-    }, () => undefined);
+    }, () => undefined).finally(() => {
+      asking = false;
+    });
   };
   read();
   window.addEventListener("focus", read);
