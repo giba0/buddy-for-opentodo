@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { dropDay, minuteAt, pulled, type Drop, type Point } from "./dragModel";
+import { dropDay, pulled, type Drop, type Point } from "./dragModel";
+import { edgeScroll, placeAt as placeUnder } from "./dropTarget";
 
 /** An Inbox task being dragged, and the place under the pointer. */
 export type InboxDrag = { id: string; place: Drop | null };
@@ -9,10 +10,12 @@ export type InboxDrag = { id: string; place: Drop | null };
  * one that also holds `data-plan-grid` is an hourly column, where the height gives the quarter hour.
  * The write is the caller's. Escape cancels.
  */
-export function useInboxDrag({ today, hour, allowed, onDrop }: {
+export function useInboxDrag({ today, hour, scroller, allowed, onDrop }: {
   today: string;
   /** Pixels per hour of the hourly columns. */
   hour: number;
+  /** The box that scrolls when the pointer nears its edge. */
+  scroller?: () => HTMLElement | null;
   /** Whether the task may be dragged now (not already being written). */
   allowed: (id: string) => boolean;
   onDrop: (id: string, place: Drop) => void;
@@ -25,10 +28,8 @@ export function useInboxDrag({ today, hour, allowed, onDrop }: {
   const active = useRef(false);
 
   const placeAt = (x: number, y: number): Drop | null => {
-    const target = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-plan-day]");
-    const day = dropDay(target?.dataset.planDay, today);
-    if (!target || !day) return null;
-    return { day, start: target.dataset.planGrid === undefined ? null : minuteAt(y - target.getBoundingClientRect().top, hour) };
+    const place = placeUnder(x, y, hour);
+    return place && dropDay(place.day, today) ? place : null;
   };
 
   const finish = () => {
@@ -65,6 +66,7 @@ export function useInboxDrag({ today, hour, allowed, onDrop }: {
       if (!held || held.pointer !== event.pointerId) return;
       if (!active.current && !pulled(held.at, { x: event.clientX, y: event.clientY })) return;
       active.current = true;
+      edgeScroll(scroller?.() ?? null, event.clientY);
       setDrag({ id: held.id, place: placeAt(event.clientX, event.clientY) });
     },
     onPointerUp: (event: PointerEvent<HTMLElement>) => {

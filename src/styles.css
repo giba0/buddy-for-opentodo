@@ -678,6 +678,9 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .cal-block[data-selected] { z-index: 40; outline: 2px solid var(--accent); box-shadow: 0 4px 12px -3px #0000003d; }
 .cal-chip[data-selected] { outline: 2px solid var(--accent); outline-offset: -1px; }
 .cal-block[data-origin], .cal-chip[data-origin] { opacity: .35; }
+.cal-block, .cal-chip { touch-action: none; }
+.cal-resize { position: absolute; right: 0; bottom: 0; left: 0; height: 6px; cursor: ns-resize; touch-action: none; }
+.cal-block:hover .cal-resize { background: color-mix(in oklab, var(--c, var(--accent)) 35%, transparent); }
 .cal-block[data-busy], .cal-chip[data-busy] { opacity: .5; }
 .cal-block.ghost { z-index: 41; border: 1.5px dashed var(--accent); background: color-mix(in oklab, var(--accent) 18%, #fff); box-shadow: 0 10px 22px -8px #0000004d; }
 .cal-block.ghost .cal-block-title span, .cal-block.ghost small { color: var(--accent-hover); font-weight: 650; }

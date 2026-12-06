@@ -10,6 +10,9 @@ import { CalendarMenu } from "./CalendarMenu";
 import { CalendarMonth } from "./CalendarMonth";
 import { CalendarPlan, PlanningList, PLANNING_DAYS } from "./CalendarPlan";
 import { useInboxDrag } from "./useInboxDrag";
+import { useBlockDrag } from "./useBlockDrag";
+import { placeAt } from "./dropTarget";
+import { lengthAt } from "./dragModel";
 import { CalendarQuarter, daySummary } from "./CalendarQuarter";
 import type { FirstDay, ViewChoices } from "./calendarSettings";
 import { minutesText, type PlanRow } from "./plannerModel";
@@ -258,13 +261,19 @@ export function Calendar(props: Props) {
     follow(move.from.day, move.first?.from);
   };
 
+  const write = async (current: Move) => {
+    if (current.saving) return;
+    if (unmoved(current) && !lengthChange(current)) return setMove(null);
+    setMove({ ...current, saving: true });
+    setSelected(current.task.id);
+    await props.onChange({ ...current, length: lengthChange(current) });
+    setMove(null);
+  };
+
   const save = async () => {
     if (!move || move.saving) return;
     if (unmoved(move) && !lengthChange(move)) return cancelMove();
-    setMove({ ...move, saving: true });
-    setSelected(move.task.id);
-    await props.onChange({ ...move, length: lengthChange(move) });
-    setMove(null);
+    await write(move);
   };
 
   /** A move or resize in progress, or the reason it cannot start. */
@@ -280,6 +289,29 @@ export function Calendar(props: Props) {
     const from = days ? { day: days.last, start: item.task.start } : { day: item.day, start: item.start };
     return { kind: item.kind, task: item.task, from, to: from, saving: false, first: days && { from: days.first, to: days.first } };
   };
+
+  // The mouse makes the same Move as the arrows, so the same refusals and the same write apply.
+  const blockDrag = useBlockDrag<Move, Item>({
+    scroller: () => scroller.current,
+    start: (grab, item) => {
+      if (!ready || move) return null;
+      if (grab === "resize" && byDays) return null;
+      return begin(item, grab === "resize" ? sizeReason : fixedReason);
+    },
+    follow: (grab, base, point, lift, element) => {
+      if (grab === "move") {
+        const place = placeAt(point.x, point.y, HOUR, lift);
+        return place ? { ...base, to: place } : null;
+      }
+      const top = element.closest<HTMLElement>(".cal-block")?.getBoundingClientRect().top;
+      if (top === undefined || base.from.start === null) return null;
+      return { ...base, length: { from: base.task.estimate, to: lengthAt(point.y - top, HOUR, base.from.start) } };
+    },
+    preview: (next) => setMove(next),
+    commit: (next) => void write(next),
+    cancel: () => setMove(null),
+  });
+  const dragStarts = (item: Item) => (mode === "day" || mode === "week") && (item.kind === "task" || item.kind === "repeat") && !spanOf(item);
 
   const placed = (current: Move, arrow: Arrow): Move => ({
     ...current,
@@ -535,6 +567,7 @@ export function Calendar(props: Props) {
       data-origin={(move && !move.first && item.kind === "task" && item.task.id === move.task.id) || undefined}
       data-busy={(item.kind !== "event" && props.busy.has(item.task.id)) || undefined}
       onMouseDown={(event) => event.preventDefault()}
+      {...(dragStarts(item) ? blockDrag.handlers("move", item) : {})}
       onClick={() => { if (!move) setSelected(item.key); }}
       onDoubleClick={() => { if (!move) open(item); }}
     >
@@ -693,6 +726,7 @@ export function Calendar(props: Props) {
             <span style={short ? undefined : { WebkitLineClamp: Math.max(1, Math.floor((visible - (visible < height ? 4 : 20)) / 14)) }}>{name(item)}</span>
           </div>
           {!short && visible === height && <small>{sub}</small>}
+          {dragStarts(item) && item.kind === "task" && !item.task.completed && <i className="cal-resize" aria-hidden="true" {...blockDrag.handlers("resize", item)} />}
         </>,
       );
     });

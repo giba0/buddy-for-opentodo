@@ -14,6 +14,12 @@ export function minuteAt(offset: number, hour: number, step = 15): number {
   return Math.max(0, Math.min(DAY_MINUTES - step, minutes));
 }
 
+/** The length a block gets when its bottom edge is `offset` pixels below its top: whole quarter hours, from one to what is left of the day. */
+export function lengthAt(offset: number, hour: number, start: number, step = 15): number {
+  const minutes = Math.round(((offset / hour) * 60) / step) * step;
+  return Math.max(step, Math.min(minutes, DAY_MINUTES - start));
+}
+
 /** Whether the pointer has left the press far enough to count as a drag. */
 export function pulled(from: Point, to: Point): boolean {
   return Math.hypot(to.x - from.x, to.y - from.y) >= DRAG_THRESHOLD;

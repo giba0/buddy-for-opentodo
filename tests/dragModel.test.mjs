@@ -30,3 +30,13 @@ test("the pointer height gives a quarter hour inside the day", async () => {
   assert.equal(minuteAt(-20, 41), 0);
   assert.equal(minuteAt(41 * 24 + 500, 41), 24 * 60 - 15);
 });
+
+test("the bottom edge gives whole quarter hours, within the day", async () => {
+  const { lengthAt } = await import("../src/components/dragModel.ts");
+  assert.equal(lengthAt(41, 41, 600), 60);
+  assert.equal(lengthAt(41 * 1.5, 41, 600), 90);
+  assert.equal(lengthAt(2, 41, 600), 15);
+  assert.equal(lengthAt(-30, 41, 600), 15);
+  assert.equal(lengthAt(41 * 3 + 5, 41, 600), 180);
+  assert.equal(lengthAt(41 * 10, 41, 23 * 60), 60);
+});
