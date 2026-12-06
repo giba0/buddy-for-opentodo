@@ -1,6 +1,6 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import {
-  addDays, addMonths, clock, columns, dateReason, dayLabel, firstChoice, fixedReason, isoWeek, itemsFor, length,
+  addDays, addMonths, columns, dateReason, dayLabel, firstChoice, fixedReason, isoWeek, itemsFor, length,
   meetingMinutes, monthOrder, moved, movedByDays, nextQuarter, planPage, plannedMinutes, rangeFor, rangeTitle,
   quarterStep, agendaOrder, timeState, resized, sizeReason, title, unplanned, cascade, dueOnDeadline, daysBetween, daysText, movedSpan, onePerKey, spanNote, spanOf, spanRows, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
   type DateAction, type Days, type Item, type Place, type SpanPart,
@@ -18,6 +18,7 @@ import type { FirstDay, ViewChoices } from "./calendarSettings";
 import { minutesText, type PlanRow } from "./plannerModel";
 import { PRIORITY_HUES } from "./SearchPanel";
 import { formatDay } from "./TaskProperties";
+import { clockText, hourText } from "./timeFormat";
 
 const HOUR = 41;
 const OPENING_HOUR = 8;
@@ -106,10 +107,10 @@ function minutesNow(): number {
 export function placeText(place: Place): string {
   const day = formatDay(place.day);
   const name = ["Today", "Tomorrow", "Yesterday"].includes(day) ? day.toLowerCase() : day;
-  return place.start === null ? `${name}, any time` : `${name} at ${clock(place.start)}`;
+  return place.start === null ? `${name}, any time` : `${name} at ${clockText(place.start)}`;
 }
 
-const span = (start: number, end: number) => `${clock(start)} – ${end === 1440 ? "24:00" : clock(end)}`;
+const span = (start: number, end: number) => `${clockText(start)} – ${clockText(end)}`;
 
 /** Scrolls only as far as needed. The day names and the lane stay on top of the grid. */
 function reveal(element: HTMLElement, scroller: HTMLElement | null) {
@@ -602,7 +603,7 @@ export function Calendar(props: Props) {
         item,
         `cal-item ${kindClass(item)}`,
         { "--c": color(item) } as CSSProperties,
-        <span>{item.start !== null && <em>{clock(item.start)} </em>}{name(item)}</span>,
+        <span>{item.start !== null && <em>{clockText(item.start)} </em>}{name(item)}</span>,
       );
     }
     // A piece of a bar, shaped by where its week and the task begin and end.
@@ -625,7 +626,7 @@ export function Calendar(props: Props) {
       `cal-agenda-row ${kindClass(item)}${state ? ` is-${state}` : ""}`,
       { "--c": color(item) } as CSSProperties,
       <>
-        <time>{item.start === null ? "Any time" : item.kind === "event" ? span(item.start, item.end!) : clock(item.start)}</time>
+        <time>{item.start === null ? "Any time" : item.kind === "event" ? span(item.start, item.end!) : clockText(item.start)}</time>
         <i aria-hidden="true" />
         <span>{check(item)}{name(item)}</span>
         <small>
@@ -645,7 +646,7 @@ export function Calendar(props: Props) {
       <b>{mark(item)}{title(item)}</b>
       <small>
         {item.kind === "deadline" ? "Deadline" : spanOf(item) ? spanNote(item) : [
-          item.start === null ? (item.kind === "event" ? "All day" : "Any time") : clock(item.start),
+          item.start === null ? (item.kind === "event" ? "All day" : "Any time") : clockText(item.start),
           item.kind === "event"
             ? item.start === null ? null : minutesText(item.end! - item.start)
             : item.task.estimate ? minutesText(item.task.estimate) : null,
@@ -659,7 +660,7 @@ export function Calendar(props: Props) {
     <div id="cal-ghost" className="cal-plan-item ghost"><b>{name}</b><small>{note}</small></div>
   );
   const incoming = move && !move.first
-    ? { day: move.to.day, minutes: move.to.day === move.from.day ? 0 : move.task.estimate ?? 0, card: arriving(move.task.title, move.to.start === null ? "Moving here" : `Moving here · ${clock(move.to.start)}`) }
+    ? { day: move.to.day, minutes: move.to.day === move.from.day ? 0 : move.task.estimate ?? 0, card: arriving(move.task.title, move.to.start === null ? "Moving here" : `Moving here · ${clockText(move.to.start)}`) }
     : dragged && drag?.place
       ? { day: drag.place.day, minutes: dragged.estimate ?? 0, card: arriving(dragged.title, "Drop to plan here") }
     : inPlanning && chosen
@@ -708,7 +709,7 @@ export function Calendar(props: Props) {
       const visible = stacked && layer.clear !== null && layer.room === 1 ? Math.min(height, (layer.clear / 60) * HOUR) : height;
       const sub = item.kind === "event"
         ? item.event.free ? "Free" : [span(item.start!, item.end!), mode === "day" ? item.event.location : null].filter(Boolean).join(" · ")
-        : [clock(item.start!), item.task.estimate ? minutesText(item.task.estimate) : null, mode === "day" ? item.task.project : null].filter(Boolean).join(" · ");
+        : [clockText(item.start!), item.task.estimate ? minutesText(item.task.estimate) : null, mode === "day" ? item.task.project : null].filter(Boolean).join(" · ");
       return entry(
         item,
         `cal-block ${kindClass(item)}${short ? " short" : ""}${stacked && layer.left > 0 ? " over" : ""}`,
@@ -737,7 +738,7 @@ export function Calendar(props: Props) {
 
   const ghost = move && !move.first && (
     mode === "month" ? (
-      <div id="cal-ghost" className="cal-item ghost"><span>{move.to.start !== null && <em>{clock(move.to.start)} </em>}{move.task.title}</span></div>
+      <div id="cal-ghost" className="cal-item ghost"><span>{move.to.start !== null && <em>{clockText(move.to.start)} </em>}{move.task.title}</span></div>
     ) : move.to.start === null ? (
       <div id="cal-ghost" className="cal-chip ghost"><span>{move.task.title}{newLength && ` · ${minutesText(newLength.to)}`}</span></div>
     ) : (
@@ -751,7 +752,7 @@ export function Calendar(props: Props) {
           {span(move.to.start, Math.min(1440, move.to.start + ghostLength))}
           {newLength
             ? ` · ${minutesText(newLength.to)}, was ${minutesText(length(move.task))}`
-            : move.from.start !== null && ` · was ${clock(move.from.start)}`}
+            : move.from.start !== null && ` · was ${clockText(move.from.start)}`}
         </small>
       </div>
     )
@@ -822,7 +823,7 @@ export function Calendar(props: Props) {
     const days = spanOf(item);
     return [
       days
-        ? ["Days", `${daysText(days)}${task.start === null ? "" : `, until ${clock(task.start)}`}`]
+        ? ["Days", `${daysText(days)}${task.start === null ? "" : `, until ${clockText(task.start)}`}`]
         : ["Do", `${formatDay(item.day)}${item.start === null ? "" : ` ${when}`}`],
       ...(task.estimate ? [["Estimate", minutesText(task.estimate)] as [string, string]] : []),
       ...(task.project ? [["Project", task.project] as [string, string]] : []),
@@ -1018,7 +1019,7 @@ export function Calendar(props: Props) {
             </div>
             <div className="cal-columns cal-grid" style={{ height: 24 * HOUR }}>
               <div className="cal-hours">
-                {Array.from({ length: 23 }, (_, index) => <span key={index} style={{ top: (index + 1) * HOUR }}>{clock((index + 1) * 60)}</span>)}
+                {Array.from({ length: 23 }, (_, index) => <span key={index} style={{ top: (index + 1) * HOUR }}>{hourText(index + 1)}</span>)}
               </div>
               {range.days.map((day) => (
                 <div key={day} className="cal-column" data-plan-day={day} data-plan-grid data-today={day === today || undefined} data-past={day < today || undefined} data-drop={(drag?.place?.day === day && drag.place.start !== null) || undefined}>

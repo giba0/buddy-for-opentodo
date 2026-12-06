@@ -23,8 +23,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Changed
 
+- Times of day follow the time format chosen in OpenTodo (12-hour or 24-hour), read from your server now and then with the tray's update, not for each time shown. With a server that does not send it yet, or before it is read, they follow the system's clock instead of always showing 24-hour times.
 - **Open OpenTodo** and task links open in the web app installed for your server, when there is one: a Safari web app on macOS, or a Microsoft Edge app on Windows. Otherwise the default browser is used, as before. Settings has a choice to always use the browser. On Windows, an app that is already open gets a second window.
 - Windows has been tested by the project owner.
+- Quick Add gives a task with a date the default reminder set in OpenTodo's settings, as the OpenTodo apps do, unless the line already sets a relative reminder.
 
 ## [0.4.1-alpha.1] - 2026-12-05
 

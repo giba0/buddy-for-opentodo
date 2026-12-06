@@ -157,6 +157,29 @@ pub async fn write_occurrence(
     Ok(task)
 }
 
+/// The account's time format from `GET /api/v1/me`.
+pub async fn time_format(server_origin: &str, token: &str) -> Result<&'static str, String> {
+    let client = build_client()?;
+    let (me, _) = send_json(
+        client
+            .get(endpoint(server_origin, "/me")?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(time_format_of(&me))
+}
+
+/// "12h" or "24h" as the account chose; "system" otherwise, including a server
+/// that does not send `time_format` (before OpenTodo's me-time-format change).
+pub fn time_format_of(me: &Value) -> &'static str {
+    match me.get("time_format").and_then(Value::as_str) {
+        Some("12h") => "12h",
+        Some("24h") => "24h",
+        _ => "system",
+    }
+}
+
 /// A task's due date as "YYYY-MM-DD" or "YYYY-MM-DD HH:MM".
 pub fn due_text(task: &Value) -> Option<String> {
     let due = task.get("due")?;
@@ -817,6 +840,7 @@ pub async fn create_quick_add(
     let (task, _) = send_json(
         client
             .post(endpoint(server_origin, "/tasks")?)
+            .query(&[("default_reminder", wants_default_reminder(fields))])
             .bearer_auth(token)
             .header("Idempotency-Key", idempotency_key)
             .json(&Value::Object(task_body)),
@@ -1045,6 +1069,22 @@ async fn resolve_label(
         .filter(|id| valid_path_id(id))
         .map(str::to_owned)
         .ok_or_else(|| "OpenTodo did not return the new label ID.".into())
+}
+
+/// Whether the server should add the person's default reminder when it creates
+/// the task. OpenTodo applies the default (set under Settings, possibly none)
+/// only when a client asks, and skips it for a task that already has a
+/// relative reminder. Buddy adds the parsed reminders after the task exists, so
+/// the server cannot see them: ask only when none of them is relative.
+fn wants_default_reminder(fields: &serde_json::Map<String, Value>) -> bool {
+    !fields
+        .get("reminders")
+        .and_then(Value::as_array)
+        .is_some_and(|reminders| {
+            reminders
+                .iter()
+                .any(|reminder| reminder.get("kind").and_then(Value::as_str) == Some("relative"))
+        })
 }
 
 async fn create_reminder(
@@ -1334,8 +1374,31 @@ mod tests {
 
     use super::{
         endpoint, note_create_body, safe_content_type, safe_file_name, task_create_body,
-        valid_body_version, valid_http_url, valid_path_id, validate_idempotency_key, NewNote,
+        time_format_of, valid_body_version, valid_http_url, valid_path_id,
+        validate_idempotency_key, wants_default_reminder, NewNote,
     };
+
+    #[test]
+    fn default_reminder_is_requested_unless_quick_add_sets_a_relative_one() {
+        let fields = |value: serde_json::Value| value.as_object().unwrap().clone();
+        assert!(wants_default_reminder(&fields(json!({}))));
+        assert!(wants_default_reminder(&fields(json!({ "reminders": [] }))));
+        assert!(wants_default_reminder(&fields(json!({
+            "reminders": [{ "kind": "absolute", "date": "2026-12-05", "time": "20:00" }]
+        }))));
+        assert!(!wants_default_reminder(&fields(json!({
+            "reminders": [{ "kind": "relative", "offset_minutes": -10 }]
+        }))));
+    }
+
+    #[test]
+    fn reads_the_time_format() {
+        assert_eq!(time_format_of(&json!({"time_format": "12h"})), "12h");
+        assert_eq!(time_format_of(&json!({"time_format": "24h"})), "24h");
+        assert_eq!(time_format_of(&json!({"time_format": "system"})), "system");
+        assert_eq!(time_format_of(&json!({"time_format": "36h"})), "system");
+        assert_eq!(time_format_of(&json!({"user": {}})), "system");
+    }
 
     #[test]
     fn upload_metadata_is_reduced_to_safe_values() {

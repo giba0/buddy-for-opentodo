@@ -5,6 +5,7 @@
   "windows": ["reminder"],
   "permissions": [
     "allow-reminder",
+    "allow-time-format",
     "core:default"
   ]
 }

@@ -30,6 +30,7 @@ import { SettingsPage } from "./SettingsPage";
 import { TaskView } from "./TaskView";
 import { SuggestionList } from "./SuggestionList";
 import { useAttachments } from "./useAttachments";
+import { useTimeFormat } from "./timeFormatSync";
 
 type QuickAddPreview = {
   title: string;
@@ -203,6 +204,7 @@ declare global {
 type Page = "planner" | "settings" | "account";
 
 export function QuickAddPalette() {
+  useTimeFormat();
   const inputRef = useRef<HTMLInputElement>(null);
   const tintTextRef = useRef<HTMLSpanElement>(null);
   const refocusAfterSubmit = useRef(false);
