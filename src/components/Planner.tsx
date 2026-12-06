@@ -122,6 +122,8 @@ const VIEWS: { id: View; key: string; name: string; icon: string }[] = [
 
 const CHECK = "M5.5 10.5l3 3 6-6.5";
 const REFRESH_DELAY_MS = 400;
+/** Coming back to the window does not read again before this long after the last read. */
+const FOCUS_REFRESH_MS = 60_000;
 
 function Icon({ path }: { path: string }) {
   return <svg viewBox="0 0 20 20" aria-hidden="true"><path d={path} /></svg>;
@@ -244,6 +246,8 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const wanted = useRef<{ from: string; to: string } | null>(null);
   wanted.current = range && { from: range.from, to: range.to };
   const holding = useRef(false);
+  /** When the last read finished, to leave coming back to the window alone while it is recent. */
+  const lastRead = useRef(0);
   const load = useCallback(async () => {
     const request = ++latestLoad.current;
     setLoading(true);
@@ -258,6 +262,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       }
       rememberWorkspaces(next.workspaces, next.workspace);
       setData(next);
+      lastRead.current = Date.now();
       setError("");
     } catch (reason) {
       if (request === latestLoad.current) setError(problem(reason, "Could not load your tasks."));
@@ -276,13 +281,17 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         if (!holding.current) void load();
       }, REFRESH_DELAY_MS);
     };
+    // Coming back to the window reads again only when the last read is not recent.
+    const back = () => {
+      if (Date.now() - lastRead.current >= FOCUS_REFRESH_MS) later();
+    };
     void load();
     window.addEventListener("buddy-for-opentodo-planner", later);
-    window.addEventListener("focus", later);
+    window.addEventListener("focus", back);
     return () => {
       window.clearTimeout(pending);
       window.removeEventListener("buddy-for-opentodo-planner", later);
-      window.removeEventListener("focus", later);
+      window.removeEventListener("focus", back);
     };
   }, [load]);
 
