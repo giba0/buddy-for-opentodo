@@ -4,6 +4,8 @@ import { displayShortcut } from "./DesktopPreferences";
 import { MOD_KEY } from "./platform";
 import { type Running, useTimerClock } from "./RunningTimer";
 import { formatDay } from "./TaskProperties";
+import { timeText } from "./timeFormat";
+import { useTimeFormat } from "./timeFormatSync";
 
 type Row = {
   id: string;
@@ -63,6 +65,7 @@ function Icon({ path }: { path: string }) {
 }
 
 export function TrayPanel() {
+  useTimeFormat();
   const cardRef = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<PanelData | null>(null);
   // Rows being completed, then rows just completed that are still on screen.
@@ -198,7 +201,7 @@ export function TrayPanel() {
             <button type="button" className="tray-task" onClick={() => perform({ type: "open", id: task.id })}>
               <span className="tray-title">{task.title}</span>
               <span className="tray-meta">
-                {overdue ? <em data-overdue>{formatDay(task.date)}</em> : task.time && <em>{task.time}</em>}
+                {overdue ? <em data-overdue>{formatDay(task.date)}</em> : task.time && <em>{timeText(task.time)}</em>}
                 {task.recurring && <span aria-label="Repeats">↻</span>}
                 {task.project && (
                   <span className="tray-project">
@@ -289,7 +292,7 @@ export function TrayPanel() {
           <button type="button" onClick={() => perform({ type: "planner" })}>Planner</button>
           <button type="button" onClick={() => perform({ type: "openApp" })}>Open OpenTodo</button>
           <span className="tray-updated" data-failed={data?.failed || undefined}>
-            {data?.updated ? (data.failed ? `Offline · ${data.updated}` : `Updated ${data.updated}`) : ""}
+            {data?.updated ? (data.failed ? `Offline · ${timeText(data.updated)}` : `Updated ${timeText(data.updated)}`) : ""}
           </span>
           <button type="button" className="tray-icon-button" aria-label="Settings" title={`Settings (${MOD_KEY},)`} onClick={() => perform({ type: "settings" })}>
             <Icon path="M3.500 6h6M14 6h2.500M3.500 14h2.500M10.500 14h6M11.800 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM8.200 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" />

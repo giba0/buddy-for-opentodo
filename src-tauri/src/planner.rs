@@ -9,7 +9,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
-use crate::{account, calendar, desktop, lists, opentodo_api, timer, AppState};
+use crate::{account, calendar, desktop, lists, opentodo_api, timer, workspaces, AppState};
 
 pub const MAX_ROWS: usize = 300;
 const MAX_ROW_LABELS: usize = 8;
@@ -42,6 +42,8 @@ pub struct Row {
     pub completed: bool,
     project: Option<String>,
     project_color: Option<String>,
+    /// The workspace's id; none for the default one.
+    workspace: Option<String>,
     labels: Vec<Tag>,
     estimate: Option<u64>,
     #[serde(skip)]
@@ -82,6 +84,9 @@ pub struct PlannerData {
     counts: lists::Counts,
     list: Option<lists::List>,
     schedule: calendar::Today,
+    /// Empty when the account has no second workspace.
+    workspaces: Vec<workspaces::Workspace>,
+    workspace: String,
 }
 
 fn parse_day(value: Option<&Value>) -> Option<NaiveDate> {
@@ -144,6 +149,13 @@ pub fn row(task: &Value, suggestions: &opentodo_api::CaptureSuggestions) -> Opti
         completed: present("completed_at"),
         project: project.map(|project| project.name.clone()),
         project_color: project.and_then(|project| project.color.clone()),
+        workspace: project
+            .and_then(|project| project.workspace_id.clone())
+            .or_else(|| {
+                text("workspace_id")
+                    .filter(|id| opentodo_api::valid_path_id(id))
+                    .map(str::to_owned)
+            }),
         labels: task
             .get("labels")
             .and_then(Value::as_array)
@@ -249,6 +261,29 @@ fn plan(
     Ok(sections)
 }
 
+/// Each workspace's open Inbox tasks and tasks due today or earlier, for the switcher.
+fn count_workspaces(
+    list: &mut [workspaces::Workspace],
+    tasks: &Value,
+    suggestions: &opentodo_api::CaptureSuggestions,
+    user_id: &str,
+    today: NaiveDate,
+    day_of: impl Fn(i64) -> Option<NaiveDate> + Copy,
+) -> Result<(), String> {
+    let default = list
+        .first()
+        .map(|workspace| workspace.id.clone())
+        .unwrap_or_default();
+    for workspace in list.iter_mut() {
+        let own = workspaces::tasks_where(tasks, suggestions, &default, |id| id == workspace.id);
+        let narrowed = workspaces::narrow(suggestions, &workspace.id, &default);
+        let sections = plan(&own, user_id, today, &narrowed, day_of)?;
+        workspace.inbox = sections.inbox_total;
+        workspace.today = sections.earlier.len() + sections.due_today.len();
+    }
+    Ok(())
+}
+
 /// Only tasks the window shows may be opened or changed from it.
 pub fn require_listed(app: &AppHandle, account_key: &str, task_id: &str) -> Result<(), String> {
     let state = app.state::<Planner>();
@@ -285,6 +320,7 @@ pub async fn planner_load(
     from: Option<String>,
     to: Option<String>,
     list: Option<lists::ListRef>,
+    workspace: Option<String>,
 ) -> Result<PlannerData, String> {
     desktop::require_capture_window(&window)?;
     let range = match (from, to) {
@@ -296,7 +332,7 @@ pub async fn planner_load(
     let sectioned = list
         .as_ref()
         .is_some_and(|list| list.kind == lists::Kind::Project);
-    let (tasks, suggestions, headings) = tokio::try_join!(
+    let (everything, all_suggestions, headings, workspace_list) = tokio::try_join!(
         opentodo_api::list_tasks(&account.server_origin, &token),
         opentodo_api::list_capture_suggestions(&account.server_origin, &token),
         async {
@@ -308,17 +344,40 @@ pub async fn planner_load(
                 Ok(None)
             }
         },
+        async {
+            Ok::<_, String>(opentodo_api::list_workspaces(&account.server_origin, &token).await)
+        },
     )?;
     let today = Local::now().date_naive();
-    let sections = plan(&tasks, &account.user_id, today, &suggestions, |ms| {
-        DateTime::from_timestamp_millis(ms).map(|at| at.with_timezone(&Local).date_naive())
-    })?;
+    let day_of =
+        |ms| DateTime::from_timestamp_millis(ms).map(|at| at.with_timezone(&Local).date_naive());
+    let mut workspace_list = workspaces::parse(&workspace_list);
+    let scope = workspaces::scope(&workspace_list, workspace.as_deref());
+    if scope != workspaces::Scope::Everything {
+        count_workspaces(
+            &mut workspace_list,
+            &everything,
+            &all_suggestions,
+            &account.user_id,
+            today,
+            day_of,
+        )?;
+    } else {
+        workspace_list.clear();
+    }
+    let workspaces::Scoped {
+        tasks,
+        suggestions,
+        calendar_tasks,
+    } = workspaces::apply(everything, all_suggestions, &workspace_list, &scope);
+    let sections = plan(&tasks, &account.user_id, today, &suggestions, day_of)?;
+    let timed = calendar_tasks.as_ref().unwrap_or(&tasks);
     let schedule = calendar::load_today(
         &account.server_origin,
         &token,
         &account.user_id,
         today,
-        &tasks,
+        timed,
         &suggestions,
     );
     let ranged = async {
@@ -330,7 +389,7 @@ pub async fn planner_load(
                     &account.user_id,
                     range,
                     today,
-                    &tasks,
+                    timed,
                     &suggestions,
                 )
                 .await,
@@ -385,6 +444,8 @@ pub async fn planner_load(
         counts,
         list,
         schedule,
+        workspaces: workspace_list,
+        workspace: scope.name().to_owned(),
     })
 }
 
@@ -405,6 +466,7 @@ mod tests {
                 name: "Work".into(),
                 parent_id: None,
                 color: None,
+                workspace_id: None,
             }],
             labels: Vec::new(),
         };

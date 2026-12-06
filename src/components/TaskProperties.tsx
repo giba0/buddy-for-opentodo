@@ -5,6 +5,7 @@ import { MOD_KEY } from "./platform";
 import { DateMenu, FilterChoices, PRIORITIES, type DueChange } from "./QuickToolbar";
 import { arrowFocus } from "./ShortcutHelp";
 import type { TaskDetail, TaskEdit } from "./taskModel";
+import { timeText } from "./timeFormat";
 
 export type TaskMenu = "date" | "priority" | "label" | "project" | "add" | "deadline" | "link";
 
@@ -55,7 +56,7 @@ export function formatDay(date: string): string {
 
 function formatDue(due: string): string {
   const [date, time] = due.split(" ");
-  return time ? `${formatDay(date!)} at ${time}` : formatDay(date!);
+  return time ? `${formatDay(date!)} at ${timeText(time)}` : formatDay(date!);
 }
 
 function Dot({ hue, color }: { hue?: string; color?: string | null }) {

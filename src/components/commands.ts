@@ -1,4 +1,4 @@
-export type PaletteCommandId = "note" | "find" | "timer" | "stop" | "planner" | "today" | "upcoming" | "anytime" | "agenda" | "day" | "week" | "month" | "quarter" | "plan" | "inbox" | "settings";
+export type PaletteCommandId = "note" | "find" | "timer" | "stop" | "planner" | "today" | "upcoming" | "anytime" | "agenda" | "day" | "week" | "month" | "quarter" | "plan" | "inbox" | "workspaces" | "settings";
 
 export type PaletteCommand = {
   id: PaletteCommandId;
@@ -27,6 +27,7 @@ export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
   { id: "quarter", alias: "gq", name: "Quarter", hint: "Go to the quarter", confirm: true, goTo: true },
   { id: "plan", alias: "gc", name: "Plan", hint: "Go to the coming days", confirm: true, goTo: true },
   { id: "inbox", alias: "gi", name: "Inbox", hint: "Go to the Inbox", confirm: true, goTo: true },
+  { id: "workspaces", alias: "gh", name: "Workspace", hint: "Switch workspace", confirm: true, goTo: true },
   { id: "settings", alias: "gs", name: "Settings", hint: "Go to Settings", confirm: true, goTo: true },
 ];
 
