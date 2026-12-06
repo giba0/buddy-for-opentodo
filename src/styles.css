@@ -857,8 +857,8 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 body[data-dragging] { cursor: grabbing; user-select: none; }
 .cal-body[data-shelf] { grid-template-columns: 232px minmax(0, 1fr); }
 .cal-body[data-mode="day"][data-shelf] { grid-template-columns: 232px minmax(0, 1fr) 262px; }
-.cal-column[data-drop], .cal-lane > div[data-drop] { background-color: color-mix(in oklab, var(--accent) 10%, #fff); box-shadow: inset 0 0 0 2px var(--accent); }
-.cal-plan-day[data-drop] { background: color-mix(in oklab, var(--accent) 12%, #fff); box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-column[data-drop], .cal-lane > div[data-drop] { background-color: color-mix(in oklab, var(--accent) 10%, var(--surface)); box-shadow: inset 0 0 0 2px var(--accent); }
+.cal-plan-day[data-drop] { background: color-mix(in oklab, var(--accent) 12%, var(--surface)); box-shadow: inset 0 0 0 2px var(--accent); }
 .cal-inbox small { display: block; color: var(--muted); font-size: 10.5px; }
 .cal-inbox p { color: var(--muted); font-size: 12px; }
 .cal-menu .cal-menu-last { border-top: 1px solid var(--border); border-radius: 0 0 7px 7px; }
