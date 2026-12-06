@@ -31,3 +31,17 @@ test("changes only the time of a stored value", () => {
   assert.equal(instantText(new Date(2026, 11, 4, 21, 5).getTime(), "en-US").replace(/\s/g, " "), "9:05 PM");
   setTimeFormat("system");
 });
+
+test("a cached formatter does not mix locales or shapes", () => {
+  setTimeFormat("12h");
+  const us = clockText(13 * 60 + 5, "en-US").replace(/\s/g, " ");
+  const hour = hourText(13, "en-US").replace(/\s/g, " ");
+  assert.equal(us, "1:05 PM");
+  assert.equal(hour, "1 PM");
+  assert.equal(clockText(13 * 60 + 5, "en-US").replace(/\s/g, " "), us);
+  assert.notEqual(clockText(13 * 60 + 5, "ja-JP"), us);
+  setTimeFormat("system");
+  assert.equal(uses24Hours("en-US"), false);
+  assert.equal(uses24Hours("de-DE"), true);
+  assert.equal(uses24Hours("en-US"), false);
+});

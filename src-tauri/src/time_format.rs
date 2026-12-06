@@ -6,22 +6,40 @@
 //! the field, windows follow the system's clock.
 
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 use crate::{account, opentodo_api, reminders, tray_panel, AppState};
 
+/// The format changes rarely, so a read younger than this is not repeated, however
+/// often the tray's loop wakes.
+const FRESH_FOR: Duration = Duration::from_secs(15 * 60);
+
 #[derive(Default)]
 pub struct TimeFormat {
-    /// The account it was read for, and the format.
-    kept: Mutex<Option<(String, &'static str)>>,
+    /// The account it was read for, the format, and when it was read.
+    kept: Mutex<Option<(String, &'static str, Instant)>>,
 }
 
-/// Reads the format for the active account; a failed read keeps the last one.
+/// Reads the format for the active account unless a read for it is recent; a
+/// failed read keeps the last one.
 pub async fn refresh(app: &AppHandle) {
     let Ok(account) = app.state::<AppState>().require_active_account() else {
         return;
     };
+    let fresh = app
+        .state::<TimeFormat>()
+        .kept
+        .lock()
+        .ok()
+        .is_some_and(|kept| {
+            kept.as_ref()
+                .is_some_and(|(key, _, at)| *key == account.key() && at.elapsed() < FRESH_FOR)
+        });
+    if fresh {
+        return;
+    }
     let Ok(token) = account::token_for_api(&account.server_origin, &account.user_id) else {
         return;
     };
@@ -29,7 +47,7 @@ pub async fn refresh(app: &AppHandle) {
         return;
     };
     if let Ok(mut kept) = app.state::<TimeFormat>().kept.lock() {
-        *kept = Some((account.key(), format));
+        *kept = Some((account.key(), format, Instant::now()));
     }
 }
 
@@ -53,7 +71,7 @@ pub fn time_format(app: AppHandle, window: WebviewWindow) -> Result<&'static str
         .map_err(|_| "Could not read the time format")?
         .clone();
     Ok(match (kept, active) {
-        (Some((key, format)), Some(active)) if key == active => format,
+        (Some((key, format, _)), Some(active)) if key == active => format,
         _ => "system",
     })
 }
