@@ -2,7 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { PRIORITY_HUES } from "./SearchPanel";
 import { formatDay } from "./TaskProperties";
-import { timeOfDay } from "./timerText";
+import { instantText, timeText } from "./timeFormat";
+import { useTimeFormat } from "./timeFormatSync";
 
 type Card = {
   id: string;
@@ -21,14 +22,16 @@ type Action =
   | { type: "done" | "dismiss" | "startTimer" | "open"; id: string }
   | { type: "snooze"; id: string; choice: "tenMinutes" | "oneHour" | "tomorrow" };
 
-const SNOOZES = [["tenMinutes", "10 min"], ["oneHour", "1 hour"], ["tomorrow", "Tomorrow 9:00"]] as const;
+/** "Tomorrow" snoozes to 09:00 (reminders.rs); its label shows that time in the account's format. */
+const SNOOZES = [["tenMinutes", "10 min"], ["oneHour", "1 hour"], ["tomorrow", "Tomorrow"]] as const;
 
 function dueText(due: string): string {
   const [date, time] = due.split(" ");
-  return time ? `${formatDay(date!)} ${time}` : formatDay(date!);
+  return time ? `${formatDay(date!)} ${timeText(time)}` : formatDay(date!);
 }
 
 export function ReminderCard() {
+  useTimeFormat();
   const cardRef = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<Data>({ card: null, waiting: 0 });
   const [busy, setBusy] = useState(false);
@@ -93,7 +96,7 @@ export function ReminderCard() {
       <div className="reminder-card" ref={cardRef} role="alertdialog" aria-label={`Reminder: ${card.title}`} key={`${card.id}:${card.fireAt}`}>
         <header>
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3a5 5 0 0 0-5 5v3.500L3.500 14h13L15 11.500V8a5 5 0 0 0-5-5ZM8.200 16.500a2 2 0 0 0 3.600 0" /></svg>
-          <span>Reminder · {timeOfDay(card.fireAt)}</span>
+          <span>Reminder · {instantText(card.fireAt)}</span>
           {data.waiting > 0 && <b>+{data.waiting} more</b>}
           <button type="button" aria-label="Dismiss" title="Dismiss (Escape)" disabled={busy} onClick={() => void answer({ type: "dismiss", id })}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.500 5.500 9 9m0-9-9 9" /></svg>
@@ -124,7 +127,7 @@ export function ReminderCard() {
         <div className="reminder-snooze" role="group" aria-label="Snooze">
           <span>Snooze</span>
           {SNOOZES.map(([choice, label]) => (
-            <button key={choice} type="button" disabled={busy} onClick={() => void answer({ type: "snooze", id, choice })}>{label}</button>
+            <button key={choice} type="button" disabled={busy} onClick={() => void answer({ type: "snooze", id, choice })}>{choice === "tomorrow" ? `${label} ${timeText("09:00")}` : label}</button>
           ))}
         </div>
         {error && <p role="alert">{error}</p>}

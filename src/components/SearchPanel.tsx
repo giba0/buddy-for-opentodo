@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
 import type { CaptureSuggestions } from "./captureSuggestions";
 import { MOD_KEY } from "./platform";
 import { TaskView } from "./TaskView";
+import { dueTimeText } from "./timeFormat";
 
 export type SearchResult = {
   id: string;
@@ -222,7 +223,7 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, timed
               <i aria-hidden="true" data-hue={PRIORITY_HUES[result.priority - 1]} />
               <span>{result.title}</span>
               <small>
-                {[result.id === timedTaskId ? "● Timing" : null, projects.find((project) => project.id === result.projectId)?.name, result.due, result.completed ? "Done" : null]
+                {[result.id === timedTaskId ? "● Timing" : null, projects.find((project) => project.id === result.projectId)?.name, result.due && dueTimeText(result.due), result.completed ? "Done" : null]
                   .filter(Boolean).join(" · ")}
               </small>
             </button>

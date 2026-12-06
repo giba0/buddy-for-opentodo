@@ -5,6 +5,7 @@
   "windows": ["tray-panel"],
   "permissions": [
     "allow-tray-panel",
+    "allow-time-format",
     "core:default"
   ]
 }

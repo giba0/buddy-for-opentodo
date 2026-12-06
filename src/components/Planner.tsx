@@ -21,6 +21,7 @@ import { listToken, pathText, readSidebar, subProjects, writeSidebar, type Findi
 import { formatDay, type TaskMenu } from "./TaskProperties";
 import { TaskView } from "./TaskView";
 import { useUpdateStatus } from "./useUpdateStatus";
+import { dueTimeText, timeText } from "./timeFormat";
 
 type PlannerData = {
   today: string;
@@ -361,7 +362,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       "set_task_completed", { taskId: row.id, completed, expectedDue: row.due });
     if (!change.applied) return { text: "This task had changed elsewhere. Nothing was written." };
     if (!completed) return { text: "Task reopened." };
-    if (!change.task.completed) return { text: `Done. Next: ${change.task.due ?? "no date"}. A series cannot be moved back.` };
+    if (!change.task.completed) return { text: `Done. Next: ${change.task.due ? dueTimeText(change.task.due) : "no date"}. A series cannot be moved back.` };
     return { text: "Task completed.", undo: { ...row, due: change.task.due, completed: true } };
   }, "Could not update the task.");
 
@@ -462,7 +463,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     if (!result.applied) return { text: STALE };
     const done = action === "complete" ? "completed" : "skipped";
     if (result.record) return { text: `Date ${done}.`, reopen: result.record.id };
-    return { text: `Date ${done}. Next: ${result.seriesDue ?? "no date"}. A series cannot be moved back.` };
+    return { text: `Date ${done}. Next: ${result.seriesDue ? dueTimeText(result.seriesDue) : "no date"}. A series cannot be moved back.` };
   }, "Could not change this date.");
 
   const openDates = (row: PlanRow, anchor: HTMLElement, deadline = false) => {
@@ -760,7 +761,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         >
           <Icon path={CHECK} />
         </button>
-        <span className="plan-time" data-late={late || undefined}>{row.time}</span>
+        <span className="plan-time" data-late={late || undefined}>{row.time && timeText(row.time)}</span>
         <button type="button" className="plan-title" onClick={() => setOpened({ id: row.id })}>
           <span>
             {row.title}

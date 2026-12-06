@@ -157,6 +157,29 @@ pub async fn write_occurrence(
     Ok(task)
 }
 
+/// The account's time format from `GET /api/v1/me`.
+pub async fn time_format(server_origin: &str, token: &str) -> Result<&'static str, String> {
+    let client = build_client()?;
+    let (me, _) = send_json(
+        client
+            .get(endpoint(server_origin, "/me")?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(time_format_of(&me))
+}
+
+/// "12h" or "24h" as the account chose; "system" otherwise, including a server
+/// that does not send `time_format` (before OpenTodo's me-time-format change).
+pub fn time_format_of(me: &Value) -> &'static str {
+    match me.get("time_format").and_then(Value::as_str) {
+        Some("12h") => "12h",
+        Some("24h") => "24h",
+        _ => "system",
+    }
+}
+
 /// A task's due date as "YYYY-MM-DD" or "YYYY-MM-DD HH:MM".
 pub fn due_text(task: &Value) -> Option<String> {
     let due = task.get("due")?;
@@ -1334,8 +1357,18 @@ mod tests {
 
     use super::{
         endpoint, note_create_body, safe_content_type, safe_file_name, task_create_body,
-        valid_body_version, valid_http_url, valid_path_id, validate_idempotency_key, NewNote,
+        time_format_of, valid_body_version, valid_http_url, valid_path_id,
+        validate_idempotency_key, NewNote,
     };
+
+    #[test]
+    fn reads_the_time_format() {
+        assert_eq!(time_format_of(&json!({"time_format": "12h"})), "12h");
+        assert_eq!(time_format_of(&json!({"time_format": "24h"})), "24h");
+        assert_eq!(time_format_of(&json!({"time_format": "system"})), "system");
+        assert_eq!(time_format_of(&json!({"time_format": "36h"})), "system");
+        assert_eq!(time_format_of(&json!({"user": {}})), "system");
+    }
 
     #[test]
     fn upload_metadata_is_reduced_to_safe_values() {

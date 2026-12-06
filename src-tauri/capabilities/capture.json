@@ -7,6 +7,7 @@
     "allow-capture-commands",
     "allow-shortcut-settings",
     "core:window:allow-start-dragging",
+    "allow-time-format",
     "core:default"
   ]
 }
