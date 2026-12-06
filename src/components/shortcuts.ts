@@ -5,7 +5,7 @@ import type { Finding } from "./sidebarModel";
 export type PlannerView = "today" | "upcoming" | "anytime" | "inbox" | "agenda" | "day" | "week" | "month" | "quarter" | "plan";
 
 /** A place the Planner can be opened on: a view, or its sidebar looking for a list. */
-export type PlannerEntry = PlannerView | Finding;
+export type PlannerEntry = PlannerView | Finding | "workspaces";
 
 export type Destination = PlannerEntry | "settings";
 
@@ -25,6 +25,7 @@ export const GO_TO: readonly { key: string; label?: string; to: Destination; nam
   { key: "/", to: "find", name: "Find a list" },
   { key: "P", label: "⇧P", to: "projects", name: "Projects" },
   { key: "l", to: "labels", name: "Labels" },
+  { key: "W", label: "⇧W", to: "workspaces", name: "Switch workspace" },
   { key: "s", to: "settings", name: "Settings" },
 ];
 
@@ -43,7 +44,8 @@ export function chordStep(pending: boolean, press: KeyPress): ChordStep {
   if (!pending) return press.key === "g" ? { pending: true, used: true } : { pending: false, used: false };
   // Holding Shift on the way to the second key must not cancel the chord.
   if (press.key === "Shift") return { pending: true, used: false };
-  const to = GO_TO.find((item) => item.key === press.key || item.key === press.key.toLowerCase())?.to;
+  // "W" is the workspaces and "w" the week, so an exact key wins.
+  const to = (GO_TO.find((item) => item.key === press.key) ?? GO_TO.find((item) => item.key === press.key.toLowerCase()))?.to;
   // Any other key ends the chord without doing something unexpected.
   return { pending: false, used: true, to };
 }

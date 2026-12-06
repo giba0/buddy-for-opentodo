@@ -157,6 +157,25 @@ const anytimeList = () => {
   ] };
 };
 
+// Three workspaces: Personal (the default), Work, and Family.
+const WORKSPACES = [
+  { id: "w1", name: "Personal", color: "#2563eb", default: true, calendar: true, timeTracking: true, inbox: 3, today: 1 },
+  { id: "w2", name: "Work", color: "#8b5cf6", default: false, calendar: true, timeTracking: true, inbox: 0, today: 3 },
+  { id: "w3", name: "Family", color: "#16a34a", default: false, calendar: true, timeTracking: true, inbox: 1, today: 2 },
+];
+const spaceOf = { Work: "w2", Design: "w2", "Release 2.0": "w2", Home: "w3", Family: "w3" };
+if (scene === "workspaces") localStorage.setItem("buddy.workspace", "w2");
+if (scene === "everywhere") localStorage.setItem("buddy.workspace", "all");
+const inSpaces = (data, wanted) => {
+  if (scene !== "workspaces" && scene !== "everywhere") return { ...data, workspaces: [], workspace: "" };
+  const chosen = wanted === "all" || WORKSPACES.some((entry) => entry.id === wanted) ? wanted : "w1";
+  const mark = (rows) => rows.map((item) => ({ ...item, workspace: spaceOf[item.project] ?? null }));
+  const keep = (rows) => (chosen === "all" ? rows : rows.filter((item) => (spaceOf[item.project] ?? "w1") === chosen));
+  const sections = Object.fromEntries(["earlier", "dueToday", "done", "upcoming", "inbox"].map((key) => [key, keep(mark(data[key]))]));
+  const projects = chosen === "all" ? data.suggestions.projects : data.suggestions.projects.filter((entry) => (spaceOf[entry.name] ?? "w1") === chosen);
+  return { ...data, ...sections, suggestions: { ...data.suggestions, projects }, workspaces: WORKSPACES, workspace: chosen };
+};
+
 let asked = false;
 const lists = () => [planner.earlier, planner.dueToday, planner.done, planner.upcoming, planner.inbox];
 const find = (id) => lists().flat().find((entry) => entry.id === id);
@@ -185,7 +204,7 @@ const update = (id, change) => {
   }
   return taskFor(id);
 };
-const page = { anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
+const page = { workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
 
 window.__TAURI_INTERNALS__ = {
   invoke: async (command, args) => {
@@ -197,7 +216,7 @@ window.__TAURI_INTERNALS__ = {
       case "capture_timer": return null;
       case "preview_quick_add": return { title: "Prepare the demo", chips: chips(args.line), fields: {}, unmatched: [] };
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
-      case "planner_load": return structuredClone({ ...planner, counts, schedule: calendarData(day(0), day(0)), list: args?.list ? (args.list.kind === "anytime" ? anytimeList() : designList()) : null, calendar: args?.from ? calendarData(args.from, args.to) : null });
+      case "planner_load": return structuredClone(inSpaces({ ...planner, counts, schedule: calendarData(day(0), day(0)), list: args?.list ? (args.list.kind === "anytime" ? anytimeList() : designList()) : null, calendar: args?.from ? calendarData(args.from, args.to) : null }, args?.workspace));
       case "move_task": return { applied: true, task: { ...taskFor(args.taskId), due: args.date ?? args.expectedDue } };
       case "change_date": return { applied: true, record: { id: "record", due: args.date }, seriesDue: null };
       case "reopen_date": return null;
@@ -329,6 +348,7 @@ const steps = {
   task: [() => press("Enter")],
   keys: [() => press("?")],
   anytime: [() => press("g"), () => press("n")],
+  workspaces: [() => press("g"), () => chord("W", { shiftKey: true })],
   agenda: [() => press("g"), () => chord("A", { shiftKey: true })],
   week: [() => press("g"), () => press("w")],
   month: [() => press("g"), () => press("m")],

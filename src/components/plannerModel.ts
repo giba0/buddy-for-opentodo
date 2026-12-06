@@ -13,6 +13,8 @@ export type PlanRow = {
   completed: boolean;
   project: string | null;
   projectColor: string | null;
+  /** The workspace's id; null for the default one. */
+  workspace?: string | null;
   labels: { name: string; color: string | null }[];
   estimate: number | null;
 };
