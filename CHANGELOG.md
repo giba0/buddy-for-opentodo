@@ -13,6 +13,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 - Times of day follow the time format chosen in OpenTodo (12-hour or 24-hour), read from your server now and then with the tray's update, not for each time shown. With a server that does not send it yet, or before it is read, they follow the system's clock instead of always showing 24-hour times.
 - Quick Add gives a task with a date the default reminder set in OpenTodo's settings, as the OpenTodo apps do, unless the line already sets a relative reminder.
 - Times of day are drawn faster, and the account's time format is read from the server at most once every 15 minutes.
+- Buddy keeps its connection to your server open and asks for compressed answers, so the Planner and the calendar load faster, most of all on a server that is far from you. Coming back to the window within a minute of the last read no longer reads everything again; the Refresh button does.
 
 ## [0.5.0-alpha.1] - 2026-12-06
 

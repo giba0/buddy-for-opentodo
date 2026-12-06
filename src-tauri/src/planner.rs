@@ -332,6 +332,7 @@ pub async fn planner_load(
     let sectioned = list
         .as_ref()
         .is_some_and(|list| list.kind == lists::Kind::Project);
+    let started = std::time::Instant::now();
     let (everything, all_suggestions, headings, workspace_list) = tokio::try_join!(
         opentodo_api::list_tasks(&account.server_origin, &token),
         opentodo_api::list_capture_suggestions(&account.server_origin, &token),
@@ -348,6 +349,7 @@ pub async fn planner_load(
             Ok::<_, String>(opentodo_api::list_workspaces(&account.server_origin, &token).await)
         },
     )?;
+    let first_round = started.elapsed();
     let today = Local::now().date_naive();
     let day_of =
         |ms| DateTime::from_timestamp_millis(ms).map(|at| at.with_timezone(&Local).date_naive());
@@ -398,6 +400,14 @@ pub async fn planner_load(
         }
     };
     let (schedule, calendar) = tokio::join!(schedule, ranged);
+    if opentodo_api::timing_enabled() {
+        eprintln!(
+            "[timing] planner_load: first round {} ms, calendar round {} ms, total {} ms",
+            first_round.as_millis(),
+            (started.elapsed() - first_round).as_millis(),
+            started.elapsed().as_millis()
+        );
+    }
     let counts = lists::counts(&tasks, today, &suggestions)?;
     let list = list
         .map(|wanted| {
