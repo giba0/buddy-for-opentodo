@@ -3,12 +3,15 @@ export type CaptureProject = {
   name: string;
   parentId: string | null;
   color: string | null;
+  /** Null for the default workspace. */
+  workspaceId?: string | null;
 };
 
 export type CaptureLabel = {
   id: string;
   name: string;
   color: string | null;
+  workspaceId?: string | null;
 };
 
 export type CaptureSuggestions = {
