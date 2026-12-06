@@ -34,6 +34,8 @@ SCENES = {
     "keys": PAGE,
     "agenda": PAGE,
     "anytime": PAGE,
+    "workspaces": PAGE,
+    "everywhere": PAGE,
     "week": PAGE,
     "month": PAGE,
     "plan": PAGE,

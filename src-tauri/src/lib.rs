@@ -15,6 +15,7 @@ mod timer;
 mod tray_panel;
 mod tray_tasks;
 mod updates;
+mod workspaces;
 
 use std::{collections::HashSet, sync::Mutex};
 
