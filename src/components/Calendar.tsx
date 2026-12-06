@@ -2,13 +2,17 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import {
   addDays, addMonths, columns, dateReason, dayLabel, firstChoice, fixedReason, isoWeek, itemsFor, length,
   meetingMinutes, monthOrder, moved, movedByDays, nextQuarter, planPage, plannedMinutes, rangeFor, rangeTitle,
-  quarterStep, agendaOrder, timeState, resized, sizeReason, title, unplanned, cascade, dueOnDeadline, daysBetween, daysText, movedSpan, onePerKey, spanNote, spanOf, spanRows, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
+  quarterStep, agendaOrder, timeState, resized, sizeReason, title, unplanned, cascade, dueOnDeadline, daysBetween, daysText, movedSpan, onePerKey, shifted, spanNote, spanOf, spanRows, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
   type DateAction, type Days, type Item, type Place, type SpanPart,
 } from "./calendarModel";
 import { CalendarAgenda } from "./CalendarAgenda";
 import { CalendarMenu } from "./CalendarMenu";
 import { CalendarMonth } from "./CalendarMonth";
 import { CalendarPlan, PlanningList, PLANNING_DAYS } from "./CalendarPlan";
+import { useInboxDrag } from "./useInboxDrag";
+import { useBlockDrag } from "./useBlockDrag";
+import { laneDayAt, placeAt } from "./dropTarget";
+import { lengthAt } from "./dragModel";
 import { CalendarQuarter, daySummary } from "./CalendarQuarter";
 import type { FirstDay, ViewChoices } from "./calendarSettings";
 import { minutesText, type PlanRow } from "./plannerModel";
@@ -42,7 +46,8 @@ export type Change = {
   /** Set for a task over several days: its first day as shown, and the new one. `from` and `to` are its last. */
   first?: { from: string; to: string };
 };
-type Move = Change & { saving: boolean };
+/** `grab` is the day of a task over several days that the pointer took hold of. */
+type Move = Change & { saving: boolean; grab?: string };
 
 const samePlace = (a: Place, b: Place) => a.day === b.day && a.start === b.start;
 const unmoved = (move: Change) => samePlace(move.from, move.to) && (!move.first || move.first.from === move.first.to);
@@ -60,7 +65,7 @@ type Props = {
   onChoose: (choices: ViewChoices) => void;
   /** Inbox tasks, for planning them from the Plan. */
   inbox: readonly PlanRow[];
-  onPlan: (row: PlanRow, day: string) => Promise<void>;
+  onPlan: (row: PlanRow, day: string, start?: number | null) => Promise<void>;
   /** The length of a working day, which planned time is shown against. */
   dayMinutes: number;
   late: number;
@@ -164,6 +169,20 @@ export function Calendar(props: Props) {
   // A planned task leaves the list; the one that takes its place is next.
   const chosen = planning ? waiting[plannedIndex >= 0 ? plannedIndex : Math.min(planning.index, waiting.length - 1)] : undefined;
   const inPlanning = planning !== null && mode === "plan";
+  // Dragging an Inbox task onto a day writes at once, as Enter does; Undo comes with the write.
+  // In Day and Week the list is a shelf to drag from, opened with l.
+  const [shelf, setShelf] = useState(false);
+  const shelfOpen = shelf && (mode === "day" || mode === "week");
+  const { drag, handlers: dragHandlers } = useInboxDrag({
+    today,
+    hour: HOUR,
+    allowed: (id) => (shelfOpen || (inPlanning && !planning.saving)) && !props.busy.has(id),
+    onDrop: (id, place) => {
+      const row = waiting.find((candidate) => candidate.id === id);
+      if (row) void props.onPlan(row, place.day, place.start);
+    },
+  });
+  const dragged = drag ? waiting.find((row) => row.id === drag.id) : undefined;
 
   useEffect(() => {
     if (chosen) document.getElementById(`inbox-${chosen.id}`)?.scrollIntoView({ block: "nearest" });
@@ -244,13 +263,19 @@ export function Calendar(props: Props) {
     follow(move.from.day, move.first?.from);
   };
 
+  const write = async (current: Move) => {
+    if (current.saving) return;
+    if (unmoved(current) && !lengthChange(current)) return setMove(null);
+    setMove({ ...current, saving: true });
+    setSelected(current.task.id);
+    await props.onChange({ ...current, length: lengthChange(current) });
+    setMove(null);
+  };
+
   const save = async () => {
     if (!move || move.saving) return;
     if (unmoved(move) && !lengthChange(move)) return cancelMove();
-    setMove({ ...move, saving: true });
-    setSelected(move.task.id);
-    await props.onChange({ ...move, length: lengthChange(move) });
-    setMove(null);
+    await write(move);
   };
 
   /** A move or resize in progress, or the reason it cannot start. */
@@ -266,6 +291,42 @@ export function Calendar(props: Props) {
     const from = days ? { day: days.last, start: item.task.start } : { day: item.day, start: item.start };
     return { kind: item.kind, task: item.task, from, to: from, saving: false, first: days && { from: days.first, to: days.first } };
   };
+
+  // The mouse makes the same Move as the arrows, so the same refusals and the same write apply.
+  const blockDrag = useBlockDrag<Move, Item>({
+    scroller: () => scroller.current,
+    start: (grab, item, _element, at) => {
+      if (!ready || move || planning) return null;
+      if (grab === "resize" && byDays) return null;
+      const started = begin(item, grab === "resize" ? sizeReason : fixedReason);
+      // A task over several days moves by the days between where it was taken and where it is dropped.
+      return started && started.first ? { ...started, grab: dayUnder(at.x, at.y) ?? item.day } : started;
+    },
+    follow: (grab, base, point, lift, element) => {
+      if (grab === "move" && base.first) {
+        const day = dayUnder(point.x, point.y);
+        if (!day || !base.grab) return null;
+        const days = shifted({ first: base.first.from, last: base.from.day }, daysBetween(base.grab, day));
+        return { ...base, to: { day: days.last, start: base.from.start }, first: { from: base.first.from, to: days.first } };
+      }
+      if (grab === "move") {
+        const place = placeAt(point.x, point.y, HOUR, lift);
+        // In the Month and the Plan a drop keeps the time of day.
+        return place ? { ...base, to: byDays ? { day: place.day, start: base.from.start } : place } : null;
+      }
+      const top = element.closest<HTMLElement>(".cal-block")?.getBoundingClientRect().top;
+      if (top === undefined || base.from.start === null) return null;
+      return { ...base, length: { from: base.task.estimate, to: lengthAt(point.y - top, HOUR, base.from.start) } };
+    },
+    preview: (next) => setMove(next),
+    commit: (next) => void write(next),
+    cancel: () => setMove(null),
+  });
+  /** The day under the pointer, also over the bars of the Week, which sit outside any day. */
+  const dayUnder = (x: number, y: number) => placeAt(x, y, HOUR)?.day ?? laneDayAt(x);
+  // Blocks and chips of Day and Week, the items and bars of Month and Plan, and the bars of the Week.
+  const dragStarts = (item: Item) => (item.kind === "task" || item.kind === "repeat")
+    && (byDays || mode === "week" || (mode === "day" && !spanOf(item)));
 
   const placed = (current: Move, arrow: Arrow): Move => ({
     ...current,
@@ -440,6 +501,7 @@ export function Calendar(props: Props) {
       } else if (event.key === "p") grab(current);
       else if (event.key === "v") setMenu("view");
       else if (event.key === "l" && mode === "plan") startPlanning();
+      else if (event.key === "l" && (mode === "day" || mode === "week")) setShelf((open) => !open);
       else if (event.key === "u") unschedule(current);
       else if (event.key === "K") actOnDate(current, "skip");
       else if (event.key === "c" && current?.kind === "repeat") actOnDate(current, "complete");
@@ -520,6 +582,7 @@ export function Calendar(props: Props) {
       data-origin={(move && !move.first && item.kind === "task" && item.task.id === move.task.id) || undefined}
       data-busy={(item.kind !== "event" && props.busy.has(item.task.id)) || undefined}
       onMouseDown={(event) => event.preventDefault()}
+      {...(dragStarts(item) ? blockDrag.handlers("move", item) : {})}
       onClick={() => { if (!move) setSelected(item.key); }}
       onDoubleClick={() => { if (!move) open(item); }}
     >
@@ -612,6 +675,8 @@ export function Calendar(props: Props) {
   );
   const incoming = move && !move.first
     ? { day: move.to.day, minutes: move.to.day === move.from.day ? 0 : move.task.estimate ?? 0, card: arriving(move.task.title, move.to.start === null ? "Moving here" : `Moving here · ${clockText(move.to.start)}`) }
+    : dragged && drag?.place
+      ? { day: drag.place.day, minutes: dragged.estimate ?? 0, card: arriving(dragged.title, "Drop to plan here") }
     : inPlanning && chosen
       ? { day: planning.day, minutes: chosen.estimate ?? 0, card: arriving(chosen.title, "Planning here · Enter") }
       : null;
@@ -676,6 +741,7 @@ export function Calendar(props: Props) {
             <span style={short ? undefined : { WebkitLineClamp: Math.max(1, Math.floor((visible - (visible < height ? 4 : 20)) / 14)) }}>{name(item)}</span>
           </div>
           {!short && visible === height && <small>{sub}</small>}
+          {dragStarts(item) && item.kind === "task" && !item.task.completed && <i className="cal-resize" aria-hidden="true" {...blockDrag.handlers("resize", item)} />}
         </>,
       );
     });
@@ -867,6 +933,8 @@ export function Calendar(props: Props) {
           onChoose={props.onChoose}
           onToggleCalendar={toggleCalendar}
           onPlanInbox={mode === "plan" ? startPlanning : undefined}
+          onShowInbox={mode === "day" || mode === "week" ? () => { setMenu(null); setShelf((open) => !open); } : undefined}
+          shelfOpen={shelfOpen}
           onClose={() => setMenu(null)}
         />
       )}
@@ -874,8 +942,8 @@ export function Calendar(props: Props) {
       {props.alert}
       {notes.length > 0 && <p className="cal-note" role="status">{notes.join(" ")}</p>}
 
-      <div className="cal-body" data-mode={mode} data-planning={inPlanning || undefined} style={{ "--n": range.days.length } as CSSProperties}>
-        {inPlanning && <PlanningList rows={waiting} selected={chosen?.id ?? null} onSelect={(id) => pick(waiting.findIndex((row) => row.id === id))} />}
+      <div className="cal-body" data-mode={mode} data-planning={inPlanning || undefined} data-shelf={shelfOpen || undefined} style={{ "--n": range.days.length } as CSSProperties}>
+        {(inPlanning || shelfOpen) && <PlanningList rows={waiting} selected={inPlanning ? chosen?.id ?? null : null} drag={drag} handlers={dragHandlers} onSelect={(id) => pick(waiting.findIndex((row) => row.id === id))} />}
         <div className="cal-main">
           {agenda ? (
             <div className="cal-scroll cal-agenda" ref={scroller}>
@@ -890,6 +958,7 @@ export function Calendar(props: Props) {
               selected={inPlanning ? null : selected}
               dayMinutes={props.dayMinutes}
               incoming={incoming}
+              dropDay={drag?.place?.day ?? null}
               render={planItem}
               onDay={openDay}
             />
@@ -949,11 +1018,14 @@ export function Calendar(props: Props) {
                   const all = laneItems(day);
                   const visible = laneOpen ? all : all.slice(0, limit);
                   return (
-                    <div key={day}>
+                    <div key={day} data-plan-day={day} data-drop={(drag?.place?.day === day && drag.place.start === null) || undefined}>
                       {visible.map(chip)}
                       {all.length > visible.length && <button type="button" className="cal-more" onClick={() => setExpanded(true)}>+{all.length - visible.length} more</button>}
                       {expanded && all.length > limit && <button type="button" className="cal-more" onClick={() => setExpanded(false)}>Show less</button>}
                       {move && move.to.day === day && move.to.start === null && ghost}
+                      {dragged && drag?.place?.day === day && drag.place.start === null && (
+                        <div className="cal-chip ghost"><span>{dragged.title}</span></div>
+                      )}
                     </div>
                   );
                 })}
@@ -964,8 +1036,17 @@ export function Calendar(props: Props) {
                 {Array.from({ length: 23 }, (_, index) => <span key={index} style={{ top: (index + 1) * HOUR }}>{hourText(index + 1)}</span>)}
               </div>
               {range.days.map((day) => (
-                <div key={day} className="cal-column" data-today={day === today || undefined} data-past={day < today || undefined}>
+                <div key={day} className="cal-column" data-plan-day={day} data-plan-grid data-today={day === today || undefined} data-past={day < today || undefined} data-drop={(drag?.place?.day === day && drag.place.start !== null) || undefined}>
                   {blocks(day)}
+                  {dragged && drag?.place?.day === day && drag.place.start !== null && (
+                    <div
+                      className="cal-block ghost"
+                      style={{ top: (drag.place.start / 60) * HOUR + 1, height: Math.max((length(dragged) / 60) * HOUR - 2, 32), left: 2, width: "calc(100% - 4px)", pointerEvents: "none" }}
+                    >
+                      <div className="cal-block-title"><span style={{ WebkitLineClamp: 1 }}>{dragged.title}</span></div>
+                      <small>{span(drag.place.start, Math.min(1440, drag.place.start + length(dragged)))}</small>
+                    </div>
+                  )}
                   {move && move.to.day === day && move.to.start !== null && ghost}
                   {day === today && <div className="cal-now" style={{ top: (now / 60) * HOUR }} aria-hidden="true" />}
                 </div>

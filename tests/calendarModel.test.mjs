@@ -256,3 +256,12 @@ test("stacks overlapping blocks, keeping the title below readable", () => {
   const near = cascade([{ key: "a", start: 600, end: 660 }, { key: "b", start: 615, end: 690 }]);
   assert.deepEqual([near.get("a").room, near.get("b").left], [0.4, 40]);
 });
+
+test("dragging a bar moves both ends by the same days and keeps its length", async () => {
+  const { shifted, daysBetween } = await import("../src/components/calendarModel.ts");
+  const span = { first: "2026-12-08", last: "2026-12-11" };
+  assert.deepEqual(shifted(span, 0), span);
+  assert.deepEqual(shifted(span, 3), { first: "2026-12-11", last: "2026-12-14" });
+  assert.deepEqual(shifted(span, -9), { first: "2026-11-29", last: "2026-12-02" });
+  assert.equal(daysBetween(shifted(span, 5).first, shifted(span, 5).last), 3);
+});

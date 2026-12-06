@@ -6,7 +6,7 @@ import { arrowFocus } from "./ShortcutHelp";
 const COLOURS: readonly [ColourBy, string][] = [["project", "Project"], ["label", "Label"], ["priority", "Priority"]];
 
 /** What the calendar shows and how it is coloured, on this computer. */
-export function CalendarMenu({ choices, calendars, hidden, startOnCalendars, onChoose, onToggleCalendar, onPlanInbox, onClose }: {
+export function CalendarMenu({ choices, calendars, hidden, startOnCalendars, onChoose, onToggleCalendar, onPlanInbox, onShowInbox, shelfOpen, onClose }: {
   choices: ViewChoices;
   calendars: readonly CalendarFeed[];
   hidden: ReadonlySet<string>;
@@ -15,6 +15,9 @@ export function CalendarMenu({ choices, calendars, hidden, startOnCalendars, onC
   onToggleCalendar: (id: string) => void;
   /** Given in the Plan, which also offers its length. */
   onPlanInbox?: () => void;
+  /** Day and Week: show or hide the Inbox beside the calendar, to drag from. */
+  onShowInbox?: () => void;
+  shelfOpen?: boolean;
   onClose: () => void;
 }) {
   const menu = useRef<HTMLDivElement>(null);
@@ -50,10 +53,10 @@ export function CalendarMenu({ choices, calendars, hidden, startOnCalendars, onC
           if (event.key === "Escape" || event.key === "v") {
             event.preventDefault();
             onClose();
-          } else if (event.key === "l" && onPlanInbox) {
+          } else if (event.key === "l" && (onPlanInbox || onShowInbox)) {
             // The key the menu shows works while it is open.
             event.preventDefault();
-            onPlanInbox();
+            (onPlanInbox ?? onShowInbox)?.();
           } else arrowFocus(event);
         }}
       >
@@ -66,6 +69,12 @@ export function CalendarMenu({ choices, calendars, hidden, startOnCalendars, onC
         {COLOURS.map(([value, name]) => item(value, name, choices.colourBy === value, () => onChoose({ ...choices, colourBy: value })))}
         {calendars.length > 0 && <p className="popover-title">Calendars</p>}
         {calendars.map((calendar) => item(calendar.id, calendar.name, !hidden.has(calendar.id), () => onToggleCalendar(calendar.id), calendar.color))}
+        {onShowInbox && (
+          <button type="button" className="toolbar-item cal-menu-last" onClick={onShowInbox}>
+            <span>{shelfOpen ? "Hide the Inbox" : "Show the Inbox to drag from"}</span>
+            <kbd>l</kbd>
+          </button>
+        )}
         {onPlanInbox && (
           <button type="button" className="toolbar-item cal-menu-last" onClick={onPlanInbox}>
             <span>Plan from the Inbox</span>
