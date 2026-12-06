@@ -2,7 +2,7 @@
 // Every task, project, and address below is invented.
 const scene = location.hash.slice(1);
 const video = scene.startsWith("video-") ? scene.slice(6) : null;
-if (scene === "tray") window.__BUDDY_TRAY__ = true;
+if (scene === "tray" || scene === "trayupdate") window.__BUDDY_TRAY__ = true;
 else if (scene === "reminder") window.__BUDDY_REMINDER__ = true;
 else window.__BUDDY_CAPTURE__ = true;
 
@@ -240,7 +240,7 @@ window.__TAURI_INTERNALS__ = {
       case "get_tray_refresh": return 5;
       case "get_search_completed": return false;
       case "get_link_target": return { prefersApp: true, appFound: true };
-      case "get_update_status": return { current: "0.4.1-alpha.1", available: null, enabled: true };
+      case "get_update_status": return { current: "0.4.1-alpha.1", available: scene === "trayupdate" ? "0.7.0-alpha.1" : null, enabled: true };
       case "get_timer_in_tray": case "get_reminders_enabled": return true;
       case "tray_panel_data": return {
         enabled: true, connected: true, failed: false, updated: "09:20", shortcut: "shift+super+Space", timer,

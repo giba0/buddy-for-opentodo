@@ -44,7 +44,7 @@ To find the app, Buddy reads the web apps in your `Applications` folder on macOS
 
 ## New versions
 
-While it runs, Buddy asks GitHub once a day for the latest releases of this project. When there is a newer one, **Update available** appears in the Planner, in Settings, and in the tray menu. It opens the release page; you download and install it yourself.
+While it runs, Buddy asks GitHub once a day for the latest releases of this project. When there is a newer one, **Update available** appears in the Planner, in Settings, and in the tray menu, a small **Update** mark appears in the tray panel, and a dot marks the tray icon. It opens the release page; you download and install it yourself.
 
 The request carries no token, server address, or task data. As with any web request, GitHub sees your IP address, and the request names the app (`buddy-for-opentodo`). Clear **Check for new versions** in Settings to turn it off.
 

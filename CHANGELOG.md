@@ -4,6 +4,14 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- A new version is now marked where you look: a small **Update** mark in the tray panel's footer and a dot on the tray icon, besides the entry in the tray menu. Both go away when the check is turned off.
+
+### Changed
+
+- The tray panel is wider (420 instead of 376 points), so that a 12-hour time such as "Updated 7:14 PM" no longer wraps.
+
 ## [0.6.0-alpha.1] - 2026-12-06
 
 ### Added

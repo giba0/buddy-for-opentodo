@@ -9,11 +9,12 @@ use std::{
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use tauri::{
+    image::Image,
     menu::{Menu, MenuItem},
     AppHandle, Manager, WebviewWindow,
 };
 
-use crate::desktop;
+use crate::{desktop, tray_panel};
 
 const RELEASES_URL: &str =
     "https://api.github.com/repos/giba0/buddy-for-opentodo/releases?per_page=5";
@@ -110,12 +111,80 @@ fn status(app: &AppHandle) -> UpdateStatus {
     }
 }
 
+const TRAY_ID: &str = "main-tray";
+const TOOLTIP: &str = "Buddy for OpenTodo (Unofficial)";
+
+/// The version only: the pages that show a notice get no task data from here.
+fn require_notice_window(window: &WebviewWindow) -> Result<(), String> {
+    if window.label() == tray_panel::LABEL {
+        Ok(())
+    } else {
+        desktop::require_capture_window(window)
+    }
+}
+
+/// `rgba` with a dot in the top right corner, set in a clear ring so that it
+/// reads on a glyph. On macOS the icon is a template, so only its alpha counts.
+fn with_dot(rgba: &[u8], width: u32, height: u32, color: [u8; 4]) -> Vec<u8> {
+    let mut out = rgba.to_vec();
+    let (w, h) = (f64::from(width), f64::from(height));
+    let (cx, cy, radius) = (w * 0.76, h * 0.24, w.min(h) * 0.19);
+    for y in 0..height {
+        for x in 0..width {
+            let distance = (f64::from(x) + 0.5 - cx).hypot(f64::from(y) + 0.5 - cy);
+            let at = ((y * width + x) * 4) as usize;
+            if distance <= radius {
+                out[at..at + 4].copy_from_slice(&color);
+            } else if distance <= radius * 1.5 {
+                out[at + 3] = 0;
+            }
+        }
+    }
+    out
+}
+
+/// The tray icon, marked while a newer version is known.
+fn set_tray_marker(app: &AppHandle, version: Option<&Version>) {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+    #[cfg(target_os = "macos")]
+    let (base, color) = (
+        Image::from_bytes(include_bytes!("../icons/tray-icon.png")).ok(),
+        [0, 0, 0, 255],
+    );
+    #[cfg(not(target_os = "macos"))]
+    let (base, color) = (app.default_window_icon().cloned(), [0, 122, 87, 255]);
+    let Some(base) = base else {
+        return;
+    };
+    let icon = if version.is_some() {
+        Image::new_owned(
+            with_dot(base.rgba(), base.width(), base.height(), color),
+            base.width(),
+            base.height(),
+        )
+    } else {
+        base
+    };
+    #[cfg(target_os = "macos")]
+    let _ = tray.set_icon_templated(Some(icon));
+    #[cfg(not(target_os = "macos"))]
+    let _ = tray.set_icon(Some(icon));
+    let tooltip = version.map_or_else(
+        || TOOLTIP.to_owned(),
+        |version| format!("{TOOLTIP}: version {version} is available"),
+    );
+    let _ = tray.set_tooltip(Some(tooltip));
+}
+
 /// Remembers the answer and shows or removes the tray menu entry for it.
 fn publish(app: &AppHandle, version: Option<Version>) {
     let updates = app.state::<Updates>();
     if let Ok(mut available) = updates.available.lock() {
         available.clone_from(&version);
     }
+    set_tray_marker(app, version.as_ref());
     let (Ok(menu), Ok(mut item)) = (updates.tray_menu.lock(), updates.tray_item.lock()) else {
         return;
     };
@@ -186,7 +255,7 @@ pub fn open_release_page(app: &AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn get_update_status(app: AppHandle, window: WebviewWindow) -> Result<UpdateStatus, String> {
-    desktop::require_capture_window(&window)?;
+    require_notice_window(&window)?;
     Ok(status(&app))
 }
 
@@ -221,7 +290,7 @@ pub async fn check_for_update(
 
 #[tauri::command]
 pub fn open_update_page(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
-    desktop::require_capture_window(&window)?;
+    require_notice_window(&window)?;
     open_release_page(&app)
 }
 
@@ -231,6 +300,21 @@ mod tests {
 
     fn version(text: &str) -> Version {
         Version::parse(text).unwrap()
+    }
+
+    #[test]
+    fn the_marker_draws_a_dot_in_a_clear_ring_and_leaves_the_rest() {
+        let size = 32u32;
+        let glyph = vec![9u8; (size * size * 4) as usize];
+        let marked = with_dot(&glyph, size, size, [1, 2, 3, 255]);
+        let pixel = |x: u32, y: u32| {
+            let at = ((y * size + x) * 4) as usize;
+            marked[at..at + 4].to_vec()
+        };
+        assert_eq!(pixel(24, 8), vec![1, 2, 3, 255], "the dot");
+        assert_eq!(pixel(24, 0)[3], 0, "the ring is cleared");
+        assert_eq!(pixel(2, 30), vec![9, 9, 9, 9], "the rest is untouched");
+        assert_eq!(marked.len(), glyph.len());
     }
 
     #[test]
