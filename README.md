@@ -27,7 +27,7 @@ Capture a task from any app, plan your day, and get back to work.
 | | |
 | --- | --- |
 | ⚡ **Capture from anywhere** | A global shortcut opens Quick Add over whatever you are doing. OpenTodo's own parser reads dates, projects, labels, and priorities. |
-| 🗓️ **Plan the day** | Today, Upcoming, and Inbox in a floating window: complete, reschedule, prioritise, and time tasks. |
+| 🗓️ **Plan the day** | Today, Upcoming, Anytime, Inbox, a calendar, projects, labels, and workspaces in a floating window: complete, reschedule, prioritise, and time tasks. |
 | ⌨️ **Same keys as the web app** | `g t`, `j`, `k`, `c`, `1`–`4`, `s` and friends work here too. Press `?` to see them. |
 | 🔒 **Light and private** | No task database and no copy of your workspace. The API token stays in your operating system's credential store. |
 

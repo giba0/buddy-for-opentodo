@@ -57,6 +57,9 @@ Type `>` to see them.
 | `>s` | Stop the running timer |
 | `>p` | Open the Planner |
 | `>gt` `>gu` `>gi` `>gs` | Go to Today, Upcoming, Inbox, or Settings |
+| `>gh` | Switch workspace (with two or more) |
+
+When you have two or more workspaces and a workspace other than your default is chosen, a task without a `#project` shows a notice such as "To Personal's Inbox": OpenTodo files it in the default workspace's Inbox. Add a `#project` to put it in that project's workspace.
 
 ## Notes
 
