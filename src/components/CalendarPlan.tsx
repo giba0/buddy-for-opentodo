@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cellItems, dayLabel, dayLoad, type Item } from "./calendarModel";
 import { minutesText, type PlanRow } from "./plannerModel";
+import type { InboxDrag } from "./useInboxDrag";
 
 /** Items a day holds, by the number of rows of days, before "+N more". */
 const ROOM: Record<number, number> = { 1: 12, 2: 6, 3: 4 };
@@ -10,7 +11,7 @@ export const PLANNING_DAYS = 8;
 type Incoming = { day: string; minutes: number; card: ReactNode };
 
 /** The coming days as columns, each with a bar of planned time against a day. */
-export function CalendarPlan({ days, perRow, today, items, selected, dayMinutes, incoming, render, onDay }: {
+export function CalendarPlan({ days, perRow, today, items, selected, dayMinutes, incoming, dropDay, render, onDay }: {
   days: readonly string[];
   perRow: number;
   today: string;
@@ -20,6 +21,8 @@ export function CalendarPlan({ days, perRow, today, items, selected, dayMinutes,
   dayMinutes: number;
   /** The task a move or planning in progress would put on a day. */
   incoming: Incoming | null;
+  /** The day an Inbox task being dragged would land on. */
+  dropDay?: string | null;
   render: (item: Item) => ReactNode;
   onDay: (day: string) => void;
 }) {
@@ -39,7 +42,7 @@ export function CalendarPlan({ days, perRow, today, items, selected, dayMinutes,
           [load.tasks + (arriving?.minutes ?? 0), "tasks"], [load.meetings, "meetings"], [load.repeats, "repeating"],
         ].filter(([minutes]) => (minutes as number) > 0).map(([minutes, name]) => `${minutesText(minutes as number)} ${name}`).join(", ");
         return (
-          <div key={day} className="cal-plan-day" data-today={day === today || undefined} data-past={day < today || undefined}>
+          <div key={day} className="cal-plan-day" data-plan-day={day} data-today={day === today || undefined} data-past={day < today || undefined} data-drop={dropDay === day || undefined}>
             <button type="button" tabIndex={-1} className="cal-plan-head" onClick={() => onDay(day)}>
               {dayLabel(day, { weekday: "short" })}
               <b>{Number(day.slice(8))}</b>
@@ -61,9 +64,12 @@ export function CalendarPlan({ days, perRow, today, items, selected, dayMinutes,
 }
 
 /** Inbox tasks without a do date, to be put on a day from the keyboard. */
-export function PlanningList({ rows, selected, onSelect }: {
+export function PlanningList({ rows, selected, drag, handlers, onSelect }: {
   rows: readonly PlanRow[];
   selected: string | null;
+  drag: InboxDrag | null;
+  /** Pointer handlers that let a row be dragged onto a day. */
+  handlers: (id: string) => object;
   onSelect: (id: string) => void;
 }) {
   return (
@@ -77,6 +83,8 @@ export function PlanningList({ rows, selected, onSelect }: {
             id={`inbox-${row.id}`}
             tabIndex={-1}
             aria-pressed={row.id === selected}
+            data-dragging={drag?.id === row.id || undefined}
+            {...handlers(row.id)}
             onClick={() => onSelect(row.id)}
           >
             {row.title}

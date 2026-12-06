@@ -243,6 +243,11 @@ export function spanRows(items: readonly Item[], days: readonly string[]): { row
   return { rows, count: ends.length };
 }
 
+/** The days of a task over several, all moved by a number of days (dragging a bar). */
+export function shifted(span: Days, by: number): Days {
+  return { first: addDays(span.first, by), last: addDays(span.last, by) };
+}
+
 export type SpanPart = "all" | "last" | "first";
 
 /** Where an arrow takes the days of a task, or one end of them. The ends never cross. */
