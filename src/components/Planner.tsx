@@ -451,10 +451,10 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     return { text, back: { row: { ...task, due, starts }, from, to, length, first } };
   }, "Could not make the change.");
 
-  const planTask = (row: PlanRow, day: string) => act(row.id, async () => {
-    const due = await writeMove({ row, from: { day: "", start: null }, to: { day, start: null } });
+  const planTask = (row: PlanRow, day: string, start: number | null = null) => act(row.id, async () => {
+    const due = await writeMove({ row, from: { day: "", start: null }, to: { day, start } });
     if (due === undefined) return { text: STALE };
-    return { text: `Planned for ${placeText({ day, start: null }).replace(", any time", "")}.`, unplan: { ...row, due } };
+    return { text: `Planned for ${placeText({ day, start }).replace(", any time", "")}.`, unplan: { ...row, due } };
   }, "Could not plan the task.");
 
   const changeOneDate = (task: CalendarTask, action: DateAction) => void act(task.id, async () => {

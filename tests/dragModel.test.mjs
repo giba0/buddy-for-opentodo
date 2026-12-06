@@ -20,3 +20,13 @@ test("a drop gives today or a later day and nothing else", () => {
   assert.equal(dropDay("tomorrow", "2026-12-06"), null);
   assert.equal(dropDay("2027-1-1", "2026-12-06"), null);
 });
+
+test("the pointer height gives a quarter hour inside the day", async () => {
+  const { minuteAt } = await import("../src/components/dragModel.ts");
+  assert.equal(minuteAt(0, 41), 0);
+  assert.equal(minuteAt(41, 41), 60);
+  assert.equal(minuteAt(41 * 9 + 10, 41), 9 * 60);
+  assert.equal(minuteAt(41 * 9 + 11, 41), 9 * 60 + 15);
+  assert.equal(minuteAt(-20, 41), 0);
+  assert.equal(minuteAt(41 * 24 + 500, 41), 24 * 60 - 15);
+});

@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState, type PointerEvent } from "react";
-import { dropDay, pulled, type Point } from "./dragModel";
+import { dropDay, minuteAt, pulled, type Drop, type Point } from "./dragModel";
 
-/** An Inbox task being dragged, and the day under the pointer. */
-export type InboxDrag = { id: string; day: string | null };
+/** An Inbox task being dragged, and the place under the pointer. */
+export type InboxDrag = { id: string; place: Drop | null };
 
 /**
- * Pointer-event drag of an Inbox task onto a day of the Plan. It only reads which element holds a
- * `data-plan-day`; the write is the caller's, the same one the keyboard makes. Escape cancels.
+ * Pointer-event drag of an Inbox task onto a day. It only reads which element holds a `data-plan-day`;
+ * one that also holds `data-plan-grid` is an hourly column, where the height gives the quarter hour.
+ * The write is the caller's. Escape cancels.
  */
-export function useInboxDrag({ today, allowed, onDrop }: {
+export function useInboxDrag({ today, hour, allowed, onDrop }: {
   today: string;
+  /** Pixels per hour of the hourly columns. */
+  hour: number;
   /** Whether the task may be dragged now (not already being written). */
   allowed: (id: string) => boolean;
-  onDrop: (id: string, day: string) => void;
+  onDrop: (id: string, place: Drop) => void;
 }) {
   const [drag, setDrag] = useState<InboxDrag | null>(null);
   const press = useRef<{ id: string; at: Point; pointer: number } | null>(null);
@@ -21,8 +24,12 @@ export function useInboxDrag({ today, allowed, onDrop }: {
   // Read by events that can arrive before the next render.
   const active = useRef(false);
 
-  const dayAt = (x: number, y: number) =>
-    dropDay(document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-plan-day]")?.dataset.planDay, today);
+  const placeAt = (x: number, y: number): Drop | null => {
+    const target = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-plan-day]");
+    const day = dropDay(target?.dataset.planDay, today);
+    if (!target || !day) return null;
+    return { day, start: target.dataset.planGrid === undefined ? null : minuteAt(y - target.getBoundingClientRect().top, hour) };
+  };
 
   const finish = () => {
     press.current = null;
@@ -58,15 +65,15 @@ export function useInboxDrag({ today, allowed, onDrop }: {
       if (!held || held.pointer !== event.pointerId) return;
       if (!active.current && !pulled(held.at, { x: event.clientX, y: event.clientY })) return;
       active.current = true;
-      setDrag({ id: held.id, day: dayAt(event.clientX, event.clientY) });
+      setDrag({ id: held.id, place: placeAt(event.clientX, event.clientY) });
     },
     onPointerUp: (event: PointerEvent<HTMLElement>) => {
       const held = press.current;
       if (!held || held.pointer !== event.pointerId) return;
-      const day = active.current ? dayAt(event.clientX, event.clientY) : null;
+      const place = active.current ? placeAt(event.clientX, event.clientY) : null;
       swallow.current = active.current;
       finish();
-      if (day) onDrop(held.id, day);
+      if (place) onDrop(held.id, place);
     },
     onPointerCancel: finish,
     onClickCapture: (event: { stopPropagation: () => void; preventDefault: () => void }) => {

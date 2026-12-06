@@ -778,6 +778,9 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .cal-inbox button { cursor: grab; touch-action: none; user-select: none; }
 .cal-inbox button[data-dragging] { opacity: .45; cursor: grabbing; }
 body[data-dragging] { cursor: grabbing; user-select: none; }
+.cal-body[data-shelf] { grid-template-columns: 232px minmax(0, 1fr); }
+.cal-body[data-mode="day"][data-shelf] { grid-template-columns: 232px minmax(0, 1fr) 262px; }
+.cal-column[data-drop], .cal-lane > div[data-drop] { background-color: color-mix(in oklab, var(--accent) 10%, #fff); box-shadow: inset 0 0 0 2px var(--accent); }
 .cal-plan-day[data-drop] { background: color-mix(in oklab, var(--accent) 12%, #fff); box-shadow: inset 0 0 0 2px var(--accent); }
 .cal-inbox small { display: block; color: var(--muted); font-size: 10.5px; }
 .cal-inbox p { color: var(--muted); font-size: 12px; }
@@ -836,6 +839,7 @@ body[data-dragging] { cursor: grabbing; user-select: none; }
 .planner > .cal ~ .planner-toast { bottom: 46px; }
 @media (max-width: 960px) {
   .cal-body[data-mode="day"] { grid-template-columns: minmax(0, 1fr); }
+  .cal-body[data-mode="day"][data-shelf] { grid-template-columns: 232px minmax(0, 1fr); }
   .cal-side { display: none; }
 }
 
