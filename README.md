@@ -85,13 +85,15 @@ End-to-end encrypted accounts are not supported. Use the OpenTodo PWA for those.
 | In the companion | In OpenTodo (browser or PWA) |
 | --- | --- |
 | Quick Add, notes, and attachments | Everything, including offline use and sync |
-| Today, Upcoming, and Inbox | Calendar and custom views |
+| Today, Upcoming, Anytime, and Inbox | Custom views and the full filter |
+| Projects, labels, and workspaces to browse | Creating and managing them |
+| Calendar by day, week, month, quarter, and Plan; Agenda | Editing events, objectives, drag and drop |
 | Search and edit one task | Subtasks, comments, reminders and repetition rules, deletion, bulk editing |
 | Timers, and reminders while the companion runs | Notifications on your devices |
 
 ## Project status
 
-An early preview, `v0.4.1-alpha.1`.
+An early preview, `v0.5.0-alpha.1`.
 
 | Platform | Status |
 | --- | --- |

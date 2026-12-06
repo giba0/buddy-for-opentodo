@@ -4,6 +4,8 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.5.0-alpha.1] - 2026-12-06
+
 ### Added
 
 - Workspaces (`g ⇧W`, `>gh`): with two or more, a switcher at the top of the sidebar, All workspaces for Today, Upcoming, and the calendar, and every list narrowed to the chosen one.

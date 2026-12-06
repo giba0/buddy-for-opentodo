@@ -33,15 +33,11 @@ Quick Add cannot choose a workspace: a task added without a project goes to the 
 
 <img src="images/everywhere.png" alt="Today in All workspaces, each task marked with its workspace" width="860">
 
-*Not in a release yet.*
-
 ## Anytime
 
 `g` `n`, or `>gn` in Quick Add, lists the open tasks with no do date, deadline, start date, or time sector, by project, the Inbox first. Tasks assigned to someone else, and subtasks of a parked or deferred task, stay out. A long project shows its first five; **Show more**, or `+` on one of its rows, shows the rest. `s` gives a task a date and it leaves the list.
 
 <img src="images/anytime.png" alt="Anytime: tasks without a date, grouped by project" width="860">
-
-*Not in a release yet.*
 
 ## Projects and labels
 
@@ -59,11 +55,7 @@ The sidebar lists your projects, as a tree, and your labels, in the order OpenTo
 
 Numbers show on a project while you point at it, on a folded one, which counts its sub-projects, and on the open label. Projects count open tasks that are not deferred or in Someday. What is folded or hidden is remembered on this computer. Creating, renaming, and reordering projects, labels, and sections stays in OpenTodo, as do saved views and favourites.
 
-*Not in a release yet.*
-
 ## Calendar
-
-> Not in a release yet: it arrives after `0.4.1-alpha.1`.
 
 <img src="images/week.png" alt="The Week calendar with timed tasks, an all-day lane, events of other calendars, and coming dates of repeating tasks" width="860">
 
@@ -84,8 +76,6 @@ To move a task, press the arrows: a quarter of an hour up or down, a day left or
 <img src="images/agenda.png" alt="The Agenda, a week listed day by day" width="860">
 
 At the foot of the sidebar, **Now** names what is under way today, or **Next** what comes after; choose it to open the Agenda.
-
-*Not in a release yet.*
 
 ### Month
 
