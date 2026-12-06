@@ -44,7 +44,7 @@ To find the app, Buddy reads the web apps in your `Applications` folder on macOS
 
 ## New versions
 
-While it runs, Buddy asks GitHub once a day for the latest releases of this project. When there is a newer one, **Update available** appears in the Planner, in Settings, and in the tray menu, a small **Update** mark appears in the tray panel, and a dot marks the tray icon. It opens the release page; you download and install it yourself.
+While it runs, Buddy asks GitHub once a day for the latest releases of this project. When there is a newer one, **Update available** appears in the Planner, in Settings, and in the tray menu, a small **Update** mark appears in the tray panel, and a dot marks the tray icon. **Install and restart** in Settings downloads the update, checks its signature, installs it, and restarts Buddy; nothing is installed until you press it. It is offered on macOS, Windows, and the Linux AppImage; with a deb or rpm package, or if it fails, **Download page** opens the release page and you install it yourself. The first version that has this button has to be installed by hand once. Installing and restarting reads one more file from this project's GitHub release, `latest.json`, and the update itself; nothing about you or your tasks is sent.
 
 The request carries no token, server address, or task data. As with any web request, GitHub sees your IP address, and the request names the app (`buddy-for-opentodo`). Clear **Check for new versions** in Settings to turn it off.
 

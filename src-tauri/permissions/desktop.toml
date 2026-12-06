@@ -1,7 +1,7 @@
 [[permission]]
 identifier = "allow-shortcut-settings"
 description = "Allow the settings page to read and update global shortcut preferences."
-commands.allow = ["get_capture_shortcut", "get_search_completed", "get_tray_refresh", "get_timer_in_tray", "get_reminders_enabled", "set_reminders_enabled", "set_timer_in_tray", "set_tray_refresh", "set_search_completed", "set_capture_shortcut", "get_show_main_shortcut", "set_show_main_shortcut", "get_update_status", "set_update_check", "check_for_update", "open_update_page", "get_link_target", "set_link_target"]
+commands.allow = ["get_capture_shortcut", "get_search_completed", "get_tray_refresh", "get_timer_in_tray", "get_reminders_enabled", "set_reminders_enabled", "set_timer_in_tray", "set_tray_refresh", "set_search_completed", "set_capture_shortcut", "get_show_main_shortcut", "set_show_main_shortcut", "get_update_status", "set_update_check", "check_for_update", "open_update_page", "install_update", "get_link_target", "set_link_target"]
 
 [[permission]]
 identifier = "allow-capture-commands"
