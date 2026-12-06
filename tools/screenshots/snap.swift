@@ -17,6 +17,11 @@ configuration.preferences.setValue(false, forKey: "hiddenPageDOMTimerThrottlingE
 let web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: height), configuration: configuration)
 let window = NSWindow(contentRect: web.frame, styleMask: .borderless, backing: .buffered, defer: false)
 window.contentView = web
+// SNAP_DARK=1 draws the page as it looks when the system is in its dark appearance.
+if ProcessInfo.processInfo.environment["SNAP_DARK"] == "1" {
+  window.appearance = NSAppearance(named: .darkAqua)
+  web.appearance = NSAppearance(named: .darkAqua)
+}
 web.load(URLRequest(url: URL(string: args[1])!))
 
 func save(_ path: String, then: @escaping () -> Void) {

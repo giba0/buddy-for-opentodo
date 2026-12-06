@@ -28,7 +28,8 @@ Capture a task from any app, plan your day, and get back to work.
 | --- | --- |
 | ⚡ **Capture from anywhere** | A global shortcut opens Quick Add over whatever you are doing. OpenTodo's own parser reads dates, projects, labels, and priorities. |
 | 🗓️ **Plan the day** | Today, Upcoming, Anytime, Inbox, a calendar, projects, labels, and workspaces in a floating window: complete, reschedule, prioritise, and time tasks. |
-| ⌨️ **Same keys as the web app** | `g t`, `j`, `k`, `c`, `1`–`4`, `s` and friends work here too. Press `?` to see them. |
+| ⌨️ **Same keys as the web app** | `g t`, `j`, `k`, `c`, `1`–`4`, `s` and friends work here too. Press `?` to see them. The mouse works too: drag tasks across the calendar. |
+| 🌗 **Light or dark** | Follows your system's appearance, and shows times in 12 or 24 hours as your OpenTodo account does, when your server sends that choice. |
 | 🔒 **Light and private** | No task database and no copy of your workspace. The API token stays in your operating system's credential store. |
 
 ## See it in action
@@ -44,6 +45,10 @@ Capture a task from any app, plan your day, and get back to work.
 ### Move, prioritise, and schedule
 
 <img src="guide/images/edit.gif" alt="Setting priority, project, and date from the keyboard" width="860">
+
+### Light or dark
+
+<img src="guide/images/week-dark.png" alt="The week calendar in the dark appearance" width="860">
 
 ### Find anything
 
@@ -87,13 +92,13 @@ End-to-end encrypted accounts are not supported. Use the OpenTodo PWA for those.
 | Quick Add, notes, and attachments | Everything, including offline use and sync |
 | Today, Upcoming, Anytime, and Inbox | Custom views and the full filter |
 | Projects, labels, and workspaces to browse | Creating and managing them |
-| Calendar by day, week, month, quarter, and Plan; Agenda | Editing events, objectives, drag and drop |
+| Calendar by day, week, month, quarter, and Plan; Agenda; moving and resizing with the keyboard or the mouse | Editing events and objectives |
 | Search and edit one task | Subtasks, comments, reminders and repetition rules, deletion, bulk editing |
 | Timers, and reminders while the companion runs | Notifications on your devices |
 
 ## Project status
 
-An early preview, `v0.5.0-alpha.1`.
+An early preview, `v0.6.0-alpha.1`.
 
 | Platform | Status |
 | --- | --- |

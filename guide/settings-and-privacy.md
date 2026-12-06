@@ -20,6 +20,12 @@ Open Settings with `g s`, `>gs`, or the tray menu.
 | **Search** | Include completed tasks |
 | **New versions** | Check once a day for a newer release, check now, or open its download page |
 
+**Appearance and clock** have no setting here. Buddy follows your system's light or dark appearance, and shows times of day in the 12-hour or 24-hour format chosen in OpenTodo. When your server does not send that choice yet, the clock of your system decides. Buddy reads it when it starts and then at most every 15 minutes, so a change in OpenTodo can take that long to show; restarting Buddy shows it at once.
+
+<img src="images/week-dark.png" alt="The week in the dark appearance" width="860">
+
+<img src="images/quickadd-dark.png" alt="Quick Add in the dark appearance" width="560"> <img src="images/tray-dark.png" alt="The tray panel in the dark appearance" width="180">
+
 To record a shortcut, choose **Change shortcut** and press it. It must include a modifier key other than Shift alone.
 
 ## Opening OpenTodo

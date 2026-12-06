@@ -35,6 +35,8 @@ Type `#` or `@` to pick a project or label from a list. The calendar, flag, fold
 
 While you are writing the description, **⌘ Enter** adds the task and **⌘ Shift Enter** adds and opens it.
 
+A task with a date gets the default reminder from your OpenTodo settings, as in the web app, unless the line sets its own reminder. Turn the default off in OpenTodo if you do not want it.
+
 ## Attachments
 
 Choose **Attach**, paste, or drop files on the window: up to 10 files of 25 MB each (your server may set a lower limit). Files upload after the task is created. If one fails, the task is kept and you can retry or skip the missing files.
