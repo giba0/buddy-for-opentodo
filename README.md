@@ -27,7 +27,7 @@ Capture a task from any app, plan your day, and get back to work.
 | | |
 | --- | --- |
 | ⚡ **Capture from anywhere** | A global shortcut opens Quick Add over whatever you are doing. OpenTodo's own parser reads dates, projects, labels, and priorities. |
-| 🗓️ **Plan the day** | Today, Upcoming, and Inbox in a floating window: complete, reschedule, prioritise, and time tasks. |
+| 🗓️ **Plan the day** | Today, Upcoming, Anytime, Inbox, a calendar, projects, labels, and workspaces in a floating window: complete, reschedule, prioritise, and time tasks. |
 | ⌨️ **Same keys as the web app** | `g t`, `j`, `k`, `c`, `1`–`4`, `s` and friends work here too. Press `?` to see them. |
 | 🔒 **Light and private** | No task database and no copy of your workspace. The API token stays in your operating system's credential store. |
 
@@ -85,13 +85,15 @@ End-to-end encrypted accounts are not supported. Use the OpenTodo PWA for those.
 | In the companion | In OpenTodo (browser or PWA) |
 | --- | --- |
 | Quick Add, notes, and attachments | Everything, including offline use and sync |
-| Today, Upcoming, and Inbox | Calendar and custom views |
+| Today, Upcoming, Anytime, and Inbox | Custom views and the full filter |
+| Projects, labels, and workspaces to browse | Creating and managing them |
+| Calendar by day, week, month, quarter, and Plan; Agenda | Editing events, objectives, drag and drop |
 | Search and edit one task | Subtasks, comments, reminders and repetition rules, deletion, bulk editing |
 | Timers, and reminders while the companion runs | Notifications on your devices |
 
 ## Project status
 
-An early preview, `v0.4.1-alpha.1`.
+An early preview, `v0.5.0-alpha.1`.
 
 | Platform | Status |
 | --- | --- |
