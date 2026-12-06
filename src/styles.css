@@ -679,6 +679,7 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .cal-chip[data-selected] { outline: 2px solid var(--accent); outline-offset: -1px; }
 .cal-block[data-origin], .cal-chip[data-origin] { opacity: .35; }
 .cal-block, .cal-chip { touch-action: none; }
+.cal-cell .cal-item:not(.ghost), .cal-plan-item:not(.ghost), .cal-bar-task { cursor: grab; }
 .cal-resize { position: absolute; right: 0; bottom: 0; left: 0; height: 6px; cursor: ns-resize; touch-action: none; }
 .cal-block:hover .cal-resize { background: color-mix(in oklab, var(--c, var(--accent)) 35%, transparent); }
 .cal-block[data-busy], .cal-chip[data-busy] { opacity: .5; }

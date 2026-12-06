@@ -20,3 +20,16 @@ export function edgeScroll(box: HTMLElement | null, y: number, margin = 28, step
   if (y < top + margin) box.scrollTop -= step;
   else if (y > bottom - margin) box.scrollTop += step;
 }
+
+/**
+ * The day of the Week lane under a horizontal position. The bars of tasks over several days sit above
+ * the lane, outside any day, so a drag that is over a bar reads its day from the lane's columns.
+ */
+export function laneDayAt(x: number): string | null {
+  for (const cell of document.querySelectorAll<HTMLElement>(".cal-lane [data-plan-day]")) {
+    const { left, right } = cell.getBoundingClientRect();
+    const day = cell.dataset.planDay ?? "";
+    if (x >= left && x < right && /^\d{4}-\d{2}-\d{2}$/.test(day)) return day;
+  }
+  return null;
+}

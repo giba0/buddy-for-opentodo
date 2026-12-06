@@ -54,6 +54,7 @@ export function CalendarMonth({ days, month, today, items, selected, dayMinutes,
             <div
               key={day}
               className="cal-cell"
+              data-plan-day={day}
               data-today={day === today || undefined}
               data-past={day < today || undefined}
               data-outside={!day.startsWith(month) || undefined}

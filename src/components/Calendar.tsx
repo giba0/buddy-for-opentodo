@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import {
   addDays, addMonths, columns, dateReason, dayLabel, firstChoice, fixedReason, isoWeek, itemsFor, length,
   meetingMinutes, monthOrder, moved, movedByDays, nextQuarter, planPage, plannedMinutes, rangeFor, rangeTitle,
-  quarterStep, agendaOrder, timeState, resized, sizeReason, title, unplanned, cascade, dueOnDeadline, daysBetween, daysText, movedSpan, onePerKey, spanNote, spanOf, spanRows, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
+  quarterStep, agendaOrder, timeState, resized, sizeReason, title, unplanned, cascade, dueOnDeadline, daysBetween, daysText, movedSpan, onePerKey, shifted, spanNote, spanOf, spanRows, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
   type DateAction, type Days, type Item, type Place, type SpanPart,
 } from "./calendarModel";
 import { CalendarAgenda } from "./CalendarAgenda";
@@ -11,7 +11,7 @@ import { CalendarMonth } from "./CalendarMonth";
 import { CalendarPlan, PlanningList, PLANNING_DAYS } from "./CalendarPlan";
 import { useInboxDrag } from "./useInboxDrag";
 import { useBlockDrag } from "./useBlockDrag";
-import { placeAt } from "./dropTarget";
+import { laneDayAt, placeAt } from "./dropTarget";
 import { lengthAt } from "./dragModel";
 import { CalendarQuarter, daySummary } from "./CalendarQuarter";
 import type { FirstDay, ViewChoices } from "./calendarSettings";
@@ -46,7 +46,8 @@ export type Change = {
   /** Set for a task over several days: its first day as shown, and the new one. `from` and `to` are its last. */
   first?: { from: string; to: string };
 };
-type Move = Change & { saving: boolean };
+/** `grab` is the day of a task over several days that the pointer took hold of. */
+type Move = Change & { saving: boolean; grab?: string };
 
 const samePlace = (a: Place, b: Place) => a.day === b.day && a.start === b.start;
 const unmoved = (move: Change) => samePlace(move.from, move.to) && (!move.first || move.first.from === move.first.to);
@@ -294,15 +295,24 @@ export function Calendar(props: Props) {
   // The mouse makes the same Move as the arrows, so the same refusals and the same write apply.
   const blockDrag = useBlockDrag<Move, Item>({
     scroller: () => scroller.current,
-    start: (grab, item) => {
-      if (!ready || move) return null;
+    start: (grab, item, _element, at) => {
+      if (!ready || move || planning) return null;
       if (grab === "resize" && byDays) return null;
-      return begin(item, grab === "resize" ? sizeReason : fixedReason);
+      const started = begin(item, grab === "resize" ? sizeReason : fixedReason);
+      // A task over several days moves by the days between where it was taken and where it is dropped.
+      return started && started.first ? { ...started, grab: dayUnder(at.x, at.y) ?? item.day } : started;
     },
     follow: (grab, base, point, lift, element) => {
+      if (grab === "move" && base.first) {
+        const day = dayUnder(point.x, point.y);
+        if (!day || !base.grab) return null;
+        const days = shifted({ first: base.first.from, last: base.from.day }, daysBetween(base.grab, day));
+        return { ...base, to: { day: days.last, start: base.from.start }, first: { from: base.first.from, to: days.first } };
+      }
       if (grab === "move") {
         const place = placeAt(point.x, point.y, HOUR, lift);
-        return place ? { ...base, to: place } : null;
+        // In the Month and the Plan a drop keeps the time of day.
+        return place ? { ...base, to: byDays ? { day: place.day, start: base.from.start } : place } : null;
       }
       const top = element.closest<HTMLElement>(".cal-block")?.getBoundingClientRect().top;
       if (top === undefined || base.from.start === null) return null;
@@ -312,7 +322,11 @@ export function Calendar(props: Props) {
     commit: (next) => void write(next),
     cancel: () => setMove(null),
   });
-  const dragStarts = (item: Item) => (mode === "day" || mode === "week") && (item.kind === "task" || item.kind === "repeat") && !spanOf(item);
+  /** The day under the pointer, also over the bars of the Week, which sit outside any day. */
+  const dayUnder = (x: number, y: number) => placeAt(x, y, HOUR)?.day ?? laneDayAt(x);
+  // Blocks and chips of Day and Week, the items and bars of Month and Plan, and the bars of the Week.
+  const dragStarts = (item: Item) => (item.kind === "task" || item.kind === "repeat")
+    && (byDays || mode === "week" || (mode === "day" && !spanOf(item)));
 
   const placed = (current: Move, arrow: Arrow): Move => ({
     ...current,
