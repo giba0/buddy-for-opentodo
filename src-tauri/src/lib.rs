@@ -10,10 +10,12 @@ mod pointer;
 mod reminders;
 mod search;
 mod task_view;
+mod time_format;
 mod timer;
 mod tray_panel;
 mod tray_tasks;
 mod updates;
+mod workspaces;
 
 use std::{collections::HashSet, sync::Mutex};
 
@@ -353,6 +355,7 @@ pub fn run() {
         .manage(search::SearchState::default())
         .manage(tray_tasks::TrayTasks::default())
         .manage(tray_panel::TrayPanel::default())
+        .manage(time_format::TimeFormat::default())
         .manage(timer::Timer::default())
         .manage(reminders::Reminders::default())
         .manage(planner::Planner::default())
@@ -434,6 +437,7 @@ pub fn run() {
             desktop::set_capture_page,
             desktop::take_requested_page,
             reminders::reminder_data,
+            time_format::time_format,
             reminders::reminder_action,
             reminders::reminder_resize,
             reminders::get_reminders_enabled,

@@ -910,3 +910,18 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 
 /* Windows and Linux draw cards with an edge instead of a shadow, which cannot be verified there. */
 html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .reminder-card) { border-color: var(--card-edge); box-shadow: none; }
+
+.ws-switcher { position: relative; margin-bottom: 8px; }
+.ws-switch { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 9px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); text-align: left; font-weight: 650; }
+.ws-switch:hover, .ws-switch[aria-expanded="true"] { background: var(--sunken); }
+.ws-switch span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-face { display: inline-grid; flex: 0 0 var(--size, 24px); width: var(--size, 24px); height: var(--size, 24px); place-items: center; border-radius: calc(var(--size, 24px) * .32); background: var(--hue, #64748b); color: white; font-size: calc(var(--size, 24px) * .5); font-style: normal; font-weight: 700; line-height: 1; }
+.ws-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; display: flex; width: 264px; max-width: calc(100vw - 24px); flex-direction: column; gap: 2px; padding: 6px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 14px 34px rgb(15 23 42 / .18); }
+.ws-menu-head { display: flex; justify-content: space-between; padding: 4px 8px 6px; color: var(--faint); font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.ws-menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; text-align: left; }
+.ws-menu button:hover, .ws-menu button:focus-visible { background: var(--sunken); }
+.ws-menu button[aria-checked="true"] { background: color-mix(in oklab, var(--accent) 12%, var(--surface)); font-weight: 650; }
+.ws-menu button span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-menu small { color: var(--muted); font-size: 12px; }
+.ws-tag { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.plan-project .ws-face { width: var(--size); height: var(--size); flex: 0 0 var(--size); border-radius: calc(var(--size) * .32); background: var(--hue, #64748b); }

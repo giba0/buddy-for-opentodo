@@ -48,6 +48,8 @@ pub struct CaptureProjectSuggestion {
     pub name: String,
     pub parent_id: Option<String>,
     pub color: Option<String>,
+    /// None for the default workspace.
+    pub workspace_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -56,6 +58,7 @@ pub struct CaptureLabelSuggestion {
     pub id: String,
     pub name: String,
     pub color: Option<String>,
+    pub workspace_id: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -152,6 +155,29 @@ pub async fn write_occurrence(
     };
     let (task, _) = send_json(request.bearer_auth(token), token).await?;
     Ok(task)
+}
+
+/// The account's time format from `GET /api/v1/me`.
+pub async fn time_format(server_origin: &str, token: &str) -> Result<&'static str, String> {
+    let client = build_client()?;
+    let (me, _) = send_json(
+        client
+            .get(endpoint(server_origin, "/me")?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(time_format_of(&me))
+}
+
+/// "12h" or "24h" as the account chose; "system" otherwise, including a server
+/// that does not send `time_format` (before OpenTodo's me-time-format change).
+pub fn time_format_of(me: &Value) -> &'static str {
+    match me.get("time_format").and_then(Value::as_str) {
+        Some("12h") => "12h",
+        Some("24h") => "24h",
+        _ => "system",
+    }
 }
 
 /// A task's due date as "YYYY-MM-DD" or "YYYY-MM-DD HH:MM".
@@ -410,6 +436,7 @@ fn project_suggestions(response: &Value) -> Result<Vec<CaptureProjectSuggestion>
                     .filter(|parent_id| valid_path_id(parent_id))
                     .map(str::to_owned),
                 color: project.get("color").and_then(safe_suggestion_color),
+                workspace_id: workspace_id(project),
             })
         })
         .collect())
@@ -438,9 +465,40 @@ fn label_suggestions(response: &Value) -> Result<Vec<CaptureLabelSuggestion>, St
                 id: id.to_owned(),
                 name: name.to_owned(),
                 color: label.get("color").and_then(safe_suggestion_color),
+                workspace_id: workspace_id(label),
             })
         })
         .collect())
+}
+
+/// The workspace a project or label names; none for the default one.
+fn workspace_id(entry: &Value) -> Option<String> {
+    entry
+        .get("workspace_id")
+        .and_then(Value::as_str)
+        .filter(|id| valid_path_id(id))
+        .map(str::to_owned)
+}
+
+/// The account's workspaces, or nothing when the server or the token has none to show.
+pub async fn list_workspaces(server_origin: &str, token: &str) -> Value {
+    let Ok(client) = build_client() else {
+        return Value::Null;
+    };
+    let Ok(url) = endpoint(server_origin, "/workspaces") else {
+        return Value::Null;
+    };
+    send_json_with_limit(
+        client.get(url).bearer_auth(token),
+        token,
+        MAX_SUGGESTION_RESPONSE_BYTES,
+    )
+    .await
+    .map_or(Value::Null, |(workspaces, _)| workspaces)
+}
+
+pub fn safe_color(value: &Value) -> Option<String> {
+    safe_suggestion_color(value)
 }
 
 fn safe_suggestion_color(value: &Value) -> Option<String> {
@@ -1299,8 +1357,18 @@ mod tests {
 
     use super::{
         endpoint, note_create_body, safe_content_type, safe_file_name, task_create_body,
-        valid_body_version, valid_http_url, valid_path_id, validate_idempotency_key, NewNote,
+        time_format_of, valid_body_version, valid_http_url, valid_path_id,
+        validate_idempotency_key, NewNote,
     };
+
+    #[test]
+    fn reads_the_time_format() {
+        assert_eq!(time_format_of(&json!({"time_format": "12h"})), "12h");
+        assert_eq!(time_format_of(&json!({"time_format": "24h"})), "24h");
+        assert_eq!(time_format_of(&json!({"time_format": "system"})), "system");
+        assert_eq!(time_format_of(&json!({"time_format": "36h"})), "system");
+        assert_eq!(time_format_of(&json!({"user": {}})), "system");
+    }
 
     #[test]
     fn upload_metadata_is_reduced_to_safe_values() {

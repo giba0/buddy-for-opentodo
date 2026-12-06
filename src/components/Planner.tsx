@@ -6,6 +6,8 @@ import { readDayHours, readFirstDay, readViewChoices, writeViewChoices, type Vie
 import type { CaptureSuggestions } from "./captureSuggestions";
 import { isoDate } from "./lineTokens";
 import { NowNext, type Schedule } from "./NowNext";
+import { Face, WorkspaceSwitcher } from "./WorkspaceSwitcher";
+import { ALL_WORKSPACES, allowedInAll, readWorkspace, rememberWorkspaces, workspaceOf, writeWorkspace, type WorkspaceInfo } from "./workspaceModel";
 import { PageButtons } from "./PageBar";
 import { MOD_KEY } from "./platform";
 import { byDay, minutesText, movable, shortened, SHORT_LIST, type PlanRow } from "./plannerModel";
@@ -19,6 +21,7 @@ import { listToken, pathText, readSidebar, subProjects, writeSidebar, type Findi
 import { formatDay, type TaskMenu } from "./TaskProperties";
 import { TaskView } from "./TaskView";
 import { useUpdateStatus } from "./useUpdateStatus";
+import { dueTimeText, timeText } from "./timeFormat";
 
 type PlannerData = {
   today: string;
@@ -36,6 +39,9 @@ type PlannerData = {
   counts: ListCounts;
   list: TaskList | null;
   schedule: Schedule;
+  /** Empty when the account has no second workspace. */
+  workspaces: WorkspaceInfo[];
+  workspace: string;
 };
 
 /** What a read asks for besides the usual lists. */
@@ -195,7 +201,11 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const [update] = useUpdateStatus();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [view, setView] = useState<View>(isFinding(initialView) ? "today" : initialView);
+  const [view, setView] = useState<View>(isFinding(initialView) || initialView === "workspaces" ? "today" : initialView);
+  const [workspace, setWorkspace] = useState<string | null>(readWorkspace);
+  const workspaceRef = useRef(workspace);
+  workspaceRef.current = workspace;
+  const [switching, setSwitching] = useState(initialView === "workspaces");
   const [list, setList] = useState<ListRef | null>(null);
   const asked: Wanted | null = view === "anytime" ? ANYTIME : list;
   const wantedList = useRef<Wanted | null>(null);
@@ -238,8 +248,15 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     const request = ++latestLoad.current;
     setLoading(true);
     try {
-      const next = await invoke<PlannerData>("planner_load", { ...wanted.current, list: wantedList.current });
+      const next = await invoke<PlannerData>("planner_load", { ...wanted.current, list: wantedList.current, workspace: workspaceRef.current });
       if (request !== latestLoad.current) return;
+      // The server may have settled on another workspace than the one remembered.
+      if (next.workspace && next.workspace !== workspaceRef.current) {
+        workspaceRef.current = next.workspace;
+        setWorkspace(next.workspace);
+        writeWorkspace(next.workspace);
+      }
+      rememberWorkspaces(next.workspaces, next.workspace);
       setData(next);
       setError("");
     } catch (reason) {
@@ -283,12 +300,25 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     if (mode) localStorage.setItem(LAST_MODE_KEY, mode);
   }, [mode]);
 
+  // Another workspace is another read.
+  const readWorkspaceChoice = useRef(workspace);
+  useEffect(() => {
+    if (readWorkspaceChoice.current === workspace) return;
+    readWorkspaceChoice.current = workspace;
+    void load();
+  }, [workspace, load]);
+
   useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(null), 6000);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  const workspaces = data?.workspaces ?? [];
+  const everywhere = data?.workspace === ALL_WORKSPACES;
+  const inWorkspace = workspaces.find((entry) => entry.id === data?.workspace);
+  const calendarOff = inWorkspace?.calendar === false;
+  const timersOff = inWorkspace?.timeTracking === false;
   const groups = data ? groupsFor(view, data, asked) : [];
   const shown = readList(data, asked);
   useEffect(() => {
@@ -332,11 +362,11 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       "set_task_completed", { taskId: row.id, completed, expectedDue: row.due });
     if (!change.applied) return { text: "This task had changed elsewhere. Nothing was written." };
     if (!completed) return { text: "Task reopened." };
-    if (!change.task.completed) return { text: `Done. Next: ${change.task.due ?? "no date"}. A series cannot be moved back.` };
+    if (!change.task.completed) return { text: `Done. Next: ${change.task.due ? dueTimeText(change.task.due) : "no date"}. A series cannot be moved back.` };
     return { text: "Task completed.", undo: { ...row, due: change.task.due, completed: true } };
   }, "Could not update the task.");
 
-  const toggleTimer = (row: PlanRow) => void act(row.id, async () => {
+  const toggleTimer = (row: PlanRow) => timersOff && data?.timer?.taskId !== row.id ? setToast({ text: "Time tracking is off in this workspace." }) : void act(row.id, async () => {
     const running = data?.timer?.taskId !== row.id;
     await invoke("set_task_timer", { taskId: row.id, running });
     return { text: running ? `Timer started on “${row.title}”.` : "Timer stopped." };
@@ -433,7 +463,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     if (!result.applied) return { text: STALE };
     const done = action === "complete" ? "completed" : "skipped";
     if (result.record) return { text: `Date ${done}.`, reopen: result.record.id };
-    return { text: `Date ${done}. Next: ${result.seriesDue ?? "no date"}. A series cannot be moved back.` };
+    return { text: `Date ${done}. Next: ${result.seriesDue ? dueTimeText(result.seriesDue) : "no date"}. A series cannot be moved back.` };
   }, "Could not change this date.");
 
   const openDates = (row: PlanRow, anchor: HTMLElement, deadline = false) => {
@@ -486,6 +516,25 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     setConfirmMove(false);
   };
 
+  // A workspace that turned the calendar off, and All workspaces, offer fewer views.
+  useEffect(() => {
+    if (!data) return;
+    const away = (calendarOff && mode) || (everywhere && !allowedInAll(view));
+    if (away) changeView("today");
+    // Only a new read of the workspace can move the view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data?.workspace, calendarOff]);
+
+  const chooseWorkspace = (id: string) => {
+    setSwitching(false);
+    if (id === workspaceRef.current) return;
+    workspaceRef.current = id;
+    writeWorkspace(id);
+    setWorkspace(id);
+    // A list of the workspace left is not in the next one.
+    if (view === "list" || (id === ALL_WORKSPACES && !allowedInAll(view))) changeView("today");
+  };
+
   // A row is always selected, so that keys act at once; when it leaves the list
   // its neighbour takes over.
   const visibleKey = visible.map((row) => row.id).join(" ");
@@ -503,7 +552,10 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const goTo = (to: Destination) => {
     chord.cancel();
     if (to === "settings") onSettings();
-    else if (isFinding(to)) setFinding(to);
+    else if (to === "workspaces") {
+      if (workspaces.length > 1) setSwitching(true);
+      else setToast({ text: "This account has one workspace." });
+    } else if (isFinding(to)) setFinding(to);
     else changeView(to);
   };
 
@@ -571,7 +623,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     // An open task handles its own keys.
     if (opened) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing) return;
+      if (event.defaultPrevented || event.isComposing || switching) return;
       const modifier = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
       const index = visible.findIndex((row) => row.id === selected);
@@ -709,7 +761,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         >
           <Icon path={CHECK} />
         </button>
-        <span className="plan-time" data-late={late || undefined}>{row.time}</span>
+        <span className="plan-time" data-late={late || undefined}>{row.time && timeText(row.time)}</span>
         <button type="button" className="plan-title" onClick={() => setOpened({ id: row.id })}>
           <span>
             {row.title}
@@ -721,7 +773,12 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
           )}
         </button>
         <span className="plan-project">
-          {row.project && view !== "inbox" && view !== "list" && view !== "anytime" && (
+          {everywhere ? (
+            <span className="ws-tag">
+              <Face workspace={workspaceOf(workspaces, row.workspace ?? null) ?? null} size={16} />
+              <span>{row.project ?? workspaceOf(workspaces, row.workspace ?? null)?.name ?? ""}</span>
+            </span>
+          ) : row.project && view !== "inbox" && view !== "list" && view !== "anytime" && (
             <>
               <i aria-hidden="true" style={row.projectColor?.startsWith("#") ? { background: row.projectColor } : undefined} />
               <span>{row.project}</span>
@@ -751,6 +808,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         <button
           type="button"
           className="plan-timer"
+          style={timersOff && !timed ? { visibility: "hidden" } : undefined}
           data-timed={timed || undefined}
           disabled={busy.has(row.id) || (row.completed && !timed)}
           aria-label={`${timed ? "Stop" : "Start"} the timer on ${row.title}`}
@@ -811,9 +869,12 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         </nav>
       ) : (
       <nav className="planner-nav" aria-label="Planner views" data-tauri-drag-region>
+        {workspaces.length > 1 && data && (
+          <WorkspaceSwitcher workspaces={workspaces} current={data.workspace} open={switching} onOpen={setSwitching} onChoose={chooseWorkspace} />
+        )}
         <Sidebar
-          suggestions={data?.suggestions ?? null}
-          counts={data?.counts ?? null}
+          suggestions={everywhere ? null : data?.suggestions ?? null}
+          counts={everywhere ? null : data?.counts ?? null}
           current={list}
           choices={sidebar}
           finding={finding}
@@ -826,7 +887,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
             <span>Add task</span>
             <kbd>q</kbd>
           </button>
-          {VIEWS.map((item) => (
+          {VIEWS.filter((item) => !(everywhere && !allowedInAll(item.id)) && !(calendarOff && item.id === "week")).map((item) => (
             <button type="button" key={item.id} className="planner-view" aria-current={view === item.id || (item.id === "week" && mode) ? "page" : undefined} title={`${item.name} (g ${item.key})`} onClick={() => changeView(item.id === "week" ? lastMode() : item.id)}>
               <Icon path={item.icon} />
               <span>{item.name}</span>
@@ -835,7 +896,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
             </button>
           ))}
         </Sidebar>
-        {data && <NowNext schedule={data.schedule} hidden={readHidden()} onOpen={() => changeView("agenda")} />}
+        {data && !calendarOff && <NowNext schedule={data.schedule} hidden={readHidden()} onOpen={() => changeView("agenda")} />}
         {update?.available && (
           <button type="button" className="planner-view planner-update" title={`Download Buddy ${update.available}`} onClick={openUpdate}>
             <Icon path="M10 3v9M6.5 8.5 10 12l3.500-3.500M4 16h12" />

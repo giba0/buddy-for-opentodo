@@ -1,3 +1,4 @@
+import { inboxNotice } from "./workspaceModel";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -29,6 +30,7 @@ import { SettingsPage } from "./SettingsPage";
 import { TaskView } from "./TaskView";
 import { SuggestionList } from "./SuggestionList";
 import { useAttachments } from "./useAttachments";
+import { useTimeFormat } from "./timeFormatSync";
 
 type QuickAddPreview = {
   title: string;
@@ -202,6 +204,7 @@ declare global {
 type Page = "planner" | "settings" | "account";
 
 export function QuickAddPalette() {
+  useTimeFormat();
   const inputRef = useRef<HTMLInputElement>(null);
   const tintTextRef = useRef<HTMLSpanElement>(null);
   const refocusAfterSubmit = useRef(false);
@@ -674,6 +677,10 @@ export function QuickAddPalette() {
     }
   }
 
+  // The server files a task without a project in the default workspace.
+  const fields = preview?.fields as { project_id?: unknown } | undefined;
+  const workspaceNote = preview && line.trim() && !fields?.project_id ? inboxNotice() : null;
+
   function openPlanner(view: PlannerEntry) {
     plannerView.current = view;
     goPage("planner");
@@ -697,7 +704,7 @@ export function QuickAddPalette() {
     else if (command.id === "find") setSearchStart(rest);
     else if (command.id === "stop") void stopTimer();
     else if (command.id === "planner" || command.id === "today") openPlanner("today");
-    else if (command.id === "upcoming" || command.id === "inbox" || command.id === "anytime" || command.id === "agenda" || command.id === "day" || command.id === "week" || command.id === "month" || command.id === "quarter" || command.id === "plan") openPlanner(command.id);
+    else if (command.id === "upcoming" || command.id === "inbox" || command.id === "anytime" || command.id === "agenda" || command.id === "day" || command.id === "week" || command.id === "month" || command.id === "quarter" || command.id === "plan" || command.id === "workspaces") openPlanner(command.id);
     else if (command.id === "settings") goPage("settings");
     else if (rest) applyLine(rest);
   }
@@ -1240,13 +1247,16 @@ export function QuickAddPalette() {
         <div className={`capture-preview${attachments.length > 0 ? " note-details" : ""}`} aria-live="polite">
           {previewError ? <p className="capture-inline-error">{previewError}</p>
             : status && <p className={savedTask ? "capture-inline-error" : "capture-status"} role="status">{status}</p>}
-          {((!previewError && !status && visibleChips.length > 0) || attachments.length > 0) && (
+          {((!previewError && !status && (visibleChips.length > 0 || workspaceNote)) || attachments.length > 0) && (
             <div className="capture-chips" aria-label="Task details">
               {!previewError && !status && visibleChips.slice(0, 8).map((chip, index) => (
                 <span className="capture-chip" data-hue={chipHue(chip.kind, chip.text)} key={`${chip.kind}-${index}`}>
                   {chip.text}
                 </span>
               ))}
+              {!previewError && !status && workspaceNote && (
+                <span className="capture-chip" data-hue="slate" title="A task without a project goes to the Inbox of your default workspace.">{workspaceNote}</span>
+              )}
               <AttachmentChips
                 attachments={attachments}
                 locked={locked}

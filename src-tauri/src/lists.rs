@@ -342,6 +342,7 @@ mod tests {
             name: name.into(),
             parent_id: None,
             color: None,
+            workspace_id: None,
         };
         CaptureSuggestions {
             projects: vec![project("work", "Work"), project("home", "Home")],
@@ -349,6 +350,7 @@ mod tests {
                 id: "call".into(),
                 name: "call".into(),
                 color: None,
+                workspace_id: None,
             }],
         }
     }

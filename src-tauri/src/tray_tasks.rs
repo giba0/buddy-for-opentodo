@@ -14,8 +14,8 @@ use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tokio::sync::Notify;
 
 use crate::{
-    account, desktop, opentodo_api, opentodo_api::Owner, planner, search, task_view, timer,
-    tray_panel, ActiveAccount, AppState,
+    account, desktop, opentodo_api, opentodo_api::Owner, planner, search, task_view, time_format,
+    timer, tray_panel, ActiveAccount, AppState,
 };
 
 const REFRESH_FILE: &str = "tray-refresh.txt";
@@ -229,7 +229,8 @@ pub fn start(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         loop {
             let minutes = refresh_minutes(&app);
-            refresh(&app, minutes > 0).await;
+            // The time format rides along, so it is read rarely (time_format.rs).
+            tokio::join!(refresh(&app, minutes > 0), time_format::refresh(&app));
             tokio::time::sleep(MIN_GAP).await;
             let state = app.state::<TrayTasks>();
             if minutes == 0 {

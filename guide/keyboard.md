@@ -24,6 +24,7 @@ Both can be changed in Settings.
 | `g` `t` | Today |
 | `g` `u` | Upcoming |
 | `g` `n` | Anytime |
+| `g` `⇧W` | Switch workspace |
 | `g` **⇧ A** | Calendar, Agenda |
 | `g` `d` | Calendar, day |
 | `g` `w` | Calendar, week |
