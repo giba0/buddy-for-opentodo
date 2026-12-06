@@ -9,6 +9,7 @@ import { CalendarAgenda } from "./CalendarAgenda";
 import { CalendarMenu } from "./CalendarMenu";
 import { CalendarMonth } from "./CalendarMonth";
 import { CalendarPlan, PlanningList, PLANNING_DAYS } from "./CalendarPlan";
+import { useInboxDrag } from "./useInboxDrag";
 import { CalendarQuarter, daySummary } from "./CalendarQuarter";
 import type { FirstDay, ViewChoices } from "./calendarSettings";
 import { minutesText, type PlanRow } from "./plannerModel";
@@ -163,6 +164,16 @@ export function Calendar(props: Props) {
   // A planned task leaves the list; the one that takes its place is next.
   const chosen = planning ? waiting[plannedIndex >= 0 ? plannedIndex : Math.min(planning.index, waiting.length - 1)] : undefined;
   const inPlanning = planning !== null && mode === "plan";
+  // Dragging an Inbox task onto a day writes at once, as Enter does; Undo comes with the write.
+  const { drag, handlers: dragHandlers } = useInboxDrag({
+    today,
+    allowed: (id) => inPlanning && !planning.saving && !props.busy.has(id),
+    onDrop: (id, day) => {
+      const row = waiting.find((candidate) => candidate.id === id);
+      if (row) void props.onPlan(row, day);
+    },
+  });
+  const dragged = drag ? waiting.find((row) => row.id === drag.id) : undefined;
 
   useEffect(() => {
     if (chosen) document.getElementById(`inbox-${chosen.id}`)?.scrollIntoView({ block: "nearest" });
@@ -611,6 +622,8 @@ export function Calendar(props: Props) {
   );
   const incoming = move && !move.first
     ? { day: move.to.day, minutes: move.to.day === move.from.day ? 0 : move.task.estimate ?? 0, card: arriving(move.task.title, move.to.start === null ? "Moving here" : `Moving here · ${clock(move.to.start)}`) }
+    : dragged && drag?.day
+      ? { day: drag.day, minutes: dragged.estimate ?? 0, card: arriving(dragged.title, "Drop to plan here") }
     : inPlanning && chosen
       ? { day: planning.day, minutes: chosen.estimate ?? 0, card: arriving(chosen.title, "Planning here · Enter") }
       : null;
@@ -874,7 +887,7 @@ export function Calendar(props: Props) {
       {notes.length > 0 && <p className="cal-note" role="status">{notes.join(" ")}</p>}
 
       <div className="cal-body" data-mode={mode} data-planning={inPlanning || undefined} style={{ "--n": range.days.length } as CSSProperties}>
-        {inPlanning && <PlanningList rows={waiting} selected={chosen?.id ?? null} onSelect={(id) => pick(waiting.findIndex((row) => row.id === id))} />}
+        {inPlanning && <PlanningList rows={waiting} selected={chosen?.id ?? null} drag={drag} handlers={dragHandlers} onSelect={(id) => pick(waiting.findIndex((row) => row.id === id))} />}
         <div className="cal-main">
           {agenda ? (
             <div className="cal-scroll cal-agenda" ref={scroller}>
@@ -889,6 +902,7 @@ export function Calendar(props: Props) {
               selected={inPlanning ? null : selected}
               dayMinutes={props.dayMinutes}
               incoming={incoming}
+              dropDay={drag?.day ?? null}
               render={planItem}
               onDay={openDay}
             />

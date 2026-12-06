@@ -1,0 +1,22 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { DRAG_THRESHOLD, dropDay, pulled } from "../src/components/dragModel.ts";
+
+test("a press becomes a drag only after the threshold", () => {
+  const at = { x: 10, y: 10 };
+  assert.equal(pulled(at, { x: 10, y: 10 }), false);
+  assert.equal(pulled(at, { x: 12, y: 12 }), false);
+  assert.equal(pulled(at, { x: 10 + DRAG_THRESHOLD, y: 10 }), true);
+  assert.equal(pulled(at, { x: 10, y: 10 - DRAG_THRESHOLD }), true);
+  assert.equal(pulled(at, { x: 13, y: 13 }), true);
+});
+
+test("a drop gives today or a later day and nothing else", () => {
+  assert.equal(dropDay("2026-12-06", "2026-12-06"), "2026-12-06");
+  assert.equal(dropDay("2026-12-09", "2026-12-06"), "2026-12-09");
+  assert.equal(dropDay("2026-12-05", "2026-12-06"), null);
+  assert.equal(dropDay(null, "2026-12-06"), null);
+  assert.equal(dropDay(undefined, "2026-12-06"), null);
+  assert.equal(dropDay("tomorrow", "2026-12-06"), null);
+  assert.equal(dropDay("2027-1-1", "2026-12-06"), null);
+});
