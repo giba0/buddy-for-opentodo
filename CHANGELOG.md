@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- A dark appearance that follows the system's light or dark setting.
+
 ### Changed
 
 - Times of day follow the time format chosen in OpenTodo (12-hour or 24-hour), read from your server now and then with the tray's update, not for each time shown. With a server that does not send it yet, or before it is read, they follow the system's clock instead of always showing 24-hour times.
