@@ -92,7 +92,7 @@ type Toast = {
   failed?: boolean;
 };
 /** A written change of place or length, as undoing it needs. */
-type Placement = { first?: Change["first"]; row: PlanRow; from: Place; to: Place; length?: { from: number | null; to: number | null } };
+type Placement = { first?: Change["first"]; range?: Change["range"]; row: PlanRow; from: Place; to: Place; length?: { from: number | null; to: number | null } };
 type Written = { due: string | null };
 type DateResult = { applied: boolean; record: { id: string; due: string | null } | null; seriesDue: string | null };
 
@@ -422,7 +422,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       : { text: `Moved ${moved} ${moved === 1 ? "task" : "tasks"} to today.` });
   };
 
-  const writeMove = async ({ row, from, to, length, first }: Placement) => {
+  const writeMove = async ({ row, from, to, length, first, range }: Placement) => {
     const placing = from.day !== to.day || from.start !== to.start || first?.from !== first?.to;
     const starts = (row as Partial<CalendarTask>).starts;
     const change = await invoke<{ applied: boolean; task: Written }>("move_task", {
@@ -431,7 +431,10 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       date: placing ? to.day : null,
       time: placing && to.start !== null ? clock(to.start) : null,
       length: length ?? null,
-      span: placing && first && starts ? { from: starts, days: daysBetween(first.to, to.day) } : null,
+      span: !placing ? null
+        : range === "drop" ? { from: starts, days: null }
+          : range === "make" && first ? { from: null, days: daysBetween(first.to, to.day) }
+            : first && starts ? { from: starts, days: daysBetween(first.to, to.day) } : null,
     });
     return change.applied ? change.task.due : undefined;
   };
@@ -445,7 +448,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     return `Moved to ${placeText(to)}.`;
   };
 
-  const changeCalendar = ({ kind, task, from, to, length, first }: Change) => act(task.id, async () => {
+  const changeCalendar = ({ kind, task, from, to, length, first, range }: Change) => act(task.id, async () => {
     if (kind === "repeat") {
       const result = await writeDate(task, task.occurrence!, { kind: "move", day: to.day, time: to.start === null ? null : clock(to.start) });
       if (!result.applied) return { text: STALE };
@@ -453,12 +456,13 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       const row = { ...task, id: result.record.id, due: result.record.due, recurring: false };
       return { text: `This date only: ${changed(from, to)}`, back: { row, from, to } };
     }
-    const due = await writeMove({ row: task, from, to, length, first });
+    const due = await writeMove({ row: task, from, to, length, first, range });
     if (due === undefined) return { text: STALE };
     // The written start stays as far before the written due date.
     const starts = first && due ? addDays(due.slice(0, 10), -daysBetween(first.to, to.day)) : task.starts;
-    const text = first ? `Moved to ${daysText({ first: first.to, last: to.day })}.` : changed(from, to, length);
-    return { text, back: { row: { ...task, due, starts }, from, to, length, first } };
+    const days = first && daysText({ first: first.to, last: to.day });
+    const text = days ? `${range === "make" ? "Now" : "Moved to"} ${days}.` : changed(from, to, length);
+    return { text, back: { row: { ...task, due, starts }, from, to, length, first, range } };
   }, "Could not make the change.");
 
   const planTask = (row: PlanRow, day: string, start: number | null = null) => act(row.id, async () => {
@@ -599,9 +603,11 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     else if (back) {
       void act(back.row.id, async () => {
         const length = back.length && { from: back.length.to, to: back.length.from };
-        const first = back.first && { from: back.first.to, to: back.first.from };
-        const due = await writeMove({ row: back.row, from: back.to, to: back.from, length, first });
+        const range = back.range === "make" ? "drop" as const : undefined;
+        const first = range ? undefined : back.first && { from: back.first.to, to: back.first.from };
+        const due = await writeMove({ row: back.row, from: back.to, to: back.from, length, first, range });
         if (due === undefined) return { text: STALE };
+        if (range) return { text: `Back to one day, ${placeText(back.from)}.` };
         const placed = back.from.day !== back.to.day || back.from.start !== back.to.start;
         if (back.first) return { text: `Moved back to ${daysText({ first: back.first.from, last: back.from.day })}.` };
         return { text: placed ? `Moved back to ${placeText(back.from)}.` : "Length put back." };

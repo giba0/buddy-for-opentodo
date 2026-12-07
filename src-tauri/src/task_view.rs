@@ -436,8 +436,10 @@ pub async fn move_task(
         || current.due != expected_due
         || length.is_some_and(|length| length.from != estimate)
         || span.as_ref().is_some_and(|span| {
-            calendar::written_span(&fetched.raw).is_none()
-                || fetched.raw.get("start").and_then(Value::as_str) != Some(span.from.as_str())
+            span.from.as_deref().is_some_and(|from| {
+                calendar::written_span(&fetched.raw).is_none()
+                    || fetched.raw.get("start").and_then(Value::as_str) != Some(from)
+            })
         })
     {
         return Ok(TaskChange {

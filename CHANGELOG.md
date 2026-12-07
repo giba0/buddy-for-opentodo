@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- In Month, Plan, and Week, drag either end of a task over several days to change its first or last day. Drag the right end of a task of one day to make it span days; OpenTodo then also defers it until the first day. A task that already has a start date keeps it. **⌘ Z** takes the change back.
+
 ## [0.6.0-alpha.1] - 2026-12-06
 
 ### Added

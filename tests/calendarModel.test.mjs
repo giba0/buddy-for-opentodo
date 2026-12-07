@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeFormat } from "../src/components/timeFormat.ts";
-import { addMonths, cascade, dueOnDeadline, cellItems, columns, dateReason, dayLoad, daysText, movedSpan, onePerKey, spanNote, spanRows, monthDays, planPage, quarterStep, unplanned, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, monthOrder, moved, movedByDays, plannedMinutes, pressure, rangeFor, rangeTitle, resized, sizeReason, visibleItems } from "../src/components/calendarModel.ts";
+import { addMonths, cascade, dueOnDeadline, cellItems, columns, dateReason, dayLoad, daysText, movedSpan, resizedSpan, onePerKey, spanNote, spanRows, monthDays, planPage, quarterStep, unplanned, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, monthOrder, moved, movedByDays, plannedMinutes, pressure, rangeFor, rangeTitle, resized, sizeReason, visibleItems } from "../src/components/calendarModel.ts";
 
 const task = (id, day, start, extra = {}) => ({ id, title: id, day, start, priority: 4, estimate: null, completed: false, recurring: false, ...extra });
 const event = (key, day, start, end, extra = {}) => ({ key, day, start, end, title: key, calendarId: "a", free: false, ...extra });
@@ -229,6 +229,14 @@ test("arrows move the days of a task or one of its ends", () => {
   assert.deepEqual(movedSpan(span, "ArrowLeft", "last", true), { first: "2026-12-01", last: "2026-12-01" });
   assert.deepEqual(movedSpan({ first: "2026-12-01", last: "2026-12-01" }, "ArrowLeft", "last", true), { first: "2026-12-01", last: "2026-12-01" });
   assert.deepEqual(movedSpan(span, "ArrowRight", "first", false), { first: "2026-12-02", last: "2026-12-02" });
+});
+
+test("a dragged end stops at the other one", () => {
+  const span = { first: "2026-12-02", last: "2026-12-04" };
+  assert.deepEqual(resizedSpan(span, "last", "2026-12-07"), { first: "2026-12-02", last: "2026-12-07" });
+  assert.deepEqual(resizedSpan(span, "last", "2026-12-01"), { first: "2026-12-02", last: "2026-12-02" });
+  assert.deepEqual(resizedSpan(span, "first", "2026-11-30"), { first: "2026-11-30", last: "2026-12-04" });
+  assert.deepEqual(resizedSpan(span, "first", "2026-12-09"), { first: "2026-12-04", last: "2026-12-04" });
 });
 
 test("deadlines mark their day unless the task is planned on it, and never count", () => {
