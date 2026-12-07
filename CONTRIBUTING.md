@@ -44,6 +44,12 @@ tools/macos/sign.sh app      # re-sign the copy in /Applications, after installi
 
 The keychain asks once more for the new identity; choose **Always Allow**. A development certificate is for your own computer and does not make a build distributable.
 
+Release builds also produce signed update packages, which need the project's private key. `sign.sh` turns them off; for a plain local build, do the same:
+
+```sh
+npm run tauri -- build --config '{"bundle":{"createUpdaterArtifacts":false}}'
+```
+
 Checks to run before a pull request:
 
 ```sh

@@ -4,7 +4,7 @@
 
 ## It will not open
 
-- **macOS** says Apple could not verify the app: it is not notarized, so this appears after every update. Use **System Settings → Privacy & Security → Open Anyway**, or remove the quarantine mark with `xattr`; [Installing](getting-started.md#why-macos-warns-and-how-to-open-the-app) explains both.
+- **macOS** says Apple could not verify the app: it is not notarized, so this can appear again after an update. Use **System Settings → Privacy & Security → Open Anyway**, or remove the quarantine mark with `xattr`; [Installing](getting-started.md#why-macos-warns-and-how-to-open-the-app) explains both.
 - **Windows** shows SmartScreen: **More info → Run anyway**.
 - **Linux AppImage** does nothing: make it executable with `chmod +x`, and run it from a terminal to read the message.
 - No window appears: the app lives in the menu bar or tray. Press the Quick Add shortcut.

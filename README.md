@@ -71,7 +71,7 @@ Capture a task from any app, plan your day, and get back to work.
    | Windows x64 | `…_x64-setup.exe` or `…_x64_en-US.msi` |
    | Linux x64 | `…_amd64.AppImage`, `…_amd64.deb`, or `….x86_64.rpm` |
 
-   The builds are not signed by a certificate authority yet, so macOS and Windows warn on first launch, and macOS again after each update. [Installing](guide/getting-started.md#why-macos-warns-and-how-to-open-the-app) explains why and what to do.
+   The builds are not signed by a certificate authority yet, so macOS and Windows warn on first launch, and macOS may warn again after an update. [Installing](guide/getting-started.md#why-macos-warns-and-how-to-open-the-app) explains why and what to do.
 
 2. **Create an API token** in OpenTodo under **Settings → Integrations → API tokens**, with full access.
 3. **Connect**: enter your server address and the token.
