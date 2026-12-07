@@ -556,6 +556,9 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .planner-header { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .planner-header > div:first-child { flex: 1; min-width: 0; }
 .planner-header h1 { margin: 0; font-size: 26px; font-weight: 720; letter-spacing: -.02em; }
+.planner-favourite { margin-left: 8px; padding: 0 6px; border: 0; border-radius: 7px; background: transparent; color: var(--faint); font-size: 20px; font-weight: 400; line-height: 1.2; vertical-align: middle; }
+.planner-favourite:hover { background: var(--sunken); color: var(--text); }
+.planner-favourite[aria-pressed="true"] { color: var(--accent-text); }
 .planner-header p { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; }
 .planner-header p em { margin-left: 8px; color: var(--danger); font-style: normal; font-weight: 650; }
 .planner-refresh { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }

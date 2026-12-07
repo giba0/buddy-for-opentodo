@@ -13,10 +13,15 @@ export type SidebarChoices = {
   labelsOpen: boolean;
   /** Projects whose sub-projects are folded away. */
   folded: string[];
+  favouritesOpen: boolean;
+  /** "project:<id>" and "label:<id>", in the order they were added. Kept on this computer only. */
+  favourites: string[];
 };
 
 const KEY = "buddy.sidebar";
-const FIRST: SidebarChoices = { hidden: false, projectsOpen: true, labelsOpen: false, folded: [] };
+const FIRST: SidebarChoices = { hidden: false, projectsOpen: true, labelsOpen: false, folded: [], favouritesOpen: true, favourites: [] };
+
+const texts = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string").slice(0, 500) : []);
 
 export function readSidebar(): SidebarChoices {
   try {
@@ -26,7 +31,9 @@ export function readSidebar(): SidebarChoices {
       hidden: flag(saved.hidden, FIRST.hidden),
       projectsOpen: flag(saved.projectsOpen, FIRST.projectsOpen),
       labelsOpen: flag(saved.labelsOpen, FIRST.labelsOpen),
-      folded: Array.isArray(saved.folded) ? saved.folded.filter((id) => typeof id === "string").slice(0, 500) : [],
+      folded: texts(saved.folded),
+      favouritesOpen: flag(saved.favouritesOpen, FIRST.favouritesOpen),
+      favourites: texts(saved.favourites),
     };
   } catch {
     return FIRST;
@@ -35,6 +42,18 @@ export function readSidebar(): SidebarChoices {
 
 export function writeSidebar(choices: SidebarChoices): void {
   localStorage.setItem(KEY, JSON.stringify(choices));
+}
+
+const favourite = (list: ListRef) => `${list.kind}:${list.id}`;
+
+export const isFavourite = (choices: SidebarChoices, list: ListRef) => choices.favourites.includes(favourite(list));
+
+export function toggleFavourite(choices: SidebarChoices, list: ListRef): SidebarChoices {
+  const entry = favourite(list);
+  const favourites = choices.favourites.includes(entry)
+    ? choices.favourites.filter((other) => other !== entry)
+    : [...choices.favourites, entry];
+  return { ...choices, favourites };
 }
 
 export type TreeRow = {
@@ -92,6 +111,16 @@ export function findLists(suggestions: CaptureSuggestions, finding: Finding, tex
   const labels: Found[] = finding === "projects" ? [] : suggestions.labels
     .map((label) => ({ kind: "label" as const, id: label.id, name: label.name, color: label.color }));
   return [...projects, ...labels].filter((found) => foldName(found.name).includes(query));
+}
+
+/** The favourites that exist here, in their order. One that is missing, such as another workspace's, stays stored. */
+export function favouriteLists(suggestions: CaptureSuggestions, choices: SidebarChoices): Found[] {
+  return choices.favourites.flatMap((entry) => {
+    const [kind, id] = [entry.slice(0, entry.indexOf(":")), entry.slice(entry.indexOf(":") + 1)];
+    if (kind !== "project" && kind !== "label") return [];
+    const item = (kind === "project" ? suggestions.projects : suggestions.labels).find((other) => other.id === id);
+    return item ? [{ kind, id, name: item.name, color: item.color }] : [];
+  });
 }
 
 /** The words that file a Quick Add line into a list, as typing its name would. */

@@ -164,6 +164,7 @@ const WORKSPACES = [
   { id: "w3", name: "Family", color: "#16a34a", default: false, calendar: true, timeTracking: true, inbox: 1, today: 2 },
 ];
 const spaceOf = { Work: "w2", Design: "w2", "Release 2.0": "w2", Home: "w3", Family: "w3" };
+if (scene === "project") localStorage.setItem("buddy.sidebar", JSON.stringify({ favourites: ["project:p1", "label:l1"] }));
 if (scene === "workspaces") localStorage.setItem("buddy.workspace", "w2");
 if (scene === "everywhere") localStorage.setItem("buddy.workspace", "all");
 const inSpaces = (data, wanted) => {
