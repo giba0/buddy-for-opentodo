@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the newest preview release receives fixes.
+Only the newest release receives fixes.
 
 ## Reporting a vulnerability
 
