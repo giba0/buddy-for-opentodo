@@ -76,13 +76,21 @@ export function TrayPanel() {
   const [selected, setSelected] = useState(-1);
   const [toast, setToast] = useState<Toast | null>(null);
 
+  const [update, setUpdate] = useState<string | null>(null);
+  const readUpdate = useCallback(() => {
+    void invoke<{ available: string | null }>("get_update_status")
+      .then((status) => setUpdate(status.available))
+      .catch(() => setUpdate(null));
+  }, []);
+
   const load = useCallback(() => {
     // A row that is leaving keeps its place until its check has been seen.
     if (doneRef.current.size > 0) return;
+    readUpdate();
     void invoke<PanelData>("tray_panel_data")
       .then(setData)
       .catch(() => setToast({ text: "Could not read your tasks.", undo: null, failed: true }));
-  }, []);
+  }, [readUpdate]);
 
   const run = useCallback((action: Action) => {
     return invoke<{ message: string | null; undo: string | null }>("tray_panel_action", { action });
@@ -291,6 +299,11 @@ export function TrayPanel() {
         <footer className="tray-footer">
           <button type="button" onClick={() => perform({ type: "planner" })}>Planner</button>
           <button type="button" onClick={() => perform({ type: "openApp" })}>Open OpenTodo</button>
+          {update && (
+            <button type="button" className="tray-update" title={`Buddy ${update} is available. Open the download page.`} onClick={() => void invoke("open_update_page").catch(() => setToast({ text: "Could not open the download page.", undo: null, failed: true }))}>
+              <i aria-hidden="true" />Update
+            </button>
+          )}
           <span className="tray-updated" data-failed={data?.failed || undefined}>
             {data?.updated ? (data.failed ? `Offline · ${timeText(data.updated)}` : `Updated ${timeText(data.updated)}`) : ""}
           </span>

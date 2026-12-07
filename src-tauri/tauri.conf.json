@@ -24,6 +24,18 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA2NzM3Q0QzQzE1QzJCMjEKUldRaEsxekIwM3h6Qm1OVWR4UDI1Q3B2eGhLV1g1VnErTUZsMTBacU9LamRFeUhKRmZrdVFGTHMK",
+      "endpoints": [
+        "https://github.com/giba0/buddy-for-opentodo/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

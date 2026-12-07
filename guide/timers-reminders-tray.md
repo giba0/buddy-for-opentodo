@@ -16,7 +16,7 @@ While the companion is running, a time reminder that comes due appears in its ow
 
 | Choice | Result |
 | --- | --- |
-| **Done** | Completes the task |
+| **Done** | Completes the task; a habit that counts an amount gets its step added to today |
 | **Start timer** | Starts timing it |
 | **10 min**, **1 hour**, **Tomorrow 9:00** | Snoozes the reminder |
 | **Dismiss** | Closes it |
@@ -31,7 +31,7 @@ Know the limits:
 
 ## Tray panel
 
-<img src="images/tray.png" alt="The tray panel" width="376">
+<img src="images/tray.png" alt="The tray panel" width="420">
 
 A left click on the tray icon opens overdue and today's tasks with the running timer. Complete or time a task with one click, open it, or undo a completion.
 

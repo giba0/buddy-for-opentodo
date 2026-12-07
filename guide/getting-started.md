@@ -18,7 +18,22 @@ Download a file from the [latest release](https://github.com/giba0/buddy-for-ope
 
 1. Choose `…_aarch64.dmg` for Apple silicon, or `…_x64.dmg` for Intel.
 2. Open it and drag the app to **Applications**.
-3. Open the app. The builds are ad-hoc signed and not notarized, so macOS may block it. Open **System Settings → Privacy & Security** and choose **Open Anyway**.
+3. Open the app. macOS will most likely say "Apple could not verify “Buddy for OpenTodo.app” is free of malware" and refuse to open it. This is expected; see below.
+
+#### Why macOS warns, and how to open the app
+
+The builds are signed ad hoc, not with an Apple Developer ID, and they are not notarized (sent to Apple for an automatic malware check). Every file downloaded through a browser is marked as quarantined, and macOS blocks a quarantined app that Apple has not checked. Each new version is a new binary, so the warning comes back after every update. It does not mean the file is damaged, but it does mean macOS cannot vouch for it: download only from the [latest release](https://github.com/giba0/buddy-for-opentodo/releases/latest).
+
+Either way opens the app once; macOS then remembers your choice for that version.
+
+- **In System Settings:** choose **Done** on the warning, open **System Settings → Privacy & Security**, scroll to the message about Buddy for OpenTodo, choose **Open Anyway**, and confirm.
+- **In Terminal:** remove the quarantine mark, then open the app as usual.
+
+  ```
+  xattr -dr com.apple.quarantine "/Applications/Buddy for OpenTodo.app"
+  ```
+
+  Run this only for a file you downloaded from the release page above. It switches off a macOS safety check for that app.
 
 The app lives in the menu bar and has no Dock window of its own.
 
@@ -67,9 +82,7 @@ If the shortcut does nothing, another app may be using it: choose a different on
 
 ## Upgrade
 
-From `0.4.1-alpha.1`, Buddy tells you when a [newer release](settings-and-privacy.md#new-versions) exists. It does not install it for you.
-
-Quit the app and install the new version over it. Your account and settings are kept.
+From `0.4.1-alpha.1`, Buddy tells you when a [newer release](settings-and-privacy.md#new-versions) exists. On macOS, Windows, and the Linux AppImage, **Install and restart** in Settings installs it when you press it. With a deb or rpm package, or to reach the first version that has the button, quit the app and install the new version over it. Your account and settings are kept.
 
 ### Coming from OpenTodo Desktop
 

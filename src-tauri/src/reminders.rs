@@ -14,8 +14,8 @@ use tauri::{
 use tokio::sync::Notify;
 
 use crate::{
-    account, desktop, opentodo_api, opentodo_api::Owner, search, task_view, timer, tray_tasks,
-    ActiveAccount, AppState,
+    account, desktop, habits, opentodo_api, opentodo_api::Owner, search, task_view, timer,
+    tray_tasks, ActiveAccount, AppState,
 };
 
 pub const LABEL: &str = "reminder";
@@ -507,13 +507,17 @@ pub async fn reminder_action(
     match &action {
         ReminderAction::Done { .. } => {
             // Read first, so that a repeating task already moved on is left alone.
-            let current = task_view::task_detail(
-                &opentodo_api::get_task(origin, &token, &shown.task_id).await?,
-            )?;
+            let raw = opentodo_api::get_task(origin, &token, &shown.task_id).await?;
+            let current = task_view::task_detail(&raw)?;
             if !current.completed && current.due == shown.due {
-                let response =
-                    opentodo_api::set_task_completed(origin, &token, &shown.task_id, true).await?;
-                let task = task_view::task_detail(&response)?;
+                let done = habits::complete(origin, &token, &shown.task_id, &raw).await?;
+                let task = task_view::task_detail(&done.task)?;
+                // A habit counted by amount may stay due, so answer this firing too. The
+                // amount is written already: a failure here must not offer Done again.
+                if done.progress.is_some() && task.due == shown.due {
+                    let _ =
+                        opentodo_api::patch_reminder(origin, &token, &shown.id, &dismissal).await;
+                }
                 search::refresh(&app, &task, desktop::shows_completed_in_search(&app));
                 tray_tasks::wake(&app);
                 timer::wake(&app);
