@@ -264,6 +264,13 @@ export function movedSpan(span: Days, arrow: Arrow, part: SpanPart, byWeeks: boo
   return { ...span, first: first > span.last ? span.last : first };
 }
 
+/** The days after one end is dragged to `day`; an end never passes the other. */
+export function resizedSpan(span: Days, end: "first" | "last", day: string): Days {
+  return end === "first"
+    ? { ...span, first: day > span.last ? span.last : day }
+    : { ...span, last: day < span.first ? span.first : day };
+}
+
 /** One of each item, for moving the selection past the pieces of a task. */
 export function onePerKey(items: readonly Item[]): Item[] {
   const seen = new Set<string>();

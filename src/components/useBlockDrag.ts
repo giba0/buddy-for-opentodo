@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { pulled, type Point } from "./dragModel";
 import { edgeScroll } from "./dropTarget";
 
-export type Grab = "move" | "resize";
+/** `first` and `last` are the ends of a task over days; `resize` is the bottom edge of a block. */
+export type Grab = "move" | "resize" | "first" | "last";
 
 type Held<Subject> = { grab: Grab; subject: Subject; at: Point; lift: number; pointer: number; element: HTMLElement };
 

@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import {
   addDays, addMonths, columns, dateReason, dayLabel, firstChoice, fixedReason, isoWeek, itemsFor, length,
   meetingMinutes, monthOrder, moved, movedByDays, nextQuarter, planPage, plannedMinutes, rangeFor, rangeTitle,
-  quarterStep, agendaOrder, timeState, resized, sizeReason, title, unplanned, cascade, dueOnDeadline, daysBetween, daysText, movedSpan, onePerKey, shifted, spanNote, spanOf, spanRows, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
+  quarterStep, agendaOrder, timeState, resized, sizeReason, title, unplanned, cascade, dueOnDeadline, daysBetween, daysText, movedSpan, resizedSpan, onePerKey, shifted, spanNote, spanOf, spanRows, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
   type DateAction, type Days, type Item, type Place, type SpanPart,
 } from "./calendarModel";
 import { CalendarAgenda } from "./CalendarAgenda";
@@ -45,6 +45,8 @@ export type Change = {
   length?: { from: number | null; to: number };
   /** Set for a task over several days: its first day as shown, and the new one. `from` and `to` are its last. */
   first?: { from: string; to: string };
+  /** A task of one day becoming a range, or, as Undo, a range going back to one day. */
+  range?: "make" | "drop";
 };
 /** `grab` is the day of a task over several days that the pointer took hold of. */
 type Move = Change & { saving: boolean; grab?: string };
@@ -299,10 +301,20 @@ export function Calendar(props: Props) {
       if (!ready || move || planning) return null;
       if (grab === "resize" && byDays) return null;
       const started = begin(item, grab === "resize" ? sizeReason : fixedReason);
+      if (started && (grab === "first" || grab === "last")) {
+        const day = started.from.day;
+        return started.first ? started : { ...started, first: { from: day, to: day }, range: "make" };
+      }
       // A task over several days moves by the days between where it was taken and where it is dropped.
       return started && started.first ? { ...started, grab: dayUnder(at.x, at.y) ?? item.day } : started;
     },
     follow: (grab, base, point, lift, element) => {
+      if ((grab === "first" || grab === "last") && base.first) {
+        const day = dayUnder(point.x, point.y);
+        if (!day) return null;
+        const days = resizedSpan({ first: base.first.from, last: base.from.day }, grab, day);
+        return { ...base, to: { day: days.last, start: base.from.start }, first: { from: base.first.from, to: days.first } };
+      }
       if (grab === "move" && base.first) {
         const day = dayUnder(point.x, point.y);
         if (!day || !base.grab) return null;
@@ -327,6 +339,20 @@ export function Calendar(props: Props) {
   // Blocks and chips of Day and Week, the items and bars of Month and Plan, and the bars of the Week.
   const dragStarts = (item: Item) => (item.kind === "task" || item.kind === "repeat")
     && (byDays || mode === "week" || (mode === "day" && !spanOf(item)));
+
+  /**
+   * The handles at the ends of a task over days. A task of one day has only the
+   * right one, which makes it a range; its start date is checked when written.
+   */
+  const ends = (item: Item, first: boolean, last: boolean) => {
+    if (item.kind !== "task" || item.task.completed || item.task.recurring || !dragStarts(item)) return null;
+    return (
+      <>
+        {first && spanOf(item) && <i className="cal-end first" aria-hidden="true" {...blockDrag.handlers("first", item)} />}
+        {last && <i className="cal-end last" aria-hidden="true" {...blockDrag.handlers("last", item)} />}
+      </>
+    );
+  };
 
   const placed = (current: Move, arrow: Arrow): Move => ({
     ...current,
@@ -607,6 +633,7 @@ export function Calendar(props: Props) {
     <>
       {check(item)}
       <span>{name(item)}{spanOf(item) && <em> {spanNote(item)}</em>}</span>
+      {mode === "week" && ends(item, item.day === spanOf(item)?.first, !spanOf(item) || item.day === spanOf(item)?.last)}
     </>,
   );
 
@@ -617,7 +644,10 @@ export function Calendar(props: Props) {
         item,
         `cal-item ${kindClass(item)}`,
         { "--c": color(item) } as CSSProperties,
-        <span>{item.start !== null && <em>{clockText(item.start)} </em>}{name(item)}</span>,
+        <>
+          <span>{item.start !== null && <em>{clockText(item.start)} </em>}{name(item)}</span>
+          {ends(item, false, true)}
+        </>,
       );
     }
     // A piece of a bar, shaped by where its week and the task begin and end.
@@ -629,7 +659,10 @@ export function Calendar(props: Props) {
       item,
       `cal-item bar${done ? " done" : ""}${opens ? " opens" : ""}${item.day === days.last ? " closes" : ""}`,
       { "--c": color(item) } as CSSProperties,
-      <span>{opens || item.day === rowFirst ? name(item) : "\u00a0"}</span>,
+      <>
+        <span>{opens || item.day === rowFirst ? name(item) : "\u00a0"}</span>
+        {ends(item, opens, item.day === days.last)}
+      </>,
     );
   };
 
@@ -667,6 +700,7 @@ export function Calendar(props: Props) {
         ].filter(Boolean).join(" · ")}
         {item.kind !== "event" && (item.kind === "repeat" || item.task.recurring) && " ↻"}
       </small>
+      {ends(item, item.day === spanOf(item)?.first, !spanOf(item) || item.day === spanOf(item)?.last)}
     </>,
   );
 
@@ -700,6 +734,7 @@ export function Calendar(props: Props) {
       <>
         {check(item)}
         <span>{name(item)} <small>{daysText(days)}</small></span>
+        {ends(item, days.first >= range.from, days.last <= range.to)}
       </>,
     );
   });
