@@ -509,6 +509,47 @@ pub async fn unplan_task(
     })
 }
 
+/// The section a task is filed under; none for "No section".
+fn section_of(task: &Value) -> Option<&str> {
+    task.get("section_id")
+        .and_then(Value::as_str)
+        .filter(|id| !id.is_empty())
+}
+
+/// Files a task under a section, or under none. Nothing is written, and the
+/// answer is `false`, when the task is no longer where the window showed it.
+/// The server refuses a section of another project.
+#[tauri::command]
+pub async fn file_task(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    task_id: String,
+    expected: Option<String>,
+    section: Option<String>,
+) -> Result<bool, String> {
+    if section
+        .as_deref()
+        .is_some_and(|id| !opentodo_api::valid_path_id(id))
+    {
+        return Err("This section is no longer available. Refresh the Planner.".into());
+    }
+    let fetched = fetch(&window, &state, &task_id).await?;
+    if section_of(&fetched.raw) != expected.as_deref() {
+        return Ok(false);
+    }
+    let response = opentodo_api::patch_task(
+        &fetched.account.server_origin,
+        &fetched.token,
+        &task_id,
+        &serde_json::json!({ "section_id": section }),
+        None,
+    )
+    .await?;
+    updated(&app, &response)?;
+    Ok(true)
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum DateAction {

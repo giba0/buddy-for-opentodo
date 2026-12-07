@@ -17,7 +17,7 @@ export type PlanRow = {
   workspace?: string | null;
   labels: { name: string; color: string | null }[];
   estimate: number | null;
-  /** The Inbox section it is filed under. */
+  /** The section it is filed under. */
   section?: string | null;
 };
 

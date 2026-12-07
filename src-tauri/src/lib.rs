@@ -439,6 +439,7 @@ pub fn run() {
             manage::manage_list,
             task_view::move_task,
             task_view::unplan_task,
+            task_view::file_task,
             task_view::change_date,
             task_view::reopen_date,
             desktop::set_capture_page,
