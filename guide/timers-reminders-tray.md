@@ -24,6 +24,7 @@ While the companion is running, a time reminder that comes due appears in its ow
 Know the limits:
 
 - Reminders are checked about once a minute.
+- A repeating task you left open reminds you again on its later days. Your server (OpenTodo 1.17 or newer) decides when.
 - Nothing is delivered while the app is closed or the computer is asleep. Afterwards, only reminders from the last 12 hours are brought up.
 - Location reminders and operating-system notifications are not provided.
 - If OpenTodo in your browser notifies you too, you will hear of it twice. Turn the card off in Settings if you prefer.

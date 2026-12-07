@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Fixed
+
+- A repeating task you left open reminds you again on its later days, as OpenTodo 1.17 does. A habit you graduated shows no reminder.
+
 ## [0.6.0-alpha.1] - 2026-12-06
 
 ### Added

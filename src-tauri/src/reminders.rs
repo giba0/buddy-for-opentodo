@@ -24,6 +24,9 @@ const POLL: Duration = Duration::from_secs(60);
 const MIN_GAP: Duration = Duration::from_secs(1);
 /// Older firings are not brought up after the companion was closed or asleep.
 const LATE_LIMIT_MS: i64 = 12 * 60 * 60 * 1000;
+/// A delivery this long after the stored firing is a later day of a repeating
+/// task. Days are at least 23 hours apart, even across a clock change.
+const REPEAT_GAP_MS: i64 = 20 * 60 * 60 * 1000;
 const MAX_CARDS: usize = 10;
 const WIDTH: f64 = 372.0;
 const MARGIN: f64 = 6.0;
@@ -79,7 +82,12 @@ fn parse(response: &Value) -> Result<Vec<Reminder>, String> {
             if number("deleted_at").is_some() || matches!(text("kind"), Some("arrive" | "leave")) {
                 return None;
             }
-            let fire_at = number("fire_at")?;
+            let stored = number("fire_at")?;
+            // A repeating task left open fires again on its later days. The server
+            // works that out and stores only when it delivered, not a new time.
+            let fire_at = number("delivered_at")
+                .filter(|at| text("kind") == Some("relative") && at - stored >= REPEAT_GAP_MS)
+                .unwrap_or(stored);
             Some(Reminder {
                 id: text("id")
                     .filter(|id| opentodo_api::valid_path_id(id))?
@@ -234,7 +242,9 @@ async fn check(app: &AppHandle) -> Option<i64> {
         let Ok(task) = task_view::task_detail(&response) else {
             continue;
         };
-        let gone = response.get("deleted_at").is_some_and(|at| !at.is_null());
+        let present = |key: &str| response.get(key).is_some_and(|value| !value.is_null());
+        // A graduated habit stays quiet, as in OpenTodo.
+        let gone = present("deleted_at") || present("habit_graduated_at");
         let project = match (&task.project_id, &projects) {
             (Some(wanted), Some(projects)) => {
                 match projects.iter().find(|project| &project.id == wanted) {
@@ -566,6 +576,26 @@ mod tests {
     use serde_json::json;
 
     use super::{corner, due, next_firing, parse, snooze_until, Snooze, LATE_LIMIT_MS};
+
+    #[test]
+    fn a_later_delivery_of_a_repeating_task_is_a_new_firing() {
+        const DAY: i64 = 24 * 60 * 60 * 1000;
+        let reminder = |kind: &str, delivered: i64, dismissed: i64| {
+            let response = serde_json::json!({ "reminders": [{
+                "id": "r", "task_id": "t", "kind": kind, "fire_at": DAY,
+                "delivered_at": delivered, "dismissed_at": dismissed,
+            }] });
+            let found = super::parse(&response).unwrap().remove(0);
+            (found.fire_at, found.answered)
+        };
+        // Delivered on time, then dismissed: the stored firing, answered.
+        assert_eq!(reminder("relative", DAY + 5_000, DAY + 9_000), (DAY, true));
+        // Two days on, the dismissal belongs to the earlier firing.
+        assert_eq!(reminder("relative", 3 * DAY, DAY + 9_000), (3 * DAY, false));
+        assert_eq!(reminder("relative", 3 * DAY, 3 * DAY + 1), (3 * DAY, true));
+        // Only reminders relative to the due time repeat.
+        assert_eq!(reminder("absolute", 3 * DAY, DAY + 9_000), (DAY, true));
+    }
 
     #[test]
     fn brings_up_each_unanswered_firing_once() {
