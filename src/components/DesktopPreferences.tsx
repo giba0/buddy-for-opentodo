@@ -174,6 +174,17 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
 
   const [update, setUpdate] = useUpdateStatus();
   const [checking, setChecking] = useState(false);
+  const [installing, setInstalling] = useState(false);
+
+  function installUpdate() {
+    setInstalling(true);
+    setMessage("Downloading and installing. Buddy restarts when it is done…");
+    // On success the app restarts, so there is no answer to wait for.
+    void invoke("install_update").catch((error: unknown) => {
+      setInstalling(false);
+      setMessage(typeof error === "string" ? error : "The update could not be installed. Use the download page.");
+    });
+  }
 
   function askForUpdate(command: "set_update_check" | "check_for_update", args?: { enabled: boolean }) {
     setChecking(true);
@@ -391,7 +402,12 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
             </label>
             <div className="settings-actions">
               {update?.available ? (
-                <button type="button" onClick={() => void invoke("open_update_page").catch(() => setMessage("Could not open the download page."))}>Download {update.available}</button>
+                <>
+                  {update.canInstall && (
+                    <button type="button" disabled={installing} onClick={installUpdate}>{installing ? "Installing…" : `Install ${update.available} and restart`}</button>
+                  )}
+                  <button type="button" disabled={installing} onClick={() => void invoke("open_update_page").catch(() => setMessage("Could not open the download page."))}>{update.canInstall ? "Download page" : `Download ${update.available}`}</button>
+                </>
               ) : (
                 <button type="button" disabled={!update?.enabled || checking} onClick={() => askForUpdate("check_for_update")}>Check now</button>
               )}

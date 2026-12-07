@@ -4,7 +4,7 @@
 
 ## It will not open
 
-- **macOS** says the app cannot be checked: **System Settings → Privacy & Security → Open Anyway**.
+- **macOS** says Apple could not verify the app: it is not notarized, so this appears after every update. Use **System Settings → Privacy & Security → Open Anyway**, or remove the quarantine mark with `xattr`; [Installing](getting-started.md#why-macos-warns-and-how-to-open-the-app) explains both.
 - **Windows** shows SmartScreen: **More info → Run anyway**.
 - **Linux AppImage** does nothing: make it executable with `chmod +x`, and run it from a terminal to read the message.
 - No window appears: the app lives in the menu bar or tray. Press the Quick Add shortcut.
@@ -47,7 +47,7 @@ On GNOME you may need an extension for status icons. On Windows look behind the 
 
 **Can I use it with several accounts?** One account at a time.
 
-**Where is the calendar?** In OpenTodo. A day view is being considered.
+**Is there a calendar?** Yes: `g d`, `g w`, and `g m` open the day, week, and month in the [Planner](planner.md#calendar). Editing events stays in OpenTodo.
 
 **Is there a mobile version?** Not in this project yet.
 

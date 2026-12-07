@@ -403,8 +403,12 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .tray-toast[data-failed] { background: oklch(0.45 0.16 27.4); }
 .tray-toast button { border: 0; border-radius: 6px; background: transparent; color: oklch(0.85 0.1 165); font-size: 12px; font-weight: 700; }
 .tray-footer { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--border); background: var(--raised); }
+.tray-footer > button { white-space: nowrap; }
 .tray-footer > button:first-child { min-height: 28px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; font-size: 12px; font-weight: 600; }
 .tray-footer > button:first-child:hover { background: var(--sunken); }
+.tray-update { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 5px; min-height: 24px; padding: 0 8px; border: 0; border-radius: 999px; background: color-mix(in oklab, var(--accent) 14%, var(--raised)); color: var(--accent-text); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.tray-update i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.tray-update + .tray-updated { flex: 1; white-space: nowrap; min-width: 0; overflow: hidden; visibility: hidden; }
 .tray-updated { flex: 1; color: var(--faint); font-size: 11px; text-align: right; padding-right: 4px; }
 .tray-updated[data-failed] { color: var(--danger); }
 .tray-timer { display: flex; align-items: center; gap: 8px; margin: 0 10px 8px; padding: 6px 10px 6px 4px; border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--surface)); border-radius: 11px; background: color-mix(in oklab, var(--accent) 10%, var(--surface)); }
@@ -755,6 +759,12 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .cal-cell .cal-item:not(.ghost), .cal-plan-item:not(.ghost), .cal-bar-task { cursor: grab; }
 .cal-resize { position: absolute; right: 0; bottom: 0; left: 0; height: 6px; cursor: ns-resize; touch-action: none; }
 .cal-block:hover .cal-resize { background: color-mix(in oklab, var(--c, var(--accent)) 35%, transparent); }
+/* The ends of a task over days, dragged sideways. */
+.cal-end { position: absolute; top: 0; bottom: 0; width: 6px; cursor: ew-resize; touch-action: none; }
+.cal-end.first { left: 0; }
+.cal-end.last { right: 0; }
+:is(.cal-item, .cal-chip, .cal-plan-item, .cal-bar-task):has(> .cal-end) { position: relative; }
+:is(.cal-item, .cal-chip, .cal-plan-item, .cal-bar-task):hover > .cal-end { background: color-mix(in oklab, var(--c, var(--accent)) 45%, transparent); }
 .cal-block[data-busy], .cal-chip[data-busy] { opacity: .5; }
 .cal-block.ghost { z-index: 41; border: 1.5px dashed var(--accent); background: color-mix(in oklab, var(--accent) 18%, var(--surface)); box-shadow: 0 10px 22px -8px #0000004d; }
 .cal-block.ghost .cal-block-title span, .cal-block.ghost small { color: var(--accent-strong); font-weight: 650; }

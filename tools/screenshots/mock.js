@@ -2,7 +2,7 @@
 // Every task, project, and address below is invented.
 const scene = location.hash.slice(1);
 const video = scene.startsWith("video-") ? scene.slice(6) : null;
-if (scene === "tray") window.__BUDDY_TRAY__ = true;
+if (scene === "tray" || scene === "trayupdate") window.__BUDDY_TRAY__ = true;
 else if (scene === "reminder") window.__BUDDY_REMINDER__ = true;
 else window.__BUDDY_CAPTURE__ = true;
 
@@ -30,7 +30,7 @@ const suggestions = {
 const counts = { projects: { p1: 9, p3: 7, p4: 3, p2: 6 }, labels: { l1: 2, l2: 3, l3: 1 } };
 const timer = { taskId: "d", title: "Plan the sprint", startedAt: Date.now() - 1145000, plannedEndAt: null };
 const planner = {
-  today: day(0), plannedMinutes: 195, upcomingTotal: 5, inboxTotal: 3, suggestions, timer,
+  today: day(0), plannedMinutes: 195, upcomingTotal: 5, inboxTotal: 3, inboxSections: [], suggestions, timer,
   earlier: [
     row("a", "Compare the hosting options and their running costs", -3, { ...work, priority: 1, estimate: 60, hasDescription: true, labels: [{ name: "research", color: "#8b5cf6" }] }),
     row("b", "Water the plants", -1, { ...home, recurring: true, priority: 2, estimate: 15 }),
@@ -240,7 +240,7 @@ window.__TAURI_INTERNALS__ = {
       case "get_tray_refresh": return 5;
       case "get_search_completed": return false;
       case "get_link_target": return { prefersApp: true, appFound: true };
-      case "get_update_status": return { current: "0.4.1-alpha.1", available: null, enabled: true };
+      case "get_update_status": return { current: "0.4.1-alpha.1", available: scene === "trayupdate" ? "0.7.0-alpha.1" : null, enabled: true, canInstall: true };
       case "get_timer_in_tray": case "get_reminders_enabled": return true;
       case "tray_panel_data": return {
         enabled: true, connected: true, failed: false, updated: "09:20", shortcut: "shift+super+Space", timer,

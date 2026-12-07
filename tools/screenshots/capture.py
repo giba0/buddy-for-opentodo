@@ -46,7 +46,8 @@ SCENES = {
     "day": PAGE,
     "settings": PAGE,
     "connect": PAGE,
-    "tray": (376, 640),
+    "tray": (420, 640),
+    "trayupdate": (420, 640),
     "reminder": (372, 280),
 }
 # name: (width, height, seconds, width of the finished GIF)

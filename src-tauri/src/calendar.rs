@@ -255,11 +255,12 @@ pub fn written_span(task: &Value) -> Option<(NaiveDate, NaiveDate)> {
 }
 
 /// The start of a task over several days as shown, and the days it is to take
-/// before its last one.
+/// before its last one. Without `from`, a task of one day becomes a range;
+/// without `days`, a range goes back to one day.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Span {
-    pub from: String,
-    pub days: i64,
+    pub from: Option<String>,
+    pub days: Option<i64>,
 }
 
 /// The longest range written from here, in days before the last.
@@ -287,7 +288,8 @@ pub fn placement_fields<Z: TimeZone>(
 ) -> Result<Value, String> {
     let text = |key: &str| task.get(key).and_then(Value::as_str);
     // Moving only the last day of a range could put it before the first.
-    if written_span(task).is_some() != span.is_some() && date.is_some() {
+    let ranged = span.is_some_and(|span| span.from.is_some());
+    if written_span(task).is_some() != ranged && date.is_some() {
         return Err("This task’s days have changed. Refresh and try again.".into());
     }
     let series =
@@ -299,12 +301,31 @@ pub fn placement_fields<Z: TimeZone>(
         }
         let due = due_for(task.get("due"), date, time, local)?;
         if let Some(span) = span {
-            let last = due.get("date").and_then(Value::as_str).and_then(parse_date);
-            let start = last
-                .filter(|_| (0..=MAX_SPAN_DAYS).contains(&span.days))
-                .and_then(|last| last.checked_sub_signed(Duration::days(span.days)))
-                .ok_or("The days are invalid.")?;
-            fields.insert("start".into(), json!(date_text(start)));
+            // A start date set in OpenTodo is never overwritten.
+            if span.from.is_none() && text("start").is_some_and(|start| !start.is_empty()) {
+                return Err(
+                    "This task has a start date in OpenTodo. Change its days there.".into(),
+                );
+            }
+            match span.days {
+                Some(days) => {
+                    let last = due.get("date").and_then(Value::as_str).and_then(parse_date);
+                    let shortest = i64::from(span.from.is_none());
+                    let start = last
+                        .filter(|_| (shortest..=MAX_SPAN_DAYS).contains(&days))
+                        .and_then(|last| last.checked_sub_signed(Duration::days(days)))
+                        .ok_or("The days are invalid.")?;
+                    fields.insert("start".into(), json!(date_text(start)));
+                    if span.from.is_none() {
+                        fields.insert("span".into(), json!(true));
+                    }
+                }
+                None if span.from.is_some() => {
+                    fields.insert("start".into(), Value::Null);
+                    fields.insert("span".into(), json!(false));
+                }
+                None => return Err("The days are invalid.".into()),
+            }
         }
         fields.insert("due".into(), due);
     }
@@ -836,8 +857,8 @@ mod tests {
     fn moves_both_ends_of_a_task_over_several_days() {
         let task = json!({ "span": true, "start": "2026-12-01", "due": { "date": "2026-12-03" } });
         let span = |days| Span {
-            from: "2026-12-01".into(),
-            days,
+            from: Some("2026-12-01".into()),
+            days: Some(days),
         };
         let place = |date, span: Option<&Span>| {
             placement_fields(&task, Some(date), None, None, span, &local())
@@ -862,6 +883,44 @@ mod tests {
             &local()
         )
         .is_err());
+    }
+
+    #[test]
+    fn makes_a_range_of_one_day_and_takes_it_back() {
+        let plain = json!({ "due": { "date": "2026-12-03" } });
+        let make = |task: &serde_json::Value, days| {
+            let span = Span {
+                from: None,
+                days: Some(days),
+            };
+            placement_fields(task, Some("2026-12-05"), None, None, Some(&span), &local())
+        };
+        assert_eq!(
+            make(&plain, 2).unwrap(),
+            json!({ "span": true, "start": "2026-12-03", "due": { "date": "2026-12-05" } })
+        );
+        assert!(make(&plain, 0).is_err());
+        for start in ["2026-12-01", "someday"] {
+            let started = json!({ "start": start, "due": { "date": "2026-12-03" } });
+            assert!(make(&started, 2).is_err());
+        }
+        let range = json!({ "span": true, "start": "2026-12-03", "due": { "date": "2026-12-05" } });
+        let back = Span {
+            from: Some("2026-12-03".into()),
+            days: None,
+        };
+        assert_eq!(
+            placement_fields(
+                &range,
+                Some("2026-12-03"),
+                None,
+                None,
+                Some(&back),
+                &local()
+            )
+            .unwrap(),
+            json!({ "span": false, "start": null, "due": { "date": "2026-12-03" } })
+        );
     }
 
     #[test]
