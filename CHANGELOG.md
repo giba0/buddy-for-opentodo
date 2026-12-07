@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Changed
+
+- The Planner, the tray, and Quick Add load with fewer and faster requests: project and label names are kept in memory for up to five minutes, the connection to your server stays open longer, and the calendar asks for the dates of eight repeating tasks at a time. A project renamed elsewhere can take those minutes to show; **Refresh** reads it at once.
+
 ### Added
 
 - In Month, Plan, and Week, drag either end of a task over several days to change its first or last day. Drag the right end of a task of one day to make it span days; OpenTodo then also defers it until the first day. A task that already has a start date keeps it. **⌘ Z** takes the change back.

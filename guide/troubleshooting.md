@@ -33,7 +33,7 @@ The server limits how often a line can be parsed. Wait a moment; the preview ret
 
 ## The Planner is slow to load
 
-The Planner reads your tasks, projects, labels, and calendar from your server, and a server far from you answers slowly. Buddy keeps its connection open and asks for compressed answers, so the first read after the connection has been idle for about a minute is the slow one. To see where the time goes, start Buddy from a terminal with `BUDDY_TIMING=1` set. It prints, for each request, the kind of request, the HTTP version, the size, and the milliseconds; it prints no task text, query, or token. Include those lines, if you like, when you report a problem.
+The Planner reads your tasks, projects, labels, and calendar from your server, and a server far from you answers slowly. Buddy keeps its connection open and asks for compressed answers, so the first read after a pause of several minutes, or after sleep, is the slow one. Project and label names are kept in memory for up to five minutes; if one renamed elsewhere still shows its old name, press **Refresh**. To see where the time goes, start Buddy from a terminal with `BUDDY_TIMING=1` set. It prints, for each request, the kind of request, the HTTP version, the size, and the milliseconds; it prints no task text, query, or token. Include those lines, if you like, when you report a problem.
 
 ## The tray icon is missing
 

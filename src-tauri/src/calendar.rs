@@ -28,7 +28,7 @@ const EVENT_WINDOW_DAYS: i64 = 60;
 const MAX_PAGES: usize = 4;
 /// Each repeating task costs one request.
 const MAX_SERIES: usize = 40;
-const SERIES_AT_ONCE: usize = 4;
+const SERIES_AT_ONCE: usize = 8;
 const MAX_TEXT_CHARS: usize = 300;
 /// A block without a length of its own, as in OpenTodo.
 const DEFAULT_MINUTES: i64 = 30;
