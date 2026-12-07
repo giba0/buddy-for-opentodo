@@ -361,6 +361,9 @@ pub fn run() {
         .manage(planner::Planner::default())
         .manage(updates::Updates::default());
 
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_nspanel::init());
 
@@ -472,6 +475,7 @@ pub fn run() {
             updates::set_update_check,
             updates::check_for_update,
             updates::open_update_page,
+            updates::install_update,
             desktop::get_link_target,
             desktop::set_link_target
         ])

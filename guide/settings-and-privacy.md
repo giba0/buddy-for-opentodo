@@ -18,7 +18,7 @@ Open Settings with `g s`, `>gs`, or the tray menu.
 | **Reminders** | Show the reminder card |
 | **Running timer** | Show it beside the tray icon |
 | **Search** | Include completed tasks |
-| **New versions** | Check once a day for a newer release, check now, or open its download page |
+| **New versions** | Check once a day for a newer release, check now, install it, or open its download page |
 
 **Appearance and clock** have no setting here. Buddy follows your system's light or dark appearance, and shows times of day in the 12-hour or 24-hour format chosen in OpenTodo. When your server does not send that choice yet, the clock of your system decides. Buddy reads it when it starts and then at most every 15 minutes, so a change in OpenTodo can take that long to show; restarting Buddy shows it at once.
 
@@ -44,7 +44,7 @@ To find the app, Buddy reads the web apps in your `Applications` folder on macOS
 
 ## New versions
 
-While it runs, Buddy asks GitHub once a day for the latest releases of this project. When there is a newer one, **Update available** appears in the Planner, in Settings, and in the tray menu, a small **Update** mark appears in the tray panel, and a dot marks the tray icon. It opens the release page; you download and install it yourself.
+While it runs, Buddy asks GitHub once a day for the latest releases of this project. When there is a newer one, **Update available** appears in the Planner, in Settings, and in the tray menu, a small **Update** mark appears in the tray panel, and a dot marks the tray icon. **Install and restart** in Settings downloads the update, checks its signature, installs it, and restarts Buddy; nothing is installed until you press it. It is offered on macOS, Windows, and the Linux AppImage; with a deb or rpm package, or if it fails, **Download page** opens the release page and you install it yourself. The first version that has this button has to be installed by hand once. Installing and restarting reads one more file from this project's GitHub release, `latest.json`, and the update itself; nothing about you or your tasks is sent.
 
 The request carries no token, server address, or task data. As with any web request, GitHub sees your IP address, and the request names the app (`buddy-for-opentodo`). Clear **Check for new versions** in Settings to turn it off.
 
@@ -63,7 +63,7 @@ There is no task database, offline queue, or copy of your workspace.
 
 ## What is sent, and to whom
 
-The companion talks to **your OpenTodo server** over HTTPS, using your token. The project runs no server of its own and adds no analytics. The one other connection is the [check for new versions](#new-versions), which you can turn off. Links you open go to your default browser.
+The companion talks to **your OpenTodo server** over HTTPS, using your token. The project runs no server of its own and adds no analytics. The only other connections go to this project's GitHub releases, to [check for new versions](#new-versions) and, when you ask, to install one; you can turn both off. Links you open go to your default browser.
 
 While the [calendar](planner.md#calendar) is open, Buddy reads from your server the tasks, the events of your other calendars, and the coming dates of repeating tasks for the days on screen.
 

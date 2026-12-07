@@ -13,6 +13,7 @@ use tauri::{
     menu::{Menu, MenuItem},
     AppHandle, Manager, WebviewWindow,
 };
+use tauri_plugin_updater::UpdaterExt;
 
 use crate::{desktop, tray_panel};
 
@@ -24,6 +25,7 @@ const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
 const SETTING_FILE: &str = "update-check.txt";
 const FIRST_CHECK_AFTER: Duration = Duration::from_secs(15);
 const WAKE_EVERY: Duration = Duration::from_secs(60 * 60);
+const INSTALL_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 pub const MENU_ID: &str = "download-update";
 
@@ -41,6 +43,14 @@ pub struct UpdateStatus {
     current: &'static str,
     available: Option<String>,
     enabled: bool,
+    /// Whether this install can be replaced from inside the app.
+    can_install: bool,
+}
+
+/// macOS and Windows can; on Linux only an AppImage can, because a deb or rpm
+/// needs the package manager.
+fn can_install() -> bool {
+    cfg!(any(target_os = "macos", target_os = "windows")) || std::env::var_os("APPIMAGE").is_some()
 }
 
 #[derive(Deserialize)]
@@ -108,6 +118,7 @@ fn status(app: &AppHandle) -> UpdateStatus {
         current: env!("CARGO_PKG_VERSION"),
         available,
         enabled: enabled(app),
+        can_install: can_install(),
     }
 }
 
@@ -292,6 +303,37 @@ pub async fn check_for_update(
 pub fn open_update_page(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
     require_notice_window(&window)?;
     open_release_page(&app)
+}
+
+/// Downloads the update the updater finds, checks its signature, installs it,
+/// and restarts. Only the user's press of the button starts it.
+#[tauri::command]
+pub async fn install_update(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+    desktop::require_capture_window(&window)?;
+    if !enabled(&app) {
+        return Err("Turn on version checks first".into());
+    }
+    if !can_install() {
+        return Err(
+            "This installation cannot be updated from the app. Use the download page.".into(),
+        );
+    }
+    let updater = app
+        .updater_builder()
+        .timeout(INSTALL_TIMEOUT)
+        .build()
+        .map_err(|_| "Could not start the update".to_owned())?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|_| "Could not reach the update. Use the download page.".to_owned())?
+        .ok_or("This version cannot be installed from the app. Use the download page.")?;
+    update
+        .download_and_install(|_, _| {}, || {})
+        .await
+        .map_err(|_| "The update could not be installed. Use the download page.".to_owned())?;
+    // Windows exits by itself once the installer is running.
+    app.restart();
 }
 
 #[cfg(test)]
