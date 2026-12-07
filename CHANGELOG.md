@@ -6,6 +6,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- A **Habits** screen (**g h**): today's progress, checking in, logging another amount, and correcting the last 14 days.
 - Connect over plain HTTP to a server on your own network (`localhost`, a private address, or a `.local` name), after a warning, as the OpenTodo Android app does. Public addresses still need HTTPS. ([#43](https://github.com/giba0/buddy-for-opentodo/issues/43))
 - Move a task between the sections of a project or of the Inbox: **⇧ M**, or drag it by its title; **⌘ Z** moves it back. Empty Inbox sections are now listed.
 - Create projects and labels, rename them and change their colour, archive a project, and add or rename sections, from the Planner. Deleting and reordering stay in OpenTodo.

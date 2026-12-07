@@ -2,6 +2,7 @@ mod account;
 mod calendar;
 mod desktop;
 mod file_drop;
+mod habit_board;
 mod habits;
 mod installed_app;
 mod lists;
@@ -441,6 +442,8 @@ pub fn run() {
             task_view::move_task,
             task_view::unplan_task,
             task_view::file_task,
+            habit_board::habit_board,
+            habit_board::log_habit_day,
             task_view::change_date,
             task_view::reopen_date,
             desktop::set_capture_page,

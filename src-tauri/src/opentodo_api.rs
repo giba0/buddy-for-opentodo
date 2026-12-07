@@ -348,6 +348,47 @@ pub async fn stop_timer(server_origin: &str, token: &str) -> Result<(), String> 
     Ok(())
 }
 
+/// The open habits with their numbers.
+pub async fn list_habits(
+    server_origin: &str,
+    token: &str,
+    zone: Option<&str>,
+) -> Result<Value, String> {
+    let client = shared_client(server_origin)?;
+    let mut request = client
+        .get(endpoint(server_origin, "/habits")?)
+        .bearer_auth(token);
+    if let Some(zone) = zone {
+        request = request.query(&[("timezone", zone)]);
+    }
+    let (habits, _) = send_json(request, token).await?;
+    Ok(habits)
+}
+
+/// One habit and its scheduled days in a range.
+pub async fn get_habit(
+    server_origin: &str,
+    token: &str,
+    habit_id: &str,
+    from: &str,
+    to: &str,
+    zone: Option<&str>,
+) -> Result<Value, String> {
+    if !valid_path_id(habit_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    let client = shared_client(server_origin)?;
+    let mut request = client
+        .get(endpoint(server_origin, &format!("/habits/{habit_id}"))?)
+        .bearer_auth(token)
+        .query(&[("from", from), ("to", to)]);
+    if let Some(zone) = zone {
+        request = request.query(&[("timezone", zone)]);
+    }
+    let (habit, _) = send_json(request, token).await?;
+    Ok(habit)
+}
+
 /// Logs a day of a habit; the server answers with the habit and its days.
 pub async fn log_habit(
     server_origin: &str,

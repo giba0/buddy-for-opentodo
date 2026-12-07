@@ -205,7 +205,20 @@ const update = (id, change) => {
   }
   return taskFor(id);
 };
-const page = { workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
+// Habits with invented data, on the pictures' own date.
+function habitBoard() {
+  const iso = (back) => { const day = new Date(); day.setDate(day.getDate() - back); return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`; };
+  const habit = (id, title, extra) => ({ id, title, unit: "", projectId: null, amount: null, step: null, todayAmount: null, current: iso(0), pending: true, target: null, period: null, kept: 0,
+    days: [0, 1, 2, 3, 4].map((back) => ({ date: iso(back), state: back === 0 ? "pending" : back === 3 ? "missed" : "done", amount: null })), ...extra });
+  return { today: iso(0), more: 0, habits: [
+    habit("h1", "Drink water", { amount: 8, step: 1, todayAmount: 3, unit: "glasses" }),
+    habit("h2", "Read ten pages", {}),
+    habit("h3", "Run", { target: 3, period: "week", kept: 2 }),
+    habit("h4", "Stretch", { current: iso(-1), pending: true, days: [{ date: iso(0), state: "done", amount: null }] }),
+  ] };
+}
+
+const page = { habits: "planner", workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
 
 window.__TAURI_INTERNALS__ = {
   invoke: async (command, args) => {
@@ -214,6 +227,7 @@ window.__TAURI_INTERNALS__ = {
       case "take_requested_task": return null;
       // Pictures keep a 24-hour clock whatever the capturing machine's locale.
       case "time_format": return "24h";
+      case "habit_board": return habitBoard();
       case "capture_account_connected": return scene !== "connect";
       case "capture_suggestions": return structuredClone(suggestions);
       case "capture_timer": return null;
@@ -351,6 +365,7 @@ const steps = {
   task: [() => press("Enter")],
   keys: [() => press("?")],
   anytime: [() => press("g"), () => press("n")],
+    habits: [() => press("g"), () => press("h")],
   workspaces: [() => press("g"), () => chord("W", { shiftKey: true })],
   agenda: [() => press("g"), () => chord("A", { shiftKey: true })],
   week: [() => press("g"), () => press("w")],

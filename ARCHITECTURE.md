@@ -30,6 +30,8 @@ Rust owns native windows, the system tray, global shortcuts, credential access, 
 5. OpenTodo's parser returns some secondary actions separately. Rust creates new labels before assigning them, then applies reminders, elapsed-time entries, recognized links, and origin metadata through the documented API routes. If the task succeeds but an optional follow-up action fails, the palette reports a warning instead of pretending the whole operation succeeded.
 6. “Add and open” opens the task URL in the server's installed web app when one is found, and in the default browser otherwise.
 
+The Habits screen reads `GET /habits` and, for up to 40 habits, their last 14 days, and writes one day through `POST /habits/{id}/log`. States and numbers come from the server; Rust keeps only the listed identifiers.
+
 The parser endpoint has a per-account request limit. Preview requests are debounced and stale responses are discarded. API requests use HTTPS (or, after the user confirms a warning, plain HTTP to `localhost`, a private or link-local address, or a `.local` name, never through a proxy), do not follow redirects, have bounded timeouts and response sizes, and redact credentials from displayed errors.
 
 The API is the only task-write path in the companion. There is no local task database, replica, outbox, background sync loop, or offline capture queue. The OpenTodo PWA remains the full workspace, with its own local-first storage and synchronization.
