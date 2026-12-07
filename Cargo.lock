@@ -365,6 +365,7 @@ version = "0.6.0-alpha.1"
 dependencies = [
  "chrono",
  "chrono-tz",
+ "iana-time-zone",
  "keyring",
  "opentodo-core",
  "plist",

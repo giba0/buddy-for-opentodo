@@ -6,8 +6,8 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::{
-    account, calendar, desktop, opentodo_api, opentodo_api::OccurrenceWrite, opentodo_api::Owner,
-    planner, search, tray_tasks, ActiveAccount, AppState,
+    account, calendar, desktop, habits, opentodo_api, opentodo_api::OccurrenceWrite,
+    opentodo_api::Owner, planner, search, tray_tasks, ActiveAccount, AppState,
 };
 
 const MAX_LABELS: usize = 64;
@@ -78,6 +78,14 @@ pub struct TaskChange {
     /// False when the task had changed elsewhere and nothing was written.
     pub applied: bool,
     pub task: TaskDetail,
+}
+
+#[derive(Serialize)]
+pub struct CompletionChange {
+    applied: bool,
+    task: TaskDetail,
+    /// Today's count, when completing added to a habit counted by amount.
+    progress: Option<String>,
 }
 
 pub fn task_detail(task: &Value) -> Result<TaskDetail, String> {
@@ -515,6 +523,8 @@ pub struct DateChange {
     record: Option<DateRecord>,
     /// Where the series stands after moving on.
     series_due: Option<String>,
+    /// Today's count, when the date was a habit counted by amount.
+    progress: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -543,10 +553,33 @@ pub async fn change_date(
             applied: false,
             record: None,
             series_due: None,
+            progress: None,
         });
     }
     if current.recurrence.is_none() {
         return Err("This task does not repeat.".into());
+    }
+    if matches!(action, DateAction::Complete) && habits::step(&fetched.raw).is_some() {
+        // The amount belongs to today, whichever date the series stands on.
+        if date != chrono::Local::now().format("%Y-%m-%d").to_string()
+            && current.due.as_deref().and_then(|due| due.get(..10)) != Some(date.as_str())
+        {
+            return Err("Log other days of this habit in OpenTodo.".into());
+        }
+        let done = habits::complete(
+            &fetched.account.server_origin,
+            &fetched.token,
+            &task_id,
+            &fetched.raw,
+        )
+        .await?;
+        let series = updated(&app, &done.task)?;
+        return Ok(DateChange {
+            applied: true,
+            record: None,
+            series_due: series.due,
+            progress: done.progress,
+        });
     }
     let moved;
     let write = match &action {
@@ -574,6 +607,7 @@ pub async fn change_date(
             applied: true,
             record: None,
             series_due: series.due,
+            progress: None,
         });
     }
     // The record may be undone before any list shows it.
@@ -586,6 +620,7 @@ pub async fn change_date(
             due: answer.due,
         }),
         series_due: None,
+        progress: None,
     })
 }
 
@@ -628,25 +663,28 @@ pub async fn set_task_completed(
     task_id: String,
     completed: bool,
     expected_due: Option<String>,
-) -> Result<TaskChange, String> {
+) -> Result<CompletionChange, String> {
     let fetched = fetch(&window, &state, &task_id).await?;
     let current = fetched.task;
     if current.completed == completed || current.due != expected_due {
-        return Ok(TaskChange {
+        return Ok(CompletionChange {
             applied: false,
             task: current,
+            progress: None,
         });
     }
-    let response = opentodo_api::set_task_completed(
-        &fetched.account.server_origin,
-        &fetched.token,
-        &task_id,
-        completed,
-    )
-    .await?;
-    Ok(TaskChange {
+    let (origin, token) = (&fetched.account.server_origin, &fetched.token);
+    let (response, progress) = if completed {
+        let done = habits::complete(origin, token, &task_id, &fetched.raw).await?;
+        (done.task, done.progress)
+    } else {
+        let task = opentodo_api::set_task_completed(origin, token, &task_id, false).await?;
+        (task, None)
+    };
+    Ok(CompletionChange {
         applied: true,
         task: updated(&app, &response)?,
+        progress,
     })
 }
 

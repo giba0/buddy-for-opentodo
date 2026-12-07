@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Fixed
+
+- Completing a habit that counts an amount, such as 8 glasses a day, adds its step to today, as OpenTodo does, instead of finishing the whole day. This applies to the Planner, the calendar, the task screen, the tray panel, and **Done** on a reminder.
+
 ### Added
 
 - **Install and restart** in Settings updates Buddy in place: it downloads the new version, checks its signature, installs it, and restarts. Nothing is installed until you press it, and turning off version checks turns it off too. Available on macOS, Windows, and the Linux AppImage; other installs keep the download page. The signature is the project's own update key, not an Apple or Microsoft signature, so macOS and Windows still treat the app as unsigned. The first version with this button has to be installed by hand.

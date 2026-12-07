@@ -2,6 +2,7 @@ mod account;
 mod calendar;
 mod desktop;
 mod file_drop;
+mod habits;
 mod installed_app;
 mod lists;
 mod opentodo_api;

@@ -26,6 +26,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"
 keyring = { version = "4.2.0", features = ["v1"] }
 semver = "1"
 chrono-tz = "0.10.4"
+iana-time-zone = "0.1"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.62", features = ["ApplicationModel", "Foundation_Collections", "Management_Deployment"] }
