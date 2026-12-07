@@ -30,7 +30,7 @@ const suggestions = {
 const counts = { projects: { p1: 9, p3: 7, p4: 3, p2: 6 }, labels: { l1: 2, l2: 3, l3: 1 } };
 const timer = { taskId: "d", title: "Plan the sprint", startedAt: Date.now() - 1145000, plannedEndAt: null };
 const planner = {
-  today: day(0), plannedMinutes: 195, upcomingTotal: 5, inboxTotal: 3, suggestions, timer,
+  today: day(0), plannedMinutes: 195, upcomingTotal: 5, inboxTotal: 3, inboxSections: [], suggestions, timer,
   earlier: [
     row("a", "Compare the hosting options and their running costs", -3, { ...work, priority: 1, estimate: 60, hasDescription: true, labels: [{ name: "research", color: "#8b5cf6" }] }),
     row("b", "Water the plants", -1, { ...home, recurring: true, priority: 2, estimate: 15 }),

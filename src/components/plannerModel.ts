@@ -17,7 +17,24 @@ export type PlanRow = {
   workspace?: string | null;
   labels: { name: string; color: string | null }[];
   estimate: number | null;
+  /** The Inbox section it is filed under. */
+  section?: string | null;
 };
+
+export type Heading = { id: string; name: string };
+
+/**
+ * The Inbox under its sections, what has none first. Without sections it is one
+ * list, keyed "inbox", which is drawn with no heading.
+ */
+export function inboxGroups(rows: PlanRow[], headings: readonly Heading[]): { key: string; name: string; rows: PlanRow[] }[] {
+  if (headings.length === 0) return [{ key: "inbox", name: "Inbox", rows }];
+  const known = new Set(headings.map((heading) => heading.id));
+  return [
+    { key: "none", name: "No section", rows: rows.filter((row) => !row.section || !known.has(row.section)) },
+    ...headings.map(({ id, name }) => ({ key: id, name, rows: rows.filter((row) => row.section === id) })),
+  ];
+}
 
 export type DayGroup = { date: string; rows: PlanRow[] };
 

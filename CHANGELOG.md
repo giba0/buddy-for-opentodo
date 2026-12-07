@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- The Planner's Inbox is grouped by your Inbox sections (OpenTodo 1.17), with tasks outside any section first. Create and manage sections in OpenTodo.
+
 ### Fixed
 
 - A repeating task you left open reminds you again on its later days, as OpenTodo 1.17 does. A habit you graduated shows no reminder.

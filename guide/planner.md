@@ -165,6 +165,8 @@ Filters stay in OpenTodo.
 
 ## Work on a task from the list
 
+With sections in your Inbox (OpenTodo 1.17), **Inbox** groups its tasks by them, those without one first; folding works as in a project. Sections are made and changed in OpenTodo.
+
 <img src="images/planner.gif" alt="Completing a task and switching views from the keyboard" width="860">
 
 Move with `j` and `k`, then press a [key](keyboard.md#tasks-in-a-list): `c` completes, `1`–`4` set the priority, `s` schedules, `m` moves to a project. **⌘ Z** undoes a completion.

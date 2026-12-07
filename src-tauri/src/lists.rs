@@ -183,15 +183,15 @@ fn any_time(task: &Value) -> bool {
         .all(|key| task.get(*key).is_none_or(Value::is_null))
 }
 
-/// The sections of a project, in their order.
-fn section_names(response: &Value, project: &str) -> Result<Vec<(String, String)>, String> {
+/// The sections of a project, in their order. The Inbox's have no project.
+pub fn section_names(response: &Value, project: &str) -> Result<Vec<(String, String)>, String> {
     let mut sections: Vec<(f64, String, String)> = response
         .get("sections")
         .and_then(Value::as_array)
         .ok_or("The OpenTodo server returned an invalid section list.")?
         .iter()
         .filter(|section| {
-            text(section, "project_id") == Some(project)
+            text(section, "project_id").unwrap_or_default() == project
                 && section.get("deleted_at").is_none_or(Value::is_null)
         })
         .filter_map(|section| {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { byDay, minutesText, movable, shortened } from "../src/components/plannerModel.ts";
+import { byDay, inboxGroups, minutesText, movable, shortened } from "../src/components/plannerModel.ts";
 
 const row = (id, date, extra = {}) => ({ id, date, due: date, recurring: false, ...extra });
 
@@ -30,4 +30,11 @@ test("shows the first tasks of a long project until asked for all", () => {
   assert.deepEqual(shortened(rows, false), { shown: [1, 2, 3, 4, 5], more: 2 });
   assert.deepEqual(shortened(rows, true), { shown: rows, more: 0 });
   assert.equal(shortened([1], false).more, 0);
+});
+
+test("groups the Inbox by section, what has none first", () => {
+  const rows = [row("a", null, { section: "work" }), row("b", null), row("c", null, { section: "gone" })];
+  const ids = (groups) => groups.map((group) => [group.key, group.rows.map((item) => item.id)]);
+  assert.deepEqual(ids(inboxGroups(rows, [{ id: "work", name: "Work" }])), [["none", ["b", "c"]], ["work", ["a"]]]);
+  assert.deepEqual(ids(inboxGroups(rows, [])), [["inbox", ["a", "b", "c"]]]);
 });
