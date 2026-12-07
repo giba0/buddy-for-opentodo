@@ -64,7 +64,7 @@ There is no task database, offline queue, or copy of your workspace.
 
 ## What is sent, and to whom
 
-The companion talks to **your OpenTodo server** over HTTPS, using your token. The project runs no server of its own and adds no analytics. The only other connections go to this project's GitHub releases, to [check for new versions](#new-versions) and, when you ask, to install one; you can turn both off. Links you open go to your default browser.
+The companion talks to **your OpenTodo server** using your token, over HTTPS (or plain HTTP if you chose it for a server on your own network, which anyone on that network can read). The project runs no server of its own and adds no analytics. The only other connections go to this project's GitHub releases, to [check for new versions](#new-versions) and, when you ask, to install one; you can turn both off. Links you open go to your default browser.
 
 While the [calendar](planner.md#calendar) is open, Buddy reads from your server the tasks, the events of your other calendars, and the coming dates of repeating tasks for the days on screen.
 

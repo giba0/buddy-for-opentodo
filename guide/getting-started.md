@@ -6,7 +6,7 @@
 
 You need:
 
-- an OpenTodo server reachable over **HTTPS**;
+- an OpenTodo server reachable over **HTTPS**, or over plain HTTP [on your own network](#plain-http-on-your-own-network);
 - an account that does **not** use end-to-end encryption;
 - an internet connection.
 
@@ -71,6 +71,10 @@ The account page opens on first launch.
 3. Choose **Verify and connect**.
 
 The window stays open while you fetch the token from your browser.
+
+### Plain HTTP on your own network
+
+A server on your own network may be reached without HTTPS: `localhost`, a private address such as `http://192.168.1.4:8080`, or a name ending in `.local`. The account page warns you and asks you to confirm, because anyone on that network can read the token, which gives full access to your account. Any other address needs HTTPS.
 
 ## Your first task
 

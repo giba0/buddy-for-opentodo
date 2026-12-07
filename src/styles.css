@@ -130,6 +130,8 @@ button:disabled { cursor: wait; opacity: .58; }
 .setup-form input { width: 100%; height: 43px; padding: 0 12px; border: 1px solid var(--control-edge); border-radius: 8px; background: var(--surface); color: var(--heading); font-size: 13px; }
 .setup-form input:focus { border-color: var(--input-focus); outline: 0; box-shadow: 0 0 0 3px #6888d314; }
 .setup-form input::placeholder { color: var(--placeholder); }
+.setup-form .setup-plain { display: flex; gap: 9px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 9px; font-weight: 400; line-height: 1.45; }
+.setup-form .setup-plain input { width: auto; height: auto; margin: 2px 0 0; padding: 0; flex: none; }
 .setup-hint { margin: 3px 0 8px; color: var(--caption); font-size: 11px; line-height: 1.6; }
 .setup-form button { min-height: 41px; padding: 0 15px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 660; }
 .setup-form button:hover:not(:disabled) { background: var(--accent-hover); }
