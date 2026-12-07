@@ -48,6 +48,10 @@ While it runs, Buddy asks GitHub once a day for the latest releases of this proj
 
 The request carries no token, server address, or task data. As with any web request, GitHub sees your IP address, and the request names the app (`buddy-for-opentodo`). Clear **Check for new versions** in Settings to turn it off.
 
+## Sign out
+
+**Sign out…** under **OpenTodo account** removes the token and the account from this computer, after a confirmation. It also forgets the server address, your Favourites, the workspace shown, and the folded and hidden items; preferences such as shortcuts and the week start stay. The token itself keeps working until you revoke it in OpenTodo under **Settings → Integrations → API tokens**.
+
 ## What is stored on your computer
 
 | Item | Where |

@@ -316,6 +316,19 @@ pub fn set_server_origin(
     Ok(url.to_string())
 }
 
+/// Forgets the server after signing out.
+pub fn clear_server_origin(app: &AppHandle, state: &DesktopState) -> Result<(), String> {
+    *state
+        .server_origin
+        .lock()
+        .map_err(|_| "Could not update the configured server")? = None;
+    match fs::remove_file(settings_path(app, SERVER_ORIGIN_FILE)?) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(_) => Err("Could not remove the saved server address".into()),
+    }
+}
+
 pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let state = app.state::<DesktopState>();
     let stored_shortcut = read_capture_shortcut(app.handle())

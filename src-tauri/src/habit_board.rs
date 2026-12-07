@@ -55,6 +55,12 @@ pub struct Board {
     more: usize,
 }
 
+pub fn forget() {
+    if let Ok(mut listed) = LISTED.lock() {
+        *listed = None;
+    }
+}
+
 fn habit(raw: &Value) -> Option<Habit> {
     let text = |value: Option<&Value>| value.and_then(Value::as_str).map(str::to_owned);
     let written = |key: &str| text(raw.get("untrusted_text").and_then(|words| words.get(key)));

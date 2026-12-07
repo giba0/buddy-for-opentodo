@@ -96,7 +96,7 @@ Coming from `v0.1.0-alpha.9` or earlier? That was a different application contai
 
 ## Uninstall
 
-Quit the app from its tray menu, then remove it the usual way for your system. Two things can remain, and you can delete them by hand:
+[Sign out](settings-and-privacy.md#sign-out) first, which removes your token. Quit the app from its tray menu, then remove it the usual way for your system. Two things can remain, and you can delete them by hand:
 
 - the settings folder, named `io.github.giba0.buddy` inside your user configuration directory;
 - the entries named `io.github.giba0.buddy` and `io.github.giba0.buddy.metadata` in your credential store.

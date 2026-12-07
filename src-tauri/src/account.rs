@@ -107,6 +107,7 @@ pub async fn connect(
             "Buddy needs an API token with full access. Create one in OpenTodo settings and try again.".into(),
         );
     }
+    let previous = load_locator().ok().flatten();
     save_token(origin.as_str(), &account.user.id, token)?;
     let locator = AccountLocator {
         server_url: origin.as_str().to_owned(),
@@ -115,6 +116,12 @@ pub async fn connect(
         encrypted: Some(account.encryption.enabled),
     };
     save_locator(&locator)?;
+    // Another account's token has no further use on this computer.
+    if let Some(old) = previous
+        .filter(|old| old.server_url != locator.server_url || old.user_id != locator.user_id)
+    {
+        let _ = delete_token(&old.server_url, &old.user_id);
+    }
     Ok(ConnectionResult {
         server_url: origin.as_str().to_owned(),
         account_id: account.user.id,
@@ -178,6 +185,15 @@ pub fn restore_account() -> AccountRestoreResult {
             encrypted,
         },
     }
+}
+
+/// Removes the saved token and the account reference from this computer. The
+/// token stays valid on the server until it is revoked there.
+pub fn forget() -> Result<(), String> {
+    if let Ok(Some(locator)) = load_locator() {
+        delete_token(&locator.server_url, &locator.user_id)?;
+    }
+    delete_locator()
 }
 
 pub fn token_for_api(origin: &str, user_id: &str) -> Result<String, String> {
@@ -265,6 +281,34 @@ fn save_token(origin: &str, user_id: &str, token: &str) -> Result<(), String> {
     )?
     .set_password(token)
     .map_err(|_| "Could not save the token in the system credential store".into())
+}
+
+#[cfg(target_os = "macos")]
+fn delete_item(service: &str, account: &str) -> Result<(), String> {
+    match security_framework::passwords::delete_generic_password(service, account) {
+        Ok(()) => Ok(()),
+        Err(error) if error.code() == ERR_SEC_ITEM_NOT_FOUND => Ok(()),
+        Err(_) => Err("Could not remove the saved account from the system keychain".into()),
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn delete_item(service: &str, account: &str) -> Result<(), String> {
+    match credential_entry(service, account)?.delete_credential() {
+        Ok(()) | Err(keyring::v1::Error::NoEntry) => Ok(()),
+        Err(_) => Err("Could not remove the saved account from the system credential store".into()),
+    }
+}
+
+fn delete_token(origin: &str, user_id: &str) -> Result<(), String> {
+    delete_item(
+        "io.github.giba0.buddy",
+        &token_keychain_account(origin, user_id),
+    )
+}
+
+fn delete_locator() -> Result<(), String> {
+    delete_item("io.github.giba0.buddy.metadata", "last-account")
 }
 
 fn token_keychain_account(origin: &str, user_id: &str) -> String {

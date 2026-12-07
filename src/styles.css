@@ -234,6 +234,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .account-scope { display: inline-block; margin-top: 6px; color: var(--caption); font-size: 10px; }
 .settings-actions { display: flex; flex: 0 0 auto; gap: 8px; }
 .settings-actions button, .shortcut-control button { min-height: 35px; padding: 0 11px; border: 1px solid var(--control-edge); border-radius: 7px; background: var(--surface); color: var(--label); font-size: 10px; font-weight: 620; white-space: nowrap; }
+.settings-actions button.settings-danger { color: var(--danger); border-color: var(--danger); }
 .settings-actions button:hover:not(:disabled), .shortcut-control button:hover:not(:disabled) { border-color: var(--control-edge-hover); background: var(--control-hover); }
 .shortcut-setting { padding-top: 19px; }
 .shortcut-setting > div:first-child { min-width: 0; }

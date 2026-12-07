@@ -6,6 +6,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- **Sign out** in Settings removes the account and its token from this computer. Connecting another account now also removes the earlier one's token.
 - A **Habits** screen (**g h**): today's progress, checking in, logging another amount, and correcting the last 14 days.
 - Connect over plain HTTP to a server on your own network (`localhost`, a private address, or a `.local` name), after a warning, as the OpenTodo Android app does. Public addresses still need HTTPS. ([#43](https://github.com/giba0/buddy-for-opentodo/issues/43))
 - Move a task between the sections of a project or of the Inbox: **⇧ M**, or drag it by its title; **⌘ Z** moves it back. Empty Inbox sections are now listed.

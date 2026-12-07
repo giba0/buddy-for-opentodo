@@ -5,13 +5,14 @@ import { ServerConnection } from "./ServerConnection";
 import { GoCard, useGoChord } from "./ShortcutHelp";
 import { isTyping, type Destination } from "./shortcuts";
 
-export function SettingsPage({ account, connected, pinned, onTogglePin, onChangeAccount, onConnected, onGo, onBack, onClose }: {
+export function SettingsPage({ account, connected, pinned, onTogglePin, onChangeAccount, onSignedOut, onConnected, onGo, onBack, onClose }: {
   /** Whether the account form is shown instead of the preferences. */
   account: boolean;
   connected: boolean;
   pinned: boolean;
   onTogglePin: () => void;
   onChangeAccount: () => void;
+  onSignedOut: () => void;
   onConnected: () => void;
   onGo: (to: Destination) => void;
   onBack: () => void;
@@ -45,7 +46,7 @@ export function SettingsPage({ account, connected, pinned, onTogglePin, onChange
         <PageButtons pinned={pinned} onTogglePin={account ? undefined : onTogglePin} onClose={onClose} />
       </header>
       <div className="settings-body">
-        {account ? <ServerConnection onConnected={onConnected} /> : <DesktopPreferences onChangeAccount={onChangeAccount} />}
+        {account ? <ServerConnection onConnected={onConnected} /> : <DesktopPreferences onChangeAccount={onChangeAccount} onSignedOut={onSignedOut} />}
       </div>
       {chord.pending && <GoCard onChoose={go} />}
     </div>

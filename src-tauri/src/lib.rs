@@ -67,6 +67,12 @@ impl AppState {
         Ok(())
     }
 
+    fn forget_created(&self) {
+        if let Ok(mut created) = self.created.lock() {
+            created.clear();
+        }
+    }
+
     pub(crate) fn require_created(
         &self,
         account: &ActiveAccount,
@@ -148,6 +154,28 @@ fn get_account_status(
         scope: account.scope,
         encrypted: account.encrypted,
     }))
+}
+
+#[tauri::command]
+fn sign_out(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    desktop_state: State<'_, desktop::DesktopState>,
+) -> Result<(), String> {
+    desktop::require_capture_window(&window)?;
+    account::forget()?;
+    state.set_active_account(None)?;
+    // Nothing read for the account stays in memory.
+    state.forget_created();
+    search::clear(&app);
+    planner::release(&app);
+    name_cache::forget();
+    habit_board::forget();
+    tray_tasks::wake(&app);
+    timer::wake(&app);
+    reminders::wake(&app);
+    desktop::clear_server_origin(&app, &desktop_state)
 }
 
 #[tauri::command]
@@ -423,6 +451,7 @@ pub fn run() {
             desktop::get_saved_server_url,
             get_account_status,
             connect_account,
+            sign_out,
             preview_quick_add,
             capture_account_connected,
             capture_suggestions,
