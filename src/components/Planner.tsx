@@ -248,11 +248,12 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const holding = useRef(false);
   /** When the last read finished, to leave coming back to the window alone while it is recent. */
   const lastRead = useRef(0);
-  const load = useCallback(async () => {
+  /** `fresh` also reads project and label names again, for a refresh the user asked for. */
+  const load = useCallback(async (fresh = false) => {
     const request = ++latestLoad.current;
     setLoading(true);
     try {
-      const next = await invoke<PlannerData>("planner_load", { ...wanted.current, list: wantedList.current, workspace: workspaceRef.current });
+      const next = await invoke<PlannerData>("planner_load", { ...wanted.current, list: wantedList.current, workspace: workspaceRef.current, fresh });
       if (request !== latestLoad.current) return;
       // The server may have settled on another workspace than the one remembered.
       if (next.workspace && next.workspace !== workspaceRef.current) {
@@ -653,7 +654,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         else if (key === "t" && row) toggleTimer(row);
         else if (key === "n") addTask();
         else if (key === "k") onFind();
-        else if (key === "r") void load();
+        else if (key === "r") void load(true);
         else if (key === "z" && (toast?.undo || toast?.back || toast?.reopen || toast?.unplan)) undo();
         else return;
       // Alt with Shift and an arrow changes the first day of a task on the calendar.
@@ -855,7 +856,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
           }, "Could not stop the timer.")}
         />
       )}
-      <button type="button" className="planner-refresh" data-loading={loading || undefined} aria-label="Refresh" title={`Refresh (${MOD_KEY}R)`} onClick={() => void load()}>
+      <button type="button" className="planner-refresh" data-loading={loading || undefined} aria-label="Refresh" title={`Refresh (${MOD_KEY}R)`} onClick={() => void load(true)}>
         <Icon path="M15.500 8A6 6 0 1 0 16 11M15.800 4v4.200h-4.200" />
       </button>
       <PageButtons pinned={pinned} onTogglePin={onTogglePin} onClose={onClose} />
@@ -864,7 +865,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
 
   const failure = error && (
     <p className="planner-error" role="alert">
-      {error} <button type="button" onClick={() => void load()}>Try again</button>
+      {error} <button type="button" onClick={() => void load(true)}>Try again</button>
     </p>
   );
 

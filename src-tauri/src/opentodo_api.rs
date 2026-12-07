@@ -14,6 +14,8 @@ use reqwest::{
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::name_cache;
+
 const MAX_RESPONSE_BYTES: usize = 512 * 1024;
 const MAX_SUGGESTION_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
 const TASK_FIELDS: &[&str] = &[
@@ -393,6 +395,10 @@ pub async fn list_capture_suggestions(
     server_origin: &str,
     token: &str,
 ) -> Result<CaptureSuggestions, String> {
+    let (kept, generation) = name_cache::get(server_origin, token);
+    if let Some(names) = kept {
+        return Ok(names);
+    }
     let client = shared_client()?;
     let projects_request = client
         .get(endpoint(server_origin, "/projects")?)
@@ -405,10 +411,15 @@ pub async fn list_capture_suggestions(
         send_json_with_limit(labels_request, token, MAX_SUGGESTION_RESPONSE_BYTES),
     )?;
 
-    Ok(CaptureSuggestions {
+    let names = CaptureSuggestions {
         projects: project_suggestions(&projects)?,
         labels: label_suggestions(&labels)?,
-    })
+    };
+    let ids = name_cache::listed(&projects, "projects")
+        .chain(name_cache::listed(&labels, "labels"))
+        .collect();
+    name_cache::put(server_origin, token, generation, &names, ids);
+    Ok(names)
 }
 
 fn project_suggestions(response: &Value) -> Result<Vec<CaptureProjectSuggestion>, String> {
@@ -790,6 +801,8 @@ pub async fn create_quick_add(
     selected_labels: &[SelectedCaptureLabel],
     description: Option<&str>,
 ) -> Result<CreatedTask, String> {
+    // A line can create a label, so the names are read again afterwards.
+    name_cache::forget();
     validate_line(line)?;
     validate_idempotency_key(idempotency_key)?;
 
@@ -1258,8 +1271,13 @@ fn make_client(plain: bool) -> Result<Client, String> {
     let builder = Client::builder()
         .redirect(Policy::none())
         .timeout(Duration::from_secs(15))
-        .pool_idle_timeout(Duration::from_secs(60))
-        .tcp_keepalive(Duration::from_secs(30));
+        .pool_idle_timeout(Duration::from_secs(5 * 60))
+        .tcp_keepalive(Duration::from_secs(30))
+        // Pings keep an idle HTTP/2 connection usable and find a dead one, as
+        // after sleep, before a request waits on it.
+        .http2_keep_alive_interval(Duration::from_secs(30))
+        .http2_keep_alive_timeout(Duration::from_secs(10))
+        .http2_keep_alive_while_idle(true);
     // The old behaviour, for measuring against: HTTP/1.1, no compression, a new client for each request.
     let builder = if plain {
         builder.http1_only().no_gzip()

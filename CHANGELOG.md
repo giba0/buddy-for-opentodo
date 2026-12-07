@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Changed
+
+- The Planner, the tray, and Quick Add load with fewer and faster requests: project and label names are kept in memory for up to five minutes, the connection to your server stays open longer, and the calendar asks for the dates of eight repeating tasks at a time. A project renamed elsewhere can take those minutes to show; **Refresh** reads it at once.
+
 ## [0.6.0-alpha.1] - 2026-12-06
 
 ### Added

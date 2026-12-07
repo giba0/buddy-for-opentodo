@@ -9,7 +9,9 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
-use crate::{account, calendar, desktop, lists, opentodo_api, timer, workspaces, AppState};
+use crate::{
+    account, calendar, desktop, lists, name_cache, opentodo_api, timer, workspaces, AppState,
+};
 
 pub const MAX_ROWS: usize = 300;
 const MAX_ROW_LABELS: usize = 8;
@@ -321,8 +323,12 @@ pub async fn planner_load(
     to: Option<String>,
     list: Option<lists::ListRef>,
     workspace: Option<String>,
+    fresh: Option<bool>,
 ) -> Result<PlannerData, String> {
     desktop::require_capture_window(&window)?;
+    if fresh == Some(true) {
+        name_cache::forget();
+    }
     let range = match (from, to) {
         (Some(from), Some(to)) => Some(calendar::Range::parse(&from, &to)?),
         _ => None,
@@ -349,6 +355,12 @@ pub async fn planner_load(
             Ok::<_, String>(opentodo_api::list_workspaces(&account.server_origin, &token).await)
         },
     )?;
+    let all_suggestions = if name_cache::covers(&everything) {
+        all_suggestions
+    } else {
+        name_cache::forget();
+        opentodo_api::list_capture_suggestions(&account.server_origin, &token).await?
+    };
     let first_round = started.elapsed();
     let today = Local::now().date_naive();
     let day_of =
