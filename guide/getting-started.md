@@ -22,7 +22,7 @@ Download a file from the [latest release](https://github.com/giba0/buddy-for-ope
 
 #### Why macOS warns, and how to open the app
 
-The builds are signed ad hoc, not with an Apple Developer ID, and they are not notarized (sent to Apple for an automatic malware check). Every file downloaded through a browser is marked as quarantined, and macOS blocks a quarantined app that Apple has not checked. Each new version is a new binary, so the warning comes back after every update. It does not mean the file is damaged, but it does mean macOS cannot vouch for it: download only from the [latest release](https://github.com/giba0/buddy-for-opentodo/releases/latest).
+The builds are signed ad hoc, not with an Apple Developer ID, and they are not notarized (sent to Apple for an automatic malware check). Every file downloaded through a browser is marked as quarantined, and macOS blocks a quarantined app that Apple has not checked. Each new version is a new binary, so expect the warning again after an update. It does not mean the file is damaged, but it does mean macOS cannot vouch for it: download only from the [latest release](https://github.com/giba0/buddy-for-opentodo/releases/latest).
 
 Either way opens the app once; macOS then remembers your choice for that version.
 
@@ -82,7 +82,7 @@ If the shortcut does nothing, another app may be using it: choose a different on
 
 ## Upgrade
 
-From `0.4.1-alpha.1`, Buddy tells you when a [newer release](settings-and-privacy.md#new-versions) exists. On macOS, Windows, and the Linux AppImage, **Install and restart** in Settings installs it when you press it. With a deb or rpm package, or to reach the first version that has the button, quit the app and install the new version over it. Your account and settings are kept.
+From `0.4.1-alpha.1`, Buddy tells you when a [newer release](settings-and-privacy.md#new-versions) exists. On macOS, Windows, and the Linux AppImage, **Install and restart** in Settings installs it when you press it. With a deb or rpm package, or to reach `0.7.0-alpha.1`, the first version that has the button, quit the app and install the new version over it. Your account and settings are kept.
 
 ### Coming from OpenTodo Desktop
 

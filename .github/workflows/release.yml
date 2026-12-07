@@ -147,9 +147,9 @@ jobs:
 
             **Requirements:** an OpenTodo server with the required `/api/v1` routes, a full-access API token, and an internet connection to preview and create tasks. The token is stored in the operating-system credential store. End-to-end encrypted accounts are not supported. Task links open through the system's default browser handler.
 
-            Download the installer for your operating system and architecture from the assets below. macOS builds use ad-hoc signing and are not notarized; Windows builds are unsigned. Linux and Windows packages are provided for community testing and have not been runtime-validated by the project owner.
+            Download the installer for your operating system and architecture from the assets below. macOS builds use ad-hoc signing and are not notarized; Windows builds are unsigned. Linux packages are provided for community testing and have not been runtime-validated.
 
-            **Upgrade note:** Buddy replaces OpenTodo Desktop and installs as a new application. Uninstall the old app, install Buddy, and connect your server again.
+            **Upgrading:** see the [installation guide](https://github.com/giba0/buddy-for-opentodo/blob/main/guide/getting-started.md#upgrade).
           releaseDraft: false
           prerelease: ${{ contains(github.ref_name, '-') }}
           uploadUpdaterJson: true

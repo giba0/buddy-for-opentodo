@@ -38,4 +38,6 @@ Upstream API versions are independent of the product version. Document supported
 
 While every release is a prerelease, GitHub shows none of them on the repository page. After the assets of the newest version are verified, publish its release notes from `CHANGELOG.md` and mark that release as the latest one, which clears its prerelease flag. The version suffix and the notes keep saying that it is a preview.
 
+The in-app update reads `latest.json` from the release marked latest, so installed copies are offered a version only after that step. Before it, check that `latest.json` names that version and has an entry for macOS (Apple silicon and Intel), Windows, and Linux.
+
 Use Conventional Commit history as input, but review the resulting notes and version. GitHub Actions builds prerelease packages when a matching `v*` tag is pushed. A successful package build is not runtime validation; confirm the platform validation status before publishing a stable release.

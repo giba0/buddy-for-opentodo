@@ -17,6 +17,8 @@ Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. I
 
 <img src="images/upcoming.png" alt="The Upcoming view grouped by day" width="860">
 
+With sections in your Inbox (OpenTodo 1.17), **Inbox** groups its tasks by them, those without one first; folding works as in a project. Sections are made and changed in OpenTodo.
+
 **Move all to today** reschedules overdue tasks at once. Repeating tasks are left alone, so their rule is not disturbed.
 
 The list is read when you open it, kept in memory, and released when you close it. Very large lists are cut to keep the window light; the full list is always in OpenTodo.
@@ -61,7 +63,7 @@ Numbers show on a project while you point at it, on a folded one, which counts i
 
 <img src="images/week.png" alt="The Week calendar with timed tasks, an all-day lane, events of other calendars, and coming dates of repeating tasks" width="860">
 
-**Week** (`g w`), **Day** (`g d`), [**Month**](#month) (`g m`), [**Quarter**](#quarter) (`g q`), and the [**Plan**](#plan) (`g ⇧C`) show your tasks by their do date. A task with a time is a block as long as its estimate, or 30 minutes with a dashed edge without one; a task with only a date waits in the **Any time** lane. Completed tasks are struck through. Weeks start on Monday, and on a narrow screen **Calendar** opens on the day.
+**Week** (`g w`), **Day** (`g d`), [**Month**](#month) (`g m`), [**Quarter**](#quarter) (`g q`), and the [**Plan**](#plan) (`g ⇧C`) show your tasks by their do date. A task with a time is a block as long as its estimate, or 30 minutes with a dashed edge without one; a task with only a date waits in the **Any time** lane. Completed tasks are struck through. Weeks start on Monday unless you choose Sunday, and on a narrow screen **Calendar** opens on the day.
 
 `j` and `k` select, `[` and `]` go back and forward, `t` returns to today, and `q` opens Quick Add with the selected day already on the line. Day and week headers show planned estimates against the length of your day; **Settings** sets that length and whether a week starts on Monday or Sunday.
 
@@ -115,7 +117,7 @@ A task that [spans days](https://open-todo.app/docs/tasks-that-span-days/) in Op
 | **⇧ ← →** | Move the last day |
 | **⌥ ⇧ ← →** (**Alt ⇧ ← →** on Windows and Linux) | Move the first day |
 
-**Enter** saves and **⌘ Z** puts the days back. Make a task span days, or change its start date, in OpenTodo. The coming dates of a repeating task of this kind show on one day each.
+**Enter** saves and **⌘ Z** puts the days back. To make a task of one day span days, drag its right end with [the mouse](#moving-with-the-mouse); there is no key for that. The coming dates of a repeating task of this kind show on one day each.
 
 ### Deadlines
 
@@ -159,13 +161,11 @@ Everything the arrows do, the mouse does too, and the same rules and the same **
 | A bar, a task over several days | Another place: all its days move by the same number of days, in Month, Plan, and Week |
 | An Inbox task, from the list beside the calendar | A day in Plan, or a day or an hour in Day and Week |
 
-In Day and Week, `l` shows the Inbox beside the calendar to drag from; in Plan the list opens with `l` as before. In Month, Plan, and Week, drag an end of a task over several days to change its first or last day, or the right end of a task of one day to make it span days. That gives the task a start date, so OpenTodo also defers it until that day; **⌘ Z** takes it back. A task that already has a start date is changed in OpenTodo. The original stays dimmed while a copy shows where the task would land. Events of other calendars, deadlines, completed tasks, and the series' own date cannot be dragged, and the calendar says why. Dragging the ends of a bar, making a task span days, and resizing from the top edge are not in Buddy yet: use the arrows, or OpenTodo.
+In Day and Week, `l` shows the Inbox beside the calendar to drag from; in Plan the list opens with `l` as before. In Month, Plan, and Week, drag an end of a task over several days to change its first or last day, or the right end of a task of one day to make it span days. That gives the task a start date, so OpenTodo also defers it until that day; **⌘ Z** takes it back. A task of one day that already has a start date cannot be stretched this way: change it in OpenTodo. The original stays dimmed while a copy shows where the task would land. Events of other calendars, deadlines, completed tasks, and the series' own date cannot be dragged, and the calendar says why. Resizing from the top edge is not in Buddy yet.
 
 Filters stay in OpenTodo.
 
 ## Work on a task from the list
-
-With sections in your Inbox (OpenTodo 1.17), **Inbox** groups its tasks by them, those without one first; folding works as in a project. Sections are made and changed in OpenTodo.
 
 <img src="images/planner.gif" alt="Completing a task and switching views from the keyboard" width="860">
 
