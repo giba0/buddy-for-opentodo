@@ -95,7 +95,7 @@ type Toast = {
 /** A written change of place or length, as undoing it needs. */
 type Placement = { first?: Change["first"]; row: PlanRow; from: Place; to: Place; length?: { from: number | null; to: number | null } };
 type Written = { due: string | null };
-type DateResult = { applied: boolean; record: { id: string; due: string | null } | null; seriesDue: string | null };
+type DateResult = { applied: boolean; record: { id: string; due: string | null } | null; seriesDue: string | null; progress: string | null };
 
 const STALE = "This task had changed elsewhere. Nothing was written.";
 
@@ -368,10 +368,11 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   }, [load]);
 
   const setCompleted = (row: PlanRow, completed: boolean) => void act(row.id, async () => {
-    const change = await invoke<{ applied: boolean; task: { completed: boolean; due: string | null } }>(
+    const change = await invoke<{ applied: boolean; task: { completed: boolean; due: string | null }; progress: string | null }>(
       "set_task_completed", { taskId: row.id, completed, expectedDue: row.due });
     if (!change.applied) return { text: "This task had changed elsewhere. Nothing was written." };
     if (!completed) return { text: "Task reopened." };
+    if (change.progress) return { text: `Checked in: ${change.progress}.` };
     if (!change.task.completed) return { text: `Done. Next: ${change.task.due ? dueTimeText(change.task.due) : "no date"}. A series cannot be moved back.` };
     return { text: "Task completed.", undo: { ...row, due: change.task.due, completed: true } };
   }, "Could not update the task.");
@@ -471,6 +472,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const changeOneDate = (task: CalendarTask, action: DateAction) => void act(task.id, async () => {
     const result = await writeDate(task, task.occurrence!, { kind: action });
     if (!result.applied) return { text: STALE };
+    if (result.progress) return { text: `Checked in: ${result.progress}.` };
     const done = action === "complete" ? "completed" : "skipped";
     if (result.record) return { text: `Date ${done}.`, reopen: result.record.id };
     return { text: `Date ${done}. Next: ${result.seriesDue ? dueTimeText(result.seriesDue) : "no date"}. A series cannot be moved back.` };

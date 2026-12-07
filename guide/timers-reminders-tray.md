@@ -16,7 +16,7 @@ While the companion is running, a time reminder that comes due appears in its ow
 
 | Choice | Result |
 | --- | --- |
-| **Done** | Completes the task |
+| **Done** | Completes the task; a habit that counts an amount gets its step added to today |
 | **Start timer** | Starts timing it |
 | **10 min**, **1 hour**, **Tomorrow 9:00** | Snoozes the reminder |
 | **Dismiss** | Closes it |
@@ -24,13 +24,14 @@ While the companion is running, a time reminder that comes due appears in its ow
 Know the limits:
 
 - Reminders are checked about once a minute.
+- A repeating task you left open reminds you again on its later days. Your server (OpenTodo 1.17 or newer) decides when.
 - Nothing is delivered while the app is closed or the computer is asleep. Afterwards, only reminders from the last 12 hours are brought up.
 - Location reminders and operating-system notifications are not provided.
 - If OpenTodo in your browser notifies you too, you will hear of it twice. Turn the card off in Settings if you prefer.
 
 ## Tray panel
 
-<img src="images/tray.png" alt="The tray panel" width="376">
+<img src="images/tray.png" alt="The tray panel" width="420">
 
 A left click on the tray icon opens overdue and today's tasks with the running timer. Complete or time a task with one click, open it, or undo a completion.
 

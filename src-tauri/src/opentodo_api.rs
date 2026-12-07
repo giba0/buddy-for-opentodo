@@ -346,6 +346,28 @@ pub async fn stop_timer(server_origin: &str, token: &str) -> Result<(), String> 
     Ok(())
 }
 
+/// Logs a day of a habit; the server answers with the habit and its days.
+pub async fn log_habit(
+    server_origin: &str,
+    token: &str,
+    habit_id: &str,
+    body: &Value,
+) -> Result<Value, String> {
+    if !valid_path_id(habit_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    let client = shared_client()?;
+    let (habit, _) = send_json(
+        client
+            .post(endpoint(server_origin, &format!("/habits/{habit_id}/log"))?)
+            .bearer_auth(token)
+            .json(body),
+        token,
+    )
+    .await?;
+    Ok(habit)
+}
+
 /// Completes or reopens a task. The server advances a recurring task itself.
 pub async fn set_task_completed(
     server_origin: &str,

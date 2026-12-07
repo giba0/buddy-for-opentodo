@@ -14,8 +14,8 @@ use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tokio::sync::Notify;
 
 use crate::{
-    account, desktop, opentodo_api, opentodo_api::Owner, planner, search, task_view, time_format,
-    timer, tray_panel, ActiveAccount, AppState,
+    account, desktop, habits, opentodo_api, opentodo_api::Owner, planner, search, task_view,
+    time_format, timer, tray_panel, ActiveAccount, AppState,
 };
 
 const REFRESH_FILE: &str = "tray-refresh.txt";
@@ -406,9 +406,8 @@ async fn complete(app: &AppHandle, task_id: &str) -> Result<ActionResult, String
     let account = app.state::<AppState>().require_active_account()?;
     let shown_due = listed(app, &account, task_id)?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
-    let current = task_view::task_detail(
-        &opentodo_api::get_task(&account.server_origin, &token, task_id).await?,
-    )?;
+    let raw = opentodo_api::get_task(&account.server_origin, &token, task_id).await?;
+    let current = task_view::task_detail(&raw)?;
     if current.completed || current.due != shown_due {
         wake(app);
         return Ok(ActionResult {
@@ -416,10 +415,17 @@ async fn complete(app: &AppHandle, task_id: &str) -> Result<ActionResult, String
             undo: None,
         });
     }
-    let response =
-        opentodo_api::set_task_completed(&account.server_origin, &token, task_id, true).await?;
-    let task = task_view::task_detail(&response)?;
+    let done = habits::complete(&account.server_origin, &token, task_id, &raw).await?;
+    let task = task_view::task_detail(&done.task)?;
     search::refresh(app, &task, desktop::shows_completed_in_search(app));
+    if let Some(progress) = done.progress {
+        // The day may still be open, so the refresh decides whether it stays listed.
+        wake(app);
+        return Ok(ActionResult {
+            message: Some(format!("Checked in: {progress}.")),
+            undo: None,
+        });
+    }
     forget(app, task_id);
     wake(app);
     if !task.completed {
