@@ -179,7 +179,7 @@ export function TaskView({ taskId, start, suggestions, pinned, onTogglePin, onUn
   const toggleCompleted = useCallback(() => void enqueue(async () => {
     const task = draftRef.current?.task;
     if (!task) return;
-    const change = await invoke<{ applied: boolean; task: TaskDetail }>("set_task_completed", {
+    const change = await invoke<{ applied: boolean; task: TaskDetail; progress: string | null }>("set_task_completed", {
       taskId,
       completed: !task.completed,
       expectedDue: task.due,
@@ -187,6 +187,7 @@ export function TaskView({ taskId, start, suggestions, pinned, onTogglePin, onUn
     update((current) => current && receiveTask(current, change.task));
     onChanged();
     if (!change.applied) setMessage("This task had changed elsewhere. Nothing was written; here is how it is now.");
+    else if (change.progress) setMessage(`Checked in: ${change.progress}.`);
     else if (change.task.completed) setMessage("Task completed.");
     else if (task.completed) setMessage("Task reopened.");
     else setMessage(`Completed this occurrence. Next: ${change.task.due ?? "no date"}.`);

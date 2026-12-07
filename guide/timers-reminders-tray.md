@@ -16,7 +16,7 @@ While the companion is running, a time reminder that comes due appears in its ow
 
 | Choice | Result |
 | --- | --- |
-| **Done** | Completes the task |
+| **Done** | Completes the task; a habit that counts an amount gets its step added to today |
 | **Start timer** | Starts timing it |
 | **10 min**, **1 hour**, **Tomorrow 9:00** | Snoozes the reminder |
 | **Dismiss** | Closes it |

@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Fixed
+
+- Completing a habit that counts an amount, such as 8 glasses a day, adds its step to today, as OpenTodo does, instead of finishing the whole day. This applies to the Planner, the calendar, the task screen, the tray panel, and **Done** on a reminder.
+
 ## [0.6.0-alpha.1] - 2026-12-06
 
 ### Added
