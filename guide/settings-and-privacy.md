@@ -56,6 +56,7 @@ The request carries no token, server address, or task data. As with any web requ
 | Server address and settings | Small files in the app's configuration folder |
 | Calendar choices: last view, hidden calendars, what is shown and its colours, length of the Plan, week start, length of a day | The app's web view storage |
 | Workspace choice: the one last shown, or All workspaces | The app's web view storage |
+| Sidebar choices and Favourites (identifiers of projects and labels) | The app's web view storage |
 | Tasks, projects, labels, search results, calendar events | In memory only; project and label names for up to five minutes after they are read |
 | Unsaved note or text | In memory only; quitting discards it |
 

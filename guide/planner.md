@@ -49,6 +49,8 @@ The sidebar lists your projects, as a tree, and your labels, in the order OpenTo
 
 <img src="images/project.png" alt="A project opened from the sidebar, its tasks grouped by section" width="860">
 
+To keep a project or a label at the top of the sidebar, open it and press `f`, or choose the star beside its name; the same again removes it. These **Favourites** belong to Buddy on this computer: they are not the favourites of the OpenTodo web app, and neither changes the other.
+
 | Key | Does |
 | --- | --- |
 | `g` `/` | Find a project or a label |
@@ -57,7 +59,7 @@ The sidebar lists your projects, as a tree, and your labels, in the order OpenTo
 | `←` `→` | Fold or unfold the sub-projects of the focused project |
 | `[` | Hide or show the sidebar, outside the calendar |
 
-Numbers show on a project while you point at it, on a folded one, which counts its sub-projects, and on the open label. Projects count open tasks that are not deferred or in Someday. What is folded or hidden is remembered on this computer. Creating, renaming, and reordering projects, labels, and sections stays in OpenTodo, as do saved views and favourites.
+Numbers show on a project while you point at it, on a folded one, which counts its sub-projects, and on the open label. Projects count open tasks that are not deferred or in Someday. What is folded or hidden is remembered on this computer. Creating, renaming, and reordering projects, labels, and sections stays in OpenTodo, as do saved views.
 
 ## Calendar
 

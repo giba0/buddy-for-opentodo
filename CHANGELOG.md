@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- **Favourites** in the Planner's sidebar: open a project or a label and press `f`, or choose the star beside its name. They are kept on this computer and are separate from the favourites of the OpenTodo web app.
+
 ## [0.7.0-alpha.1] - 2026-12-07
 
 ### Added

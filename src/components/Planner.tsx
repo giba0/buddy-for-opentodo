@@ -17,7 +17,7 @@ import { PRIORITY_HUES } from "./SearchPanel";
 import { GoCard, ShortcutSheet, useGoChord } from "./ShortcutHelp";
 import { calendarShortcuts, isTyping, plannerShortcuts, type Destination, type PlannerEntry, type PlannerView } from "./shortcuts";
 import { Sidebar } from "./Sidebar";
-import { listToken, pathText, readSidebar, subProjects, writeSidebar, type Finding, type ListCounts, type ListRef, type SidebarChoices } from "./sidebarModel";
+import { isFavourite, listToken, pathText, readSidebar, subProjects, toggleFavourite, writeSidebar, type Finding, type ListCounts, type ListRef, type SidebarChoices } from "./sidebarModel";
 import { formatDay, type TaskMenu } from "./TaskProperties";
 import { TaskView } from "./TaskView";
 import { useUpdateStatus } from "./useUpdateStatus";
@@ -682,6 +682,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       } else if (event.key === "q") addTask();
       else if (event.key === "[") chooseSidebar({ ...sidebar, hidden: !sidebar.hidden });
       else if (event.key === "?") setHelp(true);
+      else if (event.key === "f" && view === "list" && list) chooseSidebar(toggleFavourite(sidebar, list));
       else if (event.key === "+" && view === "anytime") {
         const group = groups.find((entry) => entry.rows.some((item) => item.id === selected));
         if (!group || group.rows.length <= SHORT_LIST) return;
@@ -977,7 +978,21 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         <div className="planner-content" style={columns}>
           <header className="planner-header" data-tauri-drag-region>
             <div data-tauri-drag-region>
-              <h1 data-tauri-drag-region>{title}</h1>
+              <h1 data-tauri-drag-region>
+                {title}
+                {view === "list" && list && listEntry && (
+                  <button
+                    type="button"
+                    className="planner-favourite"
+                    aria-pressed={isFavourite(sidebar, list)}
+                    aria-label="Favourite"
+                    title={`${isFavourite(sidebar, list) ? "Remove from Favourites" : "Add to Favourites"} (f)`}
+                    onClick={() => chooseSidebar(toggleFavourite(sidebar, list))}
+                  >
+                    {isFavourite(sidebar, list) ? "★" : "☆"}
+                  </button>
+                )}
+              </h1>
               <p data-tauri-drag-region>
                 {summary()}
                 {view === "today" && data && data.earlier.length > 0 && <em>{data.earlier.length} late</em>}

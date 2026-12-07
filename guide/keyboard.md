@@ -37,6 +37,7 @@ Both can be changed in Settings.
 | `g` `l` | Find a label |
 | `[` | Hide or show the sidebar, outside the calendar |
 | `←` `→` | Fold or unfold sub-projects in the sidebar |
+| `f` | On an open project or label, add it to Favourites or remove it |
 | `g` `s` | Settings |
 
 ## Tasks in a list

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import type { CaptureSuggestions } from "./captureSuggestions";
-import { findLists, projectTree, type Finding, type ListCounts, type ListRef, type SidebarChoices } from "./sidebarModel";
+import { favouriteLists, findLists, projectTree, type Finding, type ListCounts, type ListRef, type SidebarChoices } from "./sidebarModel";
 
 const hue = (color: string | null) => (color?.startsWith("#") ? { "--hue": color } as CSSProperties : undefined);
 
@@ -8,11 +8,11 @@ function Mark({ kind, color }: { kind: ListRef["kind"]; color: string | null }) 
   return <i className={kind === "project" ? "side-dot" : "side-at"} style={hue(color)} aria-hidden="true">{kind === "label" && "@"}</i>;
 }
 
-function Head({ name, open, keys, onToggle, onKeys }: { name: string; open: boolean; keys: string; onToggle: () => void; onKeys: () => void }) {
+function Head({ name, open, keys, onToggle, onKeys }: { name: string; open: boolean; keys?: string; onToggle: () => void; onKeys?: () => void }) {
   return (
     <div className="side-head">
       <button type="button" className="side-fold" aria-expanded={open} onClick={onToggle}>{name}</button>
-      <button type="button" className="side-keys" aria-label={`Find among ${name.toLowerCase()}`} title={`Find (${keys})`} onClick={onKeys}>{keys}</button>
+      {keys && <button type="button" className="side-keys" aria-label={`Find among ${name.toLowerCase()}`} title={`Find (${keys})`} onClick={onKeys}>{keys}</button>}
     </div>
   );
 }
@@ -102,6 +102,8 @@ export function Sidebar({ suggestions, counts, current, choices, finding, onChoo
   };
   const isCurrent = (kind: ListRef["kind"], id: string) => (current?.kind === kind && current.id === id ? "page" as const : undefined);
 
+  const favourites = suggestions ? favouriteLists(suggestions, choices) : [];
+
   return (
     <>
       {children}
@@ -111,6 +113,27 @@ export function Sidebar({ suggestions, counts, current, choices, finding, onChoo
         )}
         {suggestions && !finding && (
           <>
+            {favourites.length > 0 && (
+              <>
+                <Head name="Favourites" open={choices.favouritesOpen} onToggle={() => onChoose({ ...choices, favouritesOpen: !choices.favouritesOpen })} />
+                {choices.favouritesOpen && (
+                  <ul>
+                    {favourites.map((item) => {
+                      const count = (item.kind === "project" ? counts?.projects[item.id] : isCurrent("label", item.id) && counts?.labels[item.id]) || 0;
+                      return (
+                        <li key={`${item.kind}-${item.id}`}>
+                          <button type="button" className="side-row" aria-current={isCurrent(item.kind, item.id)} onClick={() => onOpen({ kind: item.kind, id: item.id })}>
+                            <Mark kind={item.kind} color={item.color} />
+                            <span>{item.name}</span>
+                            {count > 0 && <b>{count}</b>}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </>
+            )}
             <Head name="Projects" open={choices.projectsOpen} keys="g ⇧P" onToggle={() => onChoose({ ...choices, projectsOpen: !choices.projectsOpen })} onKeys={() => onFinding("projects")} />
             {choices.projectsOpen && (
               <ul>

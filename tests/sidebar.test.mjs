@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findLists, listToken, pathText, projectTree } from "../src/components/sidebarModel.ts";
+import { favouriteLists, findLists, isFavourite, listToken, pathText, projectTree, toggleFavourite } from "../src/components/sidebarModel.ts";
 import { chordStep } from "../src/components/shortcuts.ts";
 
 const project = (id, name, parentId = null) => ({ id, name, parentId, color: null });
@@ -39,4 +39,14 @@ test("g reaches the lists", () => {
   assert.equal(chordStep(true, { key: "P" }).to, "projects");
   assert.equal(chordStep(true, { key: "l" }).to, "labels");
   assert.equal(chordStep(true, { key: "p" }).to, undefined);
+});
+
+test("keeps favourites in the order added and skips those that are not here", () => {
+  const none = { favourites: [] };
+  const added = toggleFavourite(toggleFavourite(none, { kind: "label", id: "c" }), { kind: "project", id: "h" });
+  assert.deepEqual(added.favourites, ["label:c", "project:h"]);
+  assert.equal(isFavourite(added, { kind: "project", id: "h" }), true);
+  const stored = { favourites: [...added.favourites, "project:elsewhere", "view:v", "nonsense"] };
+  assert.deepEqual(favouriteLists(suggestions, stored).map((item) => item.name), ["call", "Home"]);
+  assert.deepEqual(toggleFavourite(added, { kind: "label", id: "c" }).favourites, ["project:h"]);
 });
