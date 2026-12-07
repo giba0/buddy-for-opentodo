@@ -1,6 +1,5 @@
 name: Feature request
 description: Suggest an improvement to the companion
-labels: [enhancement]
 body:
   - type: markdown
     attributes:
