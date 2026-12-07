@@ -10,7 +10,7 @@ import { Face, WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { ALL_WORKSPACES, allowedInAll, readWorkspace, rememberWorkspaces, workspaceOf, writeWorkspace, type WorkspaceInfo } from "./workspaceModel";
 import { PageButtons } from "./PageBar";
 import { MOD_KEY } from "./platform";
-import { byDay, minutesText, movable, shortened, SHORT_LIST, type PlanRow } from "./plannerModel";
+import { byDay, minutesText, movable, shortened, SHORT_LIST, type PlanRow, inboxGroups, type Heading } from "./plannerModel";
 import { DateMenu, type DueChange } from "./QuickToolbar";
 import { type Running, useTimerClock } from "./RunningTimer";
 import { PRIORITY_HUES } from "./SearchPanel";
@@ -30,6 +30,7 @@ type PlannerData = {
   done: PlanRow[];
   upcoming: PlanRow[];
   inbox: PlanRow[];
+  inboxSections: Heading[];
   upcomingTotal: number;
   inboxTotal: number;
   plannedMinutes: number;
@@ -164,7 +165,7 @@ function groupsFor(view: View, data: PlannerData, wanted: Wanted | null): Group[
   if (view === "list") {
     return (readList(data, wanted)?.groups ?? []).map((group) => ({ key: group.key, name: group.name, rows: group.rows, closed: group.later }));
   }
-  if (view === "inbox") return [{ key: "inbox", name: "Inbox", rows: data.inbox }];
+  if (view === "inbox") return inboxGroups(data.inbox, data.inboxSections);
   if (view === "upcoming") {
     return byDay(data.upcoming).map(({ date, rows }) => ({ key: date, name: dayName(date, data.today), rows }));
   }
@@ -998,7 +999,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
               </div>
             ) : groups.filter((group) => group.rows.length > 0).map((group) => (
               <section className="plan-group" key={group.key}>
-                {view !== "inbox" && (
+                {group.key !== "inbox" && (
                   <div className="plan-group-header" data-tone={group.tone}>
                     <button
                       type="button"
@@ -1027,7 +1028,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
                     ))}
                   </div>
                 )}
-                {(view === "inbox" || isOpen(group)) && <ul>{part(group).shown.map(renderRow)}</ul>}
+                {isOpen(group) && <ul>{part(group).shown.map(renderRow)}</ul>}
                 {isOpen(group) && view === "anytime" && group.rows.length > SHORT_LIST && (
                   <button type="button" className="plan-more" title="Show all or fewer (+)" onClick={() => toggleWhole(group.key)}>
                     {part(group).more > 0 ? `Show ${part(group).more} more` : "Show fewer"}

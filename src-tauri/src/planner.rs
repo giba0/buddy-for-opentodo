@@ -46,6 +46,8 @@ pub struct Row {
     workspace: Option<String>,
     labels: Vec<Tag>,
     estimate: Option<u64>,
+    /// The Inbox section it is filed under.
+    section: Option<String>,
     #[serde(skip)]
     pub position: f64,
     #[serde(skip)]
@@ -56,6 +58,23 @@ pub struct Row {
 struct Tag {
     name: String,
     color: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+struct Heading {
+    id: String,
+    name: String,
+}
+
+/// The Inbox's sections in their order, only those a listed task is filed under.
+fn inbox_headings(response: Option<&Value>, inbox: &[Row]) -> Vec<Heading> {
+    response
+        .and_then(|response| lists::section_names(response, "").ok())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(id, _)| inbox.iter().any(|row| row.section.as_ref() == Some(id)))
+        .map(|(id, name)| Heading { id, name })
+        .collect()
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -79,6 +98,7 @@ pub struct PlannerData {
     #[serde(flatten)]
     sections: Sections,
     suggestions: opentodo_api::CaptureSuggestions,
+    inbox_sections: Vec<Heading>,
     timer: Option<timer::Running>,
     calendar: Option<calendar::Calendar>,
     counts: lists::Counts,
@@ -145,6 +165,7 @@ pub fn row(task: &Value, suggestions: &opentodo_api::CaptureSuggestions) -> Opti
         recurring: text("recurrence").is_some_and(|rule| !rule.is_empty()),
         subtask: present("parent_id"),
         depth: 0,
+        section: None,
         has_description: text("description").is_some_and(|text| !text.trim().is_empty()),
         completed: present("completed_at"),
         project: project.map(|project| project.name.clone()),
@@ -221,7 +242,13 @@ fn plan(
             continue;
         }
         if task.get("project_id").is_none_or(Value::is_null) && !row.subtask {
-            sections.inbox.push(row.clone());
+            sections.inbox.push(Row {
+                section: task
+                    .get("section_id")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned),
+                ..row.clone()
+            });
         }
         match &row.date {
             Some(date) if *date < today_text => sections.earlier.push(row),
@@ -337,12 +364,11 @@ pub async fn planner_load(
         opentodo_api::list_tasks(&account.server_origin, &token),
         opentodo_api::list_capture_suggestions(&account.server_origin, &token),
         async {
-            if sectioned {
-                opentodo_api::list_sections(&account.server_origin, &token)
-                    .await
-                    .map(Some)
-            } else {
-                Ok(None)
+            match opentodo_api::list_sections(&account.server_origin, &token).await {
+                Ok(sections) => Ok(Some(sections)),
+                // The Inbox can do without its headings; a project cannot.
+                Err(problem) if sectioned => Err(problem),
+                Err(_) => Ok(None),
             }
         },
         async {
@@ -447,6 +473,7 @@ pub async fn planner_load(
     });
     Ok(PlannerData {
         today: today.format("%Y-%m-%d").to_string(),
+        inbox_sections: inbox_headings(headings.as_ref(), &sections.inbox),
         sections,
         suggestions,
         timer: timer::current(&app),
@@ -466,6 +493,33 @@ mod tests {
 
     use super::{plan, Row};
     use crate::opentodo_api::{CaptureProjectSuggestion, CaptureSuggestions};
+
+    #[test]
+    fn names_only_the_inbox_sections_in_use() {
+        let sections = json!({ "sections": [
+            { "id": "home", "name": "Home", "project_id": "", "position": 2 },
+            { "id": "work", "name": "Work", "project_id": "", "position": 1 },
+            { "id": "empty", "name": "Empty", "project_id": "" },
+            { "id": "theirs", "name": "Project section", "project_id": "p1" },
+        ] });
+        let tasks = json!({ "tasks": [
+            { "id": "a", "title": "A", "section_id": "home" },
+            { "id": "b", "title": "B", "section_id": "work" },
+            { "id": "c", "title": "C", "section_id": "theirs" },
+        ] });
+        let suggestions = crate::opentodo_api::CaptureSuggestions {
+            projects: Vec::new(),
+            labels: Vec::new(),
+        };
+        let today = NaiveDate::from_ymd_opt(2026, 12, 7).unwrap();
+        let found = plan(&tasks, "me", today, &suggestions, |_| None).unwrap();
+        let names: Vec<String> = super::inbox_headings(Some(&sections), &found.inbox)
+            .into_iter()
+            .map(|heading| heading.name)
+            .collect();
+        assert_eq!(names, ["Work", "Home"]);
+        assert!(super::inbox_headings(None, &found.inbox).is_empty());
+    }
 
     #[test]
     fn sorts_tasks_into_the_planner_lists() {

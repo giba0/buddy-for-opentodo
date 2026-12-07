@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- The Planner's Inbox is grouped by your Inbox sections (OpenTodo 1.17), with tasks outside any section first. Create and manage sections in OpenTodo.
+
 ## [0.6.0-alpha.1] - 2026-12-06
 
 ### Added
