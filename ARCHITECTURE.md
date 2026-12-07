@@ -41,7 +41,8 @@ The API is the only task-write path in the companion. There is no local task dat
 - The token is saved in the platform credential manager (macOS Keychain; Windows and Linux use the configured keyring backend). The server origin and non-secret settings are stored in the application configuration directory.
 - Rust reads the token only when making API requests. Typed IPC returns account metadata but never the token. Bounded task lists go only to the tray panel and the Planner page.
 - Tauri capabilities are assigned by window label. The floating window, the tray panel, and the reminder card each receive only their required commands. There is no arbitrary shell, filesystem, SQL, or network proxy command exposed to the WebView.
-- The only request outside the configured server asks GitHub for this repository's releases, once a day and on request, without credentials. Redirects are disabled, the response is size-bounded, only version tags are read, and the page opened is built from a parsed version. The user can turn it off.
+- The only requests outside the configured server go to GitHub, without credentials or task data. Once a day and on request, Buddy asks for this repository's releases: redirects are disabled, the response is size-bounded, only version tags are read, and the page opened is built from a parsed version. When the user presses **Install and restart**, Tauri's updater reads `latest.json` from the latest release, follows GitHub's download redirects, and installs the package only if it carries this project's update signature. Nothing is installed without that press, and turning version checks off turns this off too.
+- Rust keeps project and label names, never tasks, in memory for up to five minutes. Nothing of it goes to disk.
 - Server text and parser responses are untrusted. Task IDs and external URLs are validated before constructing a deep link or opening a browser URL.
 
 The companion needs a network connection to preview and create tasks. The PWA may provide its own offline behavior when already installed and initialized, but the companion does not proxy captures to that local cache. API scope discovery and the minimum OpenTodo server version remain release-compatibility items.
@@ -54,7 +55,7 @@ Closing a companion window hides it while the tray remains active. On macOS and 
 
 ## Current scope and known omissions
 
-- The companion shows bounded views over the API: no calendar views, subtasks, comments, recurrence editing, deletion, or bulk selection.
+- The companion shows bounded views over the API, including a calendar: no event editing, subtasks, comments, recurrence editing, deletion, or bulk selection.
 - Due time reminders appear in the companion's own card while it runs. Operating-system notifications, location reminders, and delivery while the process is stopped are not provided, and notifications of an external browser cannot be intercepted.
 - The keyboard follows the OpenTodo web keymap where the companion has the matching action. Vim keybindings are not provided.
 - Installed web apps are recognised only where tested: Safari web apps on macOS (the app's manifest start address has the server's origin) and Edge apps on Windows (the hosted package is named after the server's host). Rust launches them with checked identifiers only; the Edge option that selects the page is internal to Chromium. Everything else uses the default browser.
@@ -69,7 +70,7 @@ GitHub Actions builds these targets:
 | Windows | x64 | EXE and MSI |
 | Linux | x64 | AppImage, DEB, and RPM |
 
-macOS is the primary runtime-validation target. Windows and Linux build success is not runtime validation. macOS packages use ad-hoc signing and are not notarized; Windows packages are unsigned. The companion's low resource use is an objective, not a measured performance claim. Any benchmark must include the complete process tree and disclose hardware, OS, scenarios, and sample size.
+Releases also carry the updater's signatures and `latest.json`. macOS is the primary runtime-validation target. Windows and Linux build success is not runtime validation. macOS packages use ad-hoc signing and are not notarized; Windows packages are unsigned. The companion's low resource use is an objective, not a measured performance claim. Any benchmark must include the complete process tree and disclose hardware, OS, scenarios, and sample size.
 
 ## Licensing and branding
 

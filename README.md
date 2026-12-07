@@ -98,7 +98,7 @@ End-to-end encrypted accounts are not supported. Use the OpenTodo PWA for those.
 
 ## Project status
 
-An early preview, `v0.6.0-alpha.1`.
+An early preview, `v0.7.0-alpha.1`.
 
 | Platform | Status |
 | --- | --- |

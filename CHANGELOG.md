@@ -4,34 +4,32 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
-### Changed
-
-- The Planner, the tray, and Quick Add load with fewer and faster requests: project and label names are kept in memory for up to five minutes, the connection to your server stays open longer, and the calendar asks for the dates of eight repeating tasks at a time. A project renamed elsewhere can take those minutes to show; **Refresh** reads it at once.
-
-### Added
-
-- In Month, Plan, and Week, drag either end of a task over several days to change its first or last day. Drag the right end of a task of one day to make it span days; OpenTodo then also defers it until the first day. A task that already has a start date keeps it. **⌘ Z** takes the change back.
-
-### Added
-
-- The Planner's Inbox is grouped by your Inbox sections (OpenTodo 1.17), with tasks outside any section first. Create and manage sections in OpenTodo.
-
-### Fixed
-
-- A repeating task you left open reminds you again on its later days, as OpenTodo 1.17 does. A habit you graduated shows no reminder.
-
-### Fixed
-
-- Completing a habit that counts an amount, such as 8 glasses a day, adds its step to today, as OpenTodo does, instead of finishing the whole day. This applies to the Planner, the calendar, the task screen, the tray panel, and **Done** on a reminder.
+## [0.7.0-alpha.1] - 2026-12-07
 
 ### Added
 
 - **Install and restart** in Settings updates Buddy in place: it downloads the new version, checks its signature, installs it, and restarts. Nothing is installed until you press it, and turning off version checks turns it off too. Available on macOS, Windows, and the Linux AppImage; other installs keep the download page. The signature is the project's own update key, not an Apple or Microsoft signature, so macOS and Windows still treat the app as unsigned. The first version with this button has to be installed by hand.
+- In Month, Plan, and Week, drag either end of a task over several days to change its first or last day. Drag the right end of a task of one day to make it span days; OpenTodo then also defers it until the first day. A task that already has a start date keeps it. **⌘ Z** takes the change back.
+- The Planner's Inbox is grouped by your Inbox sections (OpenTodo 1.17), with tasks outside any section first. Create and manage sections in OpenTodo.
 - A new version is now marked where you look: a small **Update** mark in the tray panel's footer and a dot on the tray icon, besides the entry in the tray menu. Both go away when the check is turned off.
 
 ### Changed
 
+- The Planner, the tray, and Quick Add load with fewer and faster requests: project and label names are kept in memory for up to five minutes, the connection to your server stays open longer, and the calendar asks for the dates of eight repeating tasks at a time. A project renamed elsewhere can take those minutes to show; **Refresh** reads it at once.
 - The tray panel is wider (420 instead of 376 points), so that a 12-hour time such as "Updated 7:14 PM" no longer wraps.
+
+### Fixed
+
+- A repeating task you left open reminds you again on its later days, as OpenTodo 1.17 does. A habit you graduated shows no reminder.
+- Completing a habit that counts an amount, such as 8 glasses a day, adds its step to today, as OpenTodo does, instead of finishing the whole day. This applies to the Planner, the calendar, the task screen, the tray panel, and **Done** on a reminder.
+
+### Known limits
+
+- The in-app update has not been tried on a real installation: that needs the version after this one. If it fails, use the download page. After an update the system may warn again, and macOS may ask for your Keychain password.
+- Dragging has not been tested on Windows and Linux.
+- The faster loading has not been measured.
+- A habit check-in has no Undo in Buddy.
+- Inbox sections and repeating reminders need OpenTodo 1.17 or newer.
 
 ## [0.6.0-alpha.1] - 2026-12-06
 
