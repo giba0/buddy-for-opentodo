@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 
-export type UpdateStatus = { current: string; available: string | null; enabled: boolean };
+export type UpdateStatus = { current: string; available: string | null; enabled: boolean; canInstall: boolean };
 
 /** What Buddy knows about newer releases, read again when the window gets focus. */
 export function useUpdateStatus() {
