@@ -118,7 +118,7 @@ export function plannerShortcuts(mod: string): ShortcutSection[] {
     GO_SECTION,
     {
       name: "Sidebar",
-      keys: [["[", "Hide or show it"], ["← / →", "Fold sub-projects"], ["f", "Add the open project or label to Favourites, or remove it"]],
+      keys: [["[", "Hide or show it"], ["← / →", "Fold sub-projects"], ["f", "Add the open project or label to Favourites, or remove it"], ["e", "Edit the open project or label"], ["⇧ S", "Add a section to the open project"]],
     },
     {
       name: "Everywhere",

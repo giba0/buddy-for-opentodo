@@ -6,6 +6,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- Create projects and labels, rename them and change their colour, archive a project, and add or rename sections, from the Planner. Deleting and reordering stay in OpenTodo.
 - **Favourites** in the Planner's sidebar: open a project or a label and press `f`, or choose the star beside its name. They are kept on this computer and are separate from the favourites of the OpenTodo web app.
 
 ## [0.7.0-alpha.1] - 2026-12-07

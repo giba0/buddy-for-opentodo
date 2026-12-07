@@ -38,6 +38,8 @@ Both can be changed in Settings.
 | `[` | Hide or show the sidebar, outside the calendar |
 | `←` `→` | Fold or unfold sub-projects in the sidebar |
 | `f` | On an open project or label, add it to Favourites or remove it |
+| `e` | On an open project or label, edit it |
+| **⇧ S** | In an open project, add a section |
 | `g` `s` | Settings |
 
 ## Tasks in a list

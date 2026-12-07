@@ -559,6 +559,21 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .planner-favourite { margin-left: 8px; padding: 0 6px; border: 0; border-radius: 7px; background: transparent; color: var(--faint); font-size: 20px; font-weight: 400; line-height: 1.2; vertical-align: middle; }
 .planner-favourite:hover { background: var(--sunken); color: var(--text); }
 .planner-favourite[aria-pressed="true"] { color: var(--accent-text); }
+.side-new { padding: 1px 7px; font-size: 15px !important; }
+.planner-modal .list-form { display: grid; gap: 12px; width: min(420px, 100%); padding: 18px; }
+.list-form h2 { margin: 0; font-size: 15px; }
+.list-form p { margin: 0; color: var(--muted); font-size: 12px; }
+.list-form input { min-height: 36px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 14px; }
+.list-colors { display: flex; flex-wrap: wrap; gap: 8px; }
+.list-colors button { width: 24px; height: 24px; padding: 0; border: 2px solid var(--surface); border-radius: 50%; background: var(--hue); }
+.list-colors button[aria-checked="true"] { box-shadow: 0 0 0 2px var(--text); }
+.list-form .list-error { color: var(--danger); }
+.list-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; font-size: 12.5px; }
+.list-actions span { margin-right: auto; }
+.list-actions button { min-height: 30px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--text); font-weight: 650; }
+.list-actions .list-archive { margin-right: auto; color: var(--muted); }
+.list-actions .list-save { border-color: var(--accent); background: var(--accent); color: #fff; }
+.list-actions .list-danger { color: var(--danger); }
 .planner-header p { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; }
 .planner-header p em { margin-left: 8px; color: var(--danger); font-style: normal; font-weight: 650; }
 .planner-refresh { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }

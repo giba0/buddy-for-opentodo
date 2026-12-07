@@ -294,7 +294,11 @@ pub fn list(
     let mut groups: Vec<Group> = headings
         .into_iter()
         .filter_map(|(key, name)| {
-            let rows = nested(grouped.remove(&key)?);
+            let rows = match grouped.remove(&key) {
+                Some(entries) => nested(entries),
+                None if wanted.kind == Kind::Project && !key.is_empty() => Vec::new(),
+                None => return None,
+            };
             Some(Group {
                 key: if key.is_empty() { "none".into() } else { key },
                 name,
@@ -315,7 +319,8 @@ pub fn list(
     groups.retain_mut(|group| {
         group.rows.truncate(room);
         room -= group.rows.len();
-        !group.rows.is_empty()
+        // Only a section is listed without rows.
+        !group.rows.is_empty() || (wanted.kind == Kind::Project && group.key != "none")
     });
     Ok(List {
         kind: wanted.kind,
@@ -426,6 +431,8 @@ mod tests {
                         ("range", 0)
                     ])
                 ),
+                // A section without tasks is still listed.
+                ("Empty".to_owned(), rows(&[])),
                 ("Doing".to_owned(), rows(&[("filed", 0)])),
                 ("Later".to_owned(), rows(&[("parked", 0), ("waiting", 0)])),
             ]
