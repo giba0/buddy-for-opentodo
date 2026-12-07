@@ -18,6 +18,8 @@ import { GoCard, ShortcutSheet, useGoChord } from "./ShortcutHelp";
 import { calendarShortcuts, isTyping, plannerShortcuts, type Destination, type PlannerEntry, type PlannerView } from "./shortcuts";
 import { Sidebar } from "./Sidebar";
 import { ListForm } from "./ListForm";
+import { SectionPicker } from "./SectionPicker";
+import { useSectionDrag } from "./useSectionDrag";
 import { editList, newLabel, newProject, newSection, renameSection, type ListForm as Form } from "./manageModel";
 import { isFavourite, listToken, pathText, readSidebar, subProjects, toggleFavourite, writeSidebar, type Finding, type ListCounts, type ListRef, type SidebarChoices } from "./sidebarModel";
 import { formatDay, type TaskMenu } from "./TaskProperties";
@@ -87,6 +89,8 @@ type Group = {
 };
 
 type Toast = {
+  /** A task moved to another section, and where it was. */
+  filed?: { row: PlanRow; back: string | null };
   text: string;
   undo?: PlanRow;
   back?: Placement;
@@ -169,7 +173,7 @@ function groupsFor(view: View, data: PlannerData, wanted: Wanted | null): Group[
   if (view === "list") {
     return (readList(data, wanted)?.groups ?? []).map((group) => ({ key: group.key, name: group.name, rows: group.rows, closed: group.later, section: wanted?.kind === "project" && !group.later && group.key !== "none" }));
   }
-  if (view === "inbox") return inboxGroups(data.inbox, data.inboxSections);
+  if (view === "inbox") return inboxGroups(data.inbox, data.inboxSections).map((group) => ({ ...group, section: group.key !== "inbox" && group.key !== "none" }));
   if (view === "upcoming") {
     return byDay(data.upcoming).map(({ date, rows }) => ({ key: date, name: dayName(date, data.today), rows }));
   }
@@ -236,6 +240,8 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const lastIndex = useRef(0);
   const [confirmMove, setConfirmMove] = useState(false);
   const [form, setForm] = useState<Form | null>(null);
+  /** The task whose section is being chosen. */
+  const [filing, setFiling] = useState<PlanRow | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const latestLoad = useRef(0);
   const mode = calendarMode(view);
@@ -336,6 +342,13 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const calendarOff = inWorkspace?.calendar === false;
   const timersOff = inWorkspace?.timeTracking === false;
   const groups = data ? groupsFor(view, data, asked) : [];
+  // Where a task of this list can be filed: a project's sections, or the Inbox's.
+  const sections = view === "inbox" || (view === "list" && list?.kind === "project") ? groups.filter((group) => group.section) : [];
+  const sectionChoices = sections.length === 0 ? [] : [{ id: null, name: "No section" }, ...sections.map((group) => ({ id: group.key, name: group.name }))];
+  const sectionDrag = useSectionDrag((id, section) => {
+    const row = groups.flatMap((group) => group.rows).find((item) => item.id === id);
+    if (row) fileUnder(row, section === "none" ? null : section);
+  });
   const shown = readList(data, asked);
   useEffect(() => {
     localStorage.setItem(FOLDED_KEY, JSON.stringify([...toggled].filter((key) => key.startsWith("anytime:")).slice(0, 500)));
@@ -405,6 +418,18 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       await invoke("update_task", { taskId: row.id, edit });
       return { text: deadline ? "Deadline saved." : "Date saved." };
     }, "Could not change the date.");
+  };
+
+  const fileUnder = (row: PlanRow, section: string | null) => {
+    setFiling(null);
+    const from = row.section ?? null;
+    if (section === from) return;
+    const name = sectionChoices.find((choice) => choice.id === section)?.name ?? "No section";
+    void act(row.id, async () => {
+      const applied = await invoke<boolean>("file_task", { taskId: row.id, expected: from, section });
+      if (!applied) return { text: "This task had changed elsewhere. Nothing was written." };
+      return { text: `Moved to ${name}.`, filed: { row: { ...row, section }, back: from } };
+    }, "Could not move the task.");
   };
 
   const moveToToday = async (rows: PlanRow[]) => {
@@ -606,7 +631,15 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const addTask = () => onQuickAdd(list && data ? listToken(data.suggestions, list) : undefined);
 
   const undo = () => {
-    const { undo: row, back, reopen, unplan } = toast ?? {};
+    const { undo: row, back, reopen, unplan, filed } = toast ?? {};
+    if (filed) {
+      setToast(null);
+      void act(filed.row.id, async () => {
+        const applied = await invoke<boolean>("file_task", { taskId: filed.row.id, expected: filed.row.section ?? null, section: filed.back });
+        return { text: applied ? "Moved back." : "This task had changed elsewhere. Nothing was written." };
+      }, "Could not move the task back.");
+      return;
+    }
     if (!row && !back && !reopen && !unplan) return;
     setToast(null);
     if (row) setCompleted(row, false);
@@ -669,9 +702,10 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       if (help) {
         if (event.key === "Escape" || event.key === "?") setHelp(false);
         else if (modifier) return;
-      } else if (form) {
+      } else if (form || filing) {
         if (event.key !== "Escape") return;
         setForm(null);
+        setFiling(null);
       } else if (dating || confirmMove) {
         if (event.key !== "Escape") return;
         setDating(null);
@@ -685,7 +719,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         else if (key === "n") addTask();
         else if (key === "k") onFind();
         else if (key === "r") void load(true);
-        else if (key === "z" && (toast?.undo || toast?.back || toast?.reopen || toast?.unplan)) undo();
+        else if (key === "z" && (toast?.undo || toast?.back || toast?.reopen || toast?.unplan || toast?.filed)) undo();
         else return;
       // Alt with Shift and an arrow changes the first day of a task on the calendar.
       } else if ((event.altKey && !(mode && event.shiftKey && event.key.startsWith("Arrow"))) || isTyping(event.target)) return;
@@ -706,6 +740,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       else if (event.key === "f" && view === "list" && list) chooseSidebar(toggleFavourite(sidebar, list));
       else if (event.key === "e" && view === "list" && list) editOpenList();
       else if (event.key === "S" && view === "list" && list?.kind === "project") setForm(newSection(list.id));
+      else if (event.key === "M" && row && sectionChoices.length > 1) setFiling(row);
       else if (event.key === "+" && view === "anytime") {
         const group = groups.find((entry) => entry.rows.some((item) => item.id === selected));
         if (!group || group.rows.length <= SHORT_LIST) return;
@@ -777,6 +812,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   } as React.CSSProperties;
 
   const renderRow = (row: PlanRow) => {
+    const draggable = sectionChoices.length > 1 && !busy.has(row.id);
     const late = !row.completed && data !== null && row.date !== null && row.date < data.today;
     const timed = data?.timer?.taskId === row.id;
     const dueDay = row.due?.slice(0, 10) ?? null;
@@ -790,6 +826,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         data-nested={row.depth ? true : undefined}
         data-completed={row.completed || undefined}
         data-busy={busy.has(row.id) || undefined}
+        data-dragged={sectionDrag.drag?.id === row.id || undefined}
         onMouseMove={() => { if (selected !== row.id) setSelected(row.id); }}
       >
         <button
@@ -805,7 +842,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
           <Icon path={CHECK} />
         </button>
         <span className="plan-time" data-late={late || undefined}>{row.time && timeText(row.time)}</span>
-        <button type="button" className="plan-title" onClick={() => setOpened({ id: row.id })}>
+        <button type="button" className="plan-title" {...(draggable ? sectionDrag.handlers(row.id) : {})} onClick={() => setOpened({ id: row.id })}>
           <span>
             {row.title}
             {row.recurring && <i title="Repeats" aria-label="Repeats">↻</i>}
@@ -1049,7 +1086,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
                 <p>{empty.text}</p>
               </div>
             ) : groups.filter((group) => group.rows.length > 0 || group.section).map((group) => (
-              <section className="plan-group" key={group.key}>
+              <section className="plan-group" key={group.key} data-section={group.section || group.key === "none" ? group.key : undefined} data-drop={sectionDrag.drag?.over === group.key || undefined}>
                 {group.key !== "inbox" && (
                   <div className="plan-group-header" data-tone={group.tone}>
                     <button
@@ -1090,6 +1127,9 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
                 )}
               </section>
             ))}
+          {sectionDrag.drag && sectionChoices.length > 1 && !groups.some((group) => group.key === "none" && group.rows.length > 0) && (
+            <div className="plan-drop-none" data-section="none" data-drop={sectionDrag.drag.over === "none" || undefined}>Drop here for No section</div>
+          )}
           {view === "list" && list?.kind === "project" && shown && (
             <button type="button" className="plan-more" title="Add a section (⇧S)" onClick={() => setForm(newSection(list.id))}>Add section</button>
           )}
@@ -1138,13 +1178,17 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
 
       {form && <ListForm form={form} onSaved={(id, archived) => savedList(form, id, archived)} onClose={() => setForm(null)} />}
 
+      {filing && (
+        <SectionPicker title={filing.title} choices={sectionChoices} current={filing.section ?? null} onChoose={(section) => fileUnder(filing, section)} onClose={() => setFiling(null)} />
+      )}
+
       {chord.pending && <GoCard onChoose={goTo} />}
       {help && <ShortcutSheet sections={mode ? calendarShortcuts(MOD_KEY) : plannerShortcuts(MOD_KEY)} onClose={() => setHelp(false)} />}
 
       {toast && (
         <div className="tray-toast planner-toast" role="status" data-failed={toast.failed || undefined}>
           <span>{toast.text}</span>
-          {(toast.undo || toast.back || toast.reopen || toast.unplan) && <button type="button" onClick={undo}>Undo <kbd>{MOD_KEY}Z</kbd></button>}
+          {(toast.undo || toast.back || toast.reopen || toast.unplan || toast.filed) && <button type="button" onClick={undo}>Undo <kbd>{MOD_KEY}Z</kbd></button>}
         </div>
       )}
     </div>

@@ -54,6 +54,7 @@ Both can be changed in Settings.
 | `d` | Deadline |
 | **⇧ L** | Labels |
 | `m` | Move to a project |
+| **⇧ M** | Move to a section, in a project or the Inbox |
 | `y` | Start or stop the timer |
 | **F2** | Edit the title |
 | `q` | Add a task |

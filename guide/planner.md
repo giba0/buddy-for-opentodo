@@ -17,7 +17,7 @@ Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. I
 
 <img src="images/upcoming.png" alt="The Upcoming view grouped by day" width="860">
 
-With sections in your Inbox (OpenTodo 1.17), **Inbox** groups its tasks by them, those without one first; folding works as in a project. Sections are made and changed in OpenTodo.
+With sections in your Inbox (OpenTodo 1.17), **Inbox** groups its tasks by them, those without one first; folding works as in a project. Inbox sections are made in OpenTodo; **Rename** on a heading renames one.
 
 **Move all to today** reschedules overdue tasks at once. Repeating tasks are left alone, so their rule is not disturbed.
 
@@ -62,6 +62,10 @@ To keep a project or a label at the top of the sidebar, open it and press `f`, o
 | **⇧ S** | Add a section to the open project |
 
 Numbers show on a project while you point at it, on a folded one, which counts its sub-projects, and on the open label. Projects count open tasks that are not deferred or in Someday. What is folded or hidden is remembered on this computer. Reordering and deleting them stays in OpenTodo, as do saved views.
+
+### Move between sections
+
+In a project, or in an Inbox with sections, press **⇧ M** on a task and choose a section with the arrows and **Enter**, or drag the task by its title onto a section; **No section** takes it out. **⌘ Z** moves it back. The order inside a section is OpenTodo's and is not changed by where you drop.
 
 ### Create and change
 
