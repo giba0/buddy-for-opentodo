@@ -79,7 +79,7 @@ pub struct SelectedCaptureLabel {
 const MAX_TASK_LIST_BYTES: usize = 8 * 1024 * 1024;
 
 pub async fn list_tasks(server_origin: &str, token: &str) -> Result<Value, String> {
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let (tasks, _) = send_json_with_limit(
         client
             .get(endpoint(server_origin, "/tasks")?)
@@ -98,7 +98,7 @@ pub async fn list_calendar_events(
     from: &str,
     to: &str,
 ) -> Result<Option<Value>, String> {
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let request = client
         .get(endpoint(server_origin, "/calendar-feeds/events")?)
         .query(&[("from", from), ("to", to)])
@@ -118,7 +118,7 @@ pub async fn list_occurrences(
     from: &str,
     to: &str,
 ) -> Result<Value, String> {
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let request = client
         .get(format!(
             "{}/occurrences",
@@ -153,7 +153,7 @@ pub async fn write_occurrence(
         "{}/occurrences/{date}",
         task_endpoint(server_origin, task_id)?
     );
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let request = match write {
         OccurrenceWrite::Complete => client.post(format!("{url}/complete")).json(&json!({})),
         OccurrenceWrite::Skip => client.post(format!("{url}/skip")).json(&json!({})),
@@ -165,7 +165,7 @@ pub async fn write_occurrence(
 
 /// The account's time format from `GET /api/v1/me`.
 pub async fn time_format(server_origin: &str, token: &str) -> Result<&'static str, String> {
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let (me, _) = send_json(
         client
             .get(endpoint(server_origin, "/me")?)
@@ -205,7 +205,7 @@ fn task_endpoint(server_origin: &str, task_id: &str) -> Result<String, String> {
 }
 
 pub async fn get_task(server_origin: &str, token: &str, task_id: &str) -> Result<Value, String> {
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let (task, _) = send_json(
         client
             .get(task_endpoint(server_origin, task_id)?)
@@ -225,7 +225,7 @@ pub async fn patch_task(
     fields: &Value,
     body_version: Option<&str>,
 ) -> Result<Value, String> {
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let mut request = client
         .patch(task_endpoint(server_origin, task_id)?)
         .bearer_auth(token)
@@ -254,7 +254,7 @@ pub async fn add_task_link(
     if url.len() > 2048 || !valid_http_url(url) {
         return Err("Enter a web address that starts with http or https.".into());
     }
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     attach_link(
         &client,
         server_origin,
@@ -268,7 +268,7 @@ pub async fn add_task_link(
 
 /// This user's reminders, as `{reminders}`.
 pub async fn list_reminders(server_origin: &str, token: &str) -> Result<Value, String> {
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let (reminders, _) = send_json_with_limit(
         client
             .get(endpoint(server_origin, "/reminders")?)
@@ -289,7 +289,7 @@ pub async fn patch_reminder(
     if !valid_path_id(reminder_id) {
         return Err("The reminder identifier is invalid.".into());
     }
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     send_json(
         client
             .patch(endpoint(
@@ -306,7 +306,7 @@ pub async fn patch_reminder(
 
 /// The running time entry of this user, as `{entry, serverTime}`.
 pub async fn running_timer(server_origin: &str, token: &str) -> Result<Value, String> {
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let (running, _) = send_json(
         client
             .get(endpoint(server_origin, "/time-entries/running")?)
@@ -322,7 +322,7 @@ pub async fn start_timer(server_origin: &str, token: &str, task_id: &str) -> Res
     if !valid_path_id(task_id) {
         return Err("The task identifier is invalid.".into());
     }
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     send_json(
         client
             .post(endpoint(server_origin, "/time-entries")?)
@@ -337,7 +337,7 @@ pub async fn start_timer(server_origin: &str, token: &str, task_id: &str) -> Res
 }
 
 pub async fn stop_timer(server_origin: &str, token: &str) -> Result<(), String> {
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     send_json(
         client
             .post(endpoint(server_origin, "/time-entries/stop")?)
@@ -358,7 +358,7 @@ pub async fn log_habit(
     if !valid_path_id(habit_id) {
         return Err("The task identifier is invalid.".into());
     }
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let (habit, _) = send_json(
         client
             .post(endpoint(server_origin, &format!("/habits/{habit_id}/log"))?)
@@ -378,7 +378,7 @@ pub async fn set_task_completed(
     completed: bool,
 ) -> Result<Value, String> {
     let completed_at = completed.then(|| chrono::Utc::now().timestamp_millis());
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let (task, _) = send_json(
         client
             .patch(task_endpoint(server_origin, task_id)?)
@@ -392,7 +392,7 @@ pub async fn set_task_completed(
 
 /// The sections of every project.
 pub async fn list_sections(server_origin: &str, token: &str) -> Result<Value, String> {
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let request = client
         .get(endpoint(server_origin, "/sections")?)
         .bearer_auth(token);
@@ -407,7 +407,7 @@ pub async fn write_list(
     write: &crate::manage::Write,
     idempotency_key: &str,
 ) -> Result<String, String> {
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let url = endpoint(server_origin, &write.path)?;
     let request = if write.create {
         client.post(url).header("Idempotency-Key", idempotency_key)
@@ -444,7 +444,7 @@ pub async fn list_capture_suggestions(
     if let Some(names) = kept {
         return Ok(names);
     }
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let projects_request = client
         .get(endpoint(server_origin, "/projects")?)
         .bearer_auth(token);
@@ -542,7 +542,7 @@ fn workspace_id(entry: &Value) -> Option<String> {
 
 /// The account's workspaces, or nothing when the server or the token has none to show.
 pub async fn list_workspaces(server_origin: &str, token: &str) -> Value {
-    let Ok(client) = shared_client() else {
+    let Ok(client) = shared_client(server_origin) else {
         return Value::Null;
     };
     let Ok(url) = endpoint(server_origin, "/workspaces") else {
@@ -578,7 +578,7 @@ pub async fn parse_quick_add(
     line: &str,
 ) -> Result<Value, String> {
     validate_line(line)?;
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let now = Local::now();
     let body = json!({
         "line": line,
@@ -676,7 +676,7 @@ pub async fn upload_attachment(
         .file_name(safe_file_name(&attachment.file_name))
         .mime_str(safe_content_type(&attachment.content_type))
         .map_err(|_| "The file type is invalid.".to_owned())?;
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let (created, _) = send_json(
         client
             .post(endpoint(
@@ -718,7 +718,7 @@ pub async fn update_description(
         return Err("The item identifier is invalid.".into());
     }
     validate_description(body)?;
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let (updated, _) = send_json(
         client
             .patch(endpoint(
@@ -785,7 +785,7 @@ pub async fn create_note(
 ) -> Result<CreatedNote, String> {
     validate_idempotency_key(idempotency_key)?;
     let body = note_create_body(note)?;
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     let (created, _) = send_json(
         client
             .post(endpoint(server_origin, "/notes")?)
@@ -851,7 +851,7 @@ pub async fn create_quick_add(
     validate_line(line)?;
     validate_idempotency_key(idempotency_key)?;
 
-    let client = shared_client()?;
+    let client = shared_client(server_origin)?;
     // Parse again at submission so relative dates reflect the moment the task is created.
     let parsed = parse_with_client(&client, server_origin, token, line).await?;
     let (title, mut task_body) = task_create_body(&parsed)?;
@@ -1304,15 +1304,19 @@ fn local_time_to_unix_millis(date: &str, time: &str) -> Result<i64, String> {
 /// the first does not pay for DNS, TCP, and TLS again, and, where the server offers it, shares one
 /// HTTP/2 connection between requests made at the same time. The token is set on each request, never
 /// on the client, and redirects stay off.
-fn shared_client() -> Result<Client, String> {
+fn shared_client(server_origin: &str) -> Result<Client, String> {
     static CLIENT: OnceLock<Result<Client, String>> = OnceLock::new();
+    // For plain HTTP on the local network: never through a proxy.
+    static DIRECT: OnceLock<Result<Client, String>> = OnceLock::new();
+    let direct = server_origin.starts_with("http://");
     if baseline() {
-        return make_client(true);
+        return make_client(true, direct);
     }
-    CLIENT.get_or_init(|| make_client(false)).clone()
+    let client = if direct { &DIRECT } else { &CLIENT };
+    client.get_or_init(|| make_client(false, direct)).clone()
 }
 
-fn make_client(plain: bool) -> Result<Client, String> {
+fn make_client(plain: bool, direct: bool) -> Result<Client, String> {
     let builder = Client::builder()
         .redirect(Policy::none())
         .timeout(Duration::from_secs(15))
@@ -1323,6 +1327,7 @@ fn make_client(plain: bool) -> Result<Client, String> {
         .http2_keep_alive_interval(Duration::from_secs(30))
         .http2_keep_alive_timeout(Duration::from_secs(10))
         .http2_keep_alive_while_idle(true);
+    let builder = if direct { builder.no_proxy() } else { builder };
     // The old behaviour, for measuring against: HTTP/1.1, no compression, a new client for each request.
     let builder = if plain {
         builder.http1_only().no_gzip()

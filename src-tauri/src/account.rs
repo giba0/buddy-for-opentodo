@@ -49,14 +49,26 @@ const LOCATOR_KEYCHAIN_ACCOUNT: &str = "last-account";
 const ERR_SEC_ITEM_NOT_FOUND: i32 = -25300;
 const MAX_ACCOUNT_RESPONSE_BYTES: usize = 256 * 1024;
 
-pub async fn connect(input: &str, token: &str) -> Result<ConnectionResult, String> {
+pub async fn connect(
+    input: &str,
+    token: &str,
+    allow_plain_http: bool,
+) -> Result<ConnectionResult, String> {
     let origin = ServerOrigin::parse(input).map_err(str::to_owned)?;
+    if origin.is_plain_http() && !allow_plain_http {
+        return Err("Confirm that the token may be sent over plain HTTP.".into());
+    }
     if token.is_empty() || token.len() > 512 || token.trim() != token {
         return Err("Enter a valid API token".into());
     }
-    let client = reqwest::Client::builder()
+    let mut builder = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(10));
+    // A proxy would carry the unencrypted token off the local network.
+    if origin.is_plain_http() {
+        builder = builder.no_proxy();
+    }
+    let client = builder
         .build()
         .map_err(|_| "Could not initialize the connection".to_owned())?;
     let response = account_request(&client, &origin, token)

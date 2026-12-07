@@ -155,11 +155,12 @@ async fn connect_account(
     window: WebviewWindow,
     url: String,
     token: String,
+    allow_plain_http: bool,
     state: State<'_, AppState>,
     desktop_state: State<'_, desktop::DesktopState>,
 ) -> Result<account::ConnectionResult, String> {
     desktop::require_capture_window(&window)?;
-    let account = account::connect(&url, &token).await?;
+    let account = account::connect(&url, &token, allow_plain_http).await?;
     desktop::set_server_origin(&app, &desktop_state, &account.server_url)?;
     state.set_active_account(Some(ActiveAccount {
         server_origin: account.server_url.clone(),

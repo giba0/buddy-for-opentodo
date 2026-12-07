@@ -79,7 +79,7 @@ Capture a task from any app, plan your day, and get back to work.
 
 ## What you need
 
-- An OpenTodo server reachable over HTTPS.
+- An OpenTodo server reachable over HTTPS. Plain HTTP is accepted only on your own network (`localhost`, a private address, or a `.local` name), after a warning.
 - A full-access API token.
 - An internet connection. Nothing is queued while you are offline.
 
