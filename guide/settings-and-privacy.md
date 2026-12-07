@@ -18,7 +18,7 @@ Open Settings with `g s`, `>gs`, or the tray menu.
 | **Reminders** | Show the reminder card |
 | **Running timer** | Show it beside the tray icon |
 | **Search** | Include completed tasks |
-| **New versions** | Check once a day for a newer release, check now, or open its download page |
+| **New versions** | Check once a day for a newer release, check now, install it, or open its download page |
 
 **Appearance and clock** have no setting here. Buddy follows your system's light or dark appearance, and shows times of day in the 12-hour or 24-hour format chosen in OpenTodo. When your server does not send that choice yet, the clock of your system decides. Buddy reads it when it starts and then at most every 15 minutes, so a change in OpenTodo can take that long to show; restarting Buddy shows it at once.
 
@@ -63,7 +63,7 @@ There is no task database, offline queue, or copy of your workspace.
 
 ## What is sent, and to whom
 
-The companion talks to **your OpenTodo server** over HTTPS, using your token. The project runs no server of its own and adds no analytics. The one other connection is the [check for new versions](#new-versions), which you can turn off. Links you open go to your default browser.
+The companion talks to **your OpenTodo server** over HTTPS, using your token. The project runs no server of its own and adds no analytics. The only other connections go to this project's GitHub releases, to [check for new versions](#new-versions) and, when you ask, to install one; you can turn both off. Links you open go to your default browser.
 
 While the [calendar](planner.md#calendar) is open, Buddy reads from your server the tasks, the events of your other calendars, and the coming dates of repeating tasks for the days on screen.
 
