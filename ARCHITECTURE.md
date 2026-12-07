@@ -55,6 +55,7 @@ Closing a companion window hides it while the tray remains active. On macOS and 
 
 ## Current scope and known omissions
 
+- The companion can create and rename projects, labels, and sections, and archive projects; it deletes none of them.
 - The companion shows bounded views over the API, including a calendar: no event editing, subtasks, comments, recurrence editing, deletion, or bulk selection.
 - Due time reminders appear in the companion's own card while it runs. Operating-system notifications, location reminders, and delivery while the process is stopped are not provided, and notifications of an external browser cannot be intercepted.
 - The keyboard follows the OpenTodo web keymap where the companion has the matching action. Vim keybindings are not provided.

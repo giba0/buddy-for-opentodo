@@ -17,6 +17,8 @@ import { PRIORITY_HUES } from "./SearchPanel";
 import { GoCard, ShortcutSheet, useGoChord } from "./ShortcutHelp";
 import { calendarShortcuts, isTyping, plannerShortcuts, type Destination, type PlannerEntry, type PlannerView } from "./shortcuts";
 import { Sidebar } from "./Sidebar";
+import { ListForm } from "./ListForm";
+import { editList, newLabel, newProject, newSection, renameSection, type ListForm as Form } from "./manageModel";
 import { isFavourite, listToken, pathText, readSidebar, subProjects, toggleFavourite, writeSidebar, type Finding, type ListCounts, type ListRef, type SidebarChoices } from "./sidebarModel";
 import { formatDay, type TaskMenu } from "./TaskProperties";
 import { TaskView } from "./TaskView";
@@ -77,6 +79,8 @@ type Group = {
   rows: PlanRow[];
   tone?: "late";
   closed?: boolean;
+  /** A section of a project, which can be renamed and is shown even when empty. */
+  section?: boolean;
   movable?: PlanRow[];
   /** A project's colour, beside its name. */
   color?: string | null;
@@ -163,7 +167,7 @@ function groupsFor(view: View, data: PlannerData, wanted: Wanted | null): Group[
     }));
   }
   if (view === "list") {
-    return (readList(data, wanted)?.groups ?? []).map((group) => ({ key: group.key, name: group.name, rows: group.rows, closed: group.later }));
+    return (readList(data, wanted)?.groups ?? []).map((group) => ({ key: group.key, name: group.name, rows: group.rows, closed: group.later, section: wanted?.kind === "project" && !group.later && group.key !== "none" }));
   }
   if (view === "inbox") return inboxGroups(data.inbox, data.inboxSections);
   if (view === "upcoming") {
@@ -231,6 +235,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const chord = useGoChord();
   const lastIndex = useRef(0);
   const [confirmMove, setConfirmMove] = useState(false);
+  const [form, setForm] = useState<Form | null>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const latestLoad = useRef(0);
   const mode = calendarMode(view);
@@ -576,6 +581,19 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     else changeView(to);
   };
 
+  const editOpenList = () => {
+    if (data && list) setForm(editList(data.suggestions, list.kind, list.id));
+  };
+  // The first workspace is the default one.
+  const otherWorkspace = data && workspaces.length > 1 && data.workspace !== workspaces[0]?.id ? data.workspace : undefined;
+  const savedList = (made: Form, id: string, archived: boolean) => {
+    setForm(null);
+    if (archived) changeView("today");
+    else if (!made.id && made.title === "New project" && !otherWorkspace) openList({ kind: "project", id });
+    else if (!made.id && made.title === "New label") openList({ kind: "label", id });
+    void load();
+  };
+
   const openList = (next: ListRef) => {
     changeView("list");
     setList(next);
@@ -651,6 +669,9 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       if (help) {
         if (event.key === "Escape" || event.key === "?") setHelp(false);
         else if (modifier) return;
+      } else if (form) {
+        if (event.key !== "Escape") return;
+        setForm(null);
       } else if (dating || confirmMove) {
         if (event.key !== "Escape") return;
         setDating(null);
@@ -683,6 +704,8 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       else if (event.key === "[") chooseSidebar({ ...sidebar, hidden: !sidebar.hidden });
       else if (event.key === "?") setHelp(true);
       else if (event.key === "f" && view === "list" && list) chooseSidebar(toggleFavourite(sidebar, list));
+      else if (event.key === "e" && view === "list" && list) editOpenList();
+      else if (event.key === "S" && view === "list" && list?.kind === "project") setForm(newSection(list.id));
       else if (event.key === "+" && view === "anytime") {
         const group = groups.find((entry) => entry.rows.some((item) => item.id === selected));
         if (!group || group.rows.length <= SHORT_LIST) return;
@@ -901,6 +924,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
           onChoose={chooseSidebar}
           onOpen={openList}
           onFinding={setFinding}
+          onNew={(kind) => data && setForm(kind === "project" ? newProject(otherWorkspace !== undefined) : newLabel(data.suggestions, otherWorkspace))}
         >
           <button type="button" className="planner-add" onClick={addTask}>
             <Icon path="M10 4v12M4 10h12" />
@@ -992,6 +1016,9 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
                     {isFavourite(sidebar, list) ? "★" : "☆"}
                   </button>
                 )}
+                {view === "list" && list && listEntry && (
+                  <button type="button" className="planner-favourite" aria-label="Edit" title="Edit (e)" onClick={editOpenList}>✎</button>
+                )}
               </h1>
               <p data-tauri-drag-region>
                 {summary()}
@@ -1015,13 +1042,13 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
           )}
 
           {!data || ((view === "list" || view === "anytime") && !shown) ? (!error && <p className="planner-loading">Loading your tasks…</p>)
-            : groups.every((group) => group.rows.length === 0) ? (
+            : groups.every((group) => group.rows.length === 0 && !group.section) ? (
               <div className="tray-empty planner-empty">
                 <span className="tray-empty-mark"><Icon path={CHECK} /></span>
                 <strong>{empty.title}</strong>
                 <p>{empty.text}</p>
               </div>
-            ) : groups.filter((group) => group.rows.length > 0).map((group) => (
+            ) : groups.filter((group) => group.rows.length > 0 || group.section).map((group) => (
               <section className="plan-group" key={group.key}>
                 {group.key !== "inbox" && (
                   <div className="plan-group-header" data-tone={group.tone}>
@@ -1041,6 +1068,9 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
                       <span>{group.name}</span>
                       <b>{group.rows.length}</b>
                     </button>
+                    {group.section && (
+                      <button type="button" className="plan-group-action" onClick={() => setForm(renameSection(group.key, group.name))}>Rename</button>
+                    )}
                     {group.movable && group.movable.length > 0 && (confirmMove ? (
                       <span className="plan-confirm">
                         Move {group.movable.length} to today?{group.movable.length < group.rows.length ? " Repeating and deadline-only tasks stay." : ""}
@@ -1060,6 +1090,9 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
                 )}
               </section>
             ))}
+          {view === "list" && list?.kind === "project" && shown && (
+            <button type="button" className="plan-more" title="Add a section (⇧S)" onClick={() => setForm(newSection(list.id))}>Add section</button>
+          )}
           {hidden > 0 && <p className="planner-loading">{hidden} more in OpenTodo.</p>}
         </div>
       </main>
@@ -1102,6 +1135,8 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
           </section>
         </div>
       )}
+
+      {form && <ListForm form={form} onSaved={(id, archived) => savedList(form, id, archived)} onClose={() => setForm(null)} />}
 
       {chord.pending && <GoCard onChoose={goTo} />}
       {help && <ShortcutSheet sections={mode ? calendarShortcuts(MOD_KEY) : plannerShortcuts(MOD_KEY)} onClose={() => setHelp(false)} />}

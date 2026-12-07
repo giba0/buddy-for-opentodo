@@ -8,10 +8,11 @@ function Mark({ kind, color }: { kind: ListRef["kind"]; color: string | null }) 
   return <i className={kind === "project" ? "side-dot" : "side-at"} style={hue(color)} aria-hidden="true">{kind === "label" && "@"}</i>;
 }
 
-function Head({ name, open, keys, onToggle, onKeys }: { name: string; open: boolean; keys?: string; onToggle: () => void; onKeys?: () => void }) {
+function Head({ name, open, keys, onToggle, onKeys, onNew }: { name: string; open: boolean; keys?: string; onToggle: () => void; onKeys?: () => void; onNew?: () => void }) {
   return (
     <div className="side-head">
       <button type="button" className="side-fold" aria-expanded={open} onClick={onToggle}>{name}</button>
+      {onNew && <button type="button" className="side-new" aria-label={`New ${name.toLowerCase().slice(0, -1)}`} title={`New ${name.toLowerCase().slice(0, -1)}`} onClick={onNew}>+</button>}
       {keys && <button type="button" className="side-keys" aria-label={`Find among ${name.toLowerCase()}`} title={`Find (${keys})`} onClick={onKeys}>{keys}</button>}
     </div>
   );
@@ -83,7 +84,7 @@ function Finder({ suggestions, finding, onOpen, onClose }: {
   );
 }
 
-export function Sidebar({ suggestions, counts, current, choices, finding, onChoose, onOpen, onFinding, children }: {
+export function Sidebar({ suggestions, counts, current, choices, finding, onChoose, onOpen, onFinding, onNew, children }: {
   suggestions: CaptureSuggestions | null;
   counts: ListCounts | null;
   current: ListRef | null;
@@ -92,6 +93,7 @@ export function Sidebar({ suggestions, counts, current, choices, finding, onChoo
   onChoose: (choices: SidebarChoices) => void;
   onOpen: (list: ListRef) => void;
   onFinding: (finding: Finding | null) => void;
+  onNew: (kind: ListRef["kind"]) => void;
   /** The destinations above the lists. */
   children: ReactNode;
 }) {
@@ -134,7 +136,7 @@ export function Sidebar({ suggestions, counts, current, choices, finding, onChoo
                 )}
               </>
             )}
-            <Head name="Projects" open={choices.projectsOpen} keys="g ⇧P" onToggle={() => onChoose({ ...choices, projectsOpen: !choices.projectsOpen })} onKeys={() => onFinding("projects")} />
+            <Head name="Projects" open={choices.projectsOpen} keys="g ⇧P" onToggle={() => onChoose({ ...choices, projectsOpen: !choices.projectsOpen })} onKeys={() => onFinding("projects")} onNew={() => onNew("project")} />
             {choices.projectsOpen && (
               <ul>
                 {projectTree(suggestions.projects, counts?.projects ?? {}, folded).map((row) => (
@@ -162,7 +164,7 @@ export function Sidebar({ suggestions, counts, current, choices, finding, onChoo
                 ))}
               </ul>
             )}
-            <Head name="Labels" open={choices.labelsOpen} keys="g l" onToggle={() => onChoose({ ...choices, labelsOpen: !choices.labelsOpen })} onKeys={() => onFinding("labels")} />
+            <Head name="Labels" open={choices.labelsOpen} keys="g l" onToggle={() => onChoose({ ...choices, labelsOpen: !choices.labelsOpen })} onKeys={() => onFinding("labels")} onNew={() => onNew("label")} />
             {choices.labelsOpen && (
               <ul>
                 {suggestions.labels.map((label) => (

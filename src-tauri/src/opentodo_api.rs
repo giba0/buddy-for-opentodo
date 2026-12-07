@@ -400,6 +400,29 @@ pub async fn list_sections(server_origin: &str, token: &str) -> Result<Value, St
     Ok(sections)
 }
 
+/// Sends one change of a project, label, or section and returns its id.
+pub async fn write_list(
+    server_origin: &str,
+    token: &str,
+    write: &crate::manage::Write,
+    idempotency_key: &str,
+) -> Result<String, String> {
+    let client = shared_client()?;
+    let url = endpoint(server_origin, &write.path)?;
+    let request = if write.create {
+        client.post(url).header("Idempotency-Key", idempotency_key)
+    } else {
+        client.patch(url)
+    };
+    let (saved, _) = send_json(request.bearer_auth(token).json(&write.body), token).await?;
+    saved
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| valid_path_id(id))
+        .map(str::to_owned)
+        .ok_or_else(|| "OpenTodo did not confirm the change. Refresh to check.".into())
+}
+
 /// Entries in the order the web sidebar lists them.
 fn in_order(entries: &[Value]) -> Vec<&Value> {
     let position = |entry: &Value| {

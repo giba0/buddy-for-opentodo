@@ -58,8 +58,16 @@ To keep a project or a label at the top of the sidebar, open it and press `f`, o
 | `g` `l` | Find a label |
 | `←` `→` | Fold or unfold the sub-projects of the focused project |
 | `[` | Hide or show the sidebar, outside the calendar |
+| `e` | Edit the open project or label |
+| **⇧ S** | Add a section to the open project |
 
-Numbers show on a project while you point at it, on a folded one, which counts its sub-projects, and on the open label. Projects count open tasks that are not deferred or in Someday. What is folded or hidden is remembered on this computer. Creating, renaming, and reordering projects, labels, and sections stays in OpenTodo, as do saved views.
+Numbers show on a project while you point at it, on a folded one, which counts its sub-projects, and on the open label. Projects count open tasks that are not deferred or in Someday. What is folded or hidden is remembered on this computer. Reordering and deleting them stays in OpenTodo, as do saved views.
+
+### Create and change
+
+The **+** beside **Projects** or **Labels** creates one, with a name and a colour. On an open project or label, `e` or the pencil renames it or changes its colour; a project can also be archived there, together with its sub-projects, and is brought back in OpenTodo. In a project, **Add section** (or **⇧ S**) adds a section and **Rename** on its heading renames it.
+
+Sub-projects and Inbox sections are made in OpenTodo. With a shared project, OpenTodo lets only its owner or an admin change or archive it, and says so if you cannot. A new project always goes to your default workspace.
 
 ## Calendar
 

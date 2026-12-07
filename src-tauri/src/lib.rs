@@ -5,6 +5,7 @@ mod file_drop;
 mod habits;
 mod installed_app;
 mod lists;
+mod manage;
 mod name_cache;
 mod opentodo_api;
 mod planner;
@@ -435,6 +436,7 @@ pub fn run() {
             search::clear_search_index,
             tray_tasks::take_requested_task,
             planner::planner_load,
+            manage::manage_list,
             task_view::move_task,
             task_view::unplan_task,
             task_view::change_date,
