@@ -13,6 +13,8 @@ Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. I
 | Today | `g t` | Overdue tasks, today's tasks, and what you finished today |
 | Upcoming | `g u` | What is ahead, grouped by day |
 | Inbox | `g i` | Tasks without a project |
+| Anytime | `g n` | [Tasks with no date](#anytime) |
+| Habits | `g h` | [Today's progress of your habits](#habits) |
 | Calendar | `g d`, `g w`, `g m`, `g q`, `g ⇧C` | A [day, week, month, quarter, or the coming days](#calendar) |
 
 <img src="images/upcoming.png" alt="The Upcoming view grouped by day" width="860">
@@ -23,7 +25,7 @@ With sections in your Inbox (OpenTodo 1.17), **Inbox** groups its tasks by them,
 
 The list is read when you open it, kept in memory, and released when you close it. Very large lists are cut to keep the window light; the full list is always in OpenTodo.
 
-Completing a habit that counts an amount, such as 8 glasses a day, adds its step to today, as OpenTodo does, and says how far you are. Buddy has no Undo for that; correct it in OpenTodo.
+Completing a habit that counts an amount, such as 8 glasses a day, adds its step to today, as OpenTodo does, and says how far you are. Buddy has no Undo for that; correct it under [Habits](#habits).
 
 ## Workspaces
 
@@ -42,6 +44,12 @@ Quick Add cannot choose a workspace: a task added without a project goes to the 
 `g` `n`, or `>gn` in Quick Add, lists the open tasks with no do date, deadline, start date, or time sector, by project, the Inbox first. Tasks assigned to someone else, and subtasks of a parked or deferred task, stay out. A long project shows its first five; **Show more**, or `+` on one of its rows, shows the rest. `s` gives a task a date and it leaves the list.
 
 <img src="images/anytime.png" alt="Anytime: tasks without a date, grouped by project" width="860">
+
+## Habits
+
+**Habits** (**g h**) lists your habits with where each one stands today. Press **c**, or its circle, to check one in; a habit counted by amount adds its step. **Enter** opens a habit to add another amount to today and to correct the last 14 days: done, skipped, or cleared, or the total of an amount. A repeating date that moved on does not come back when you clear a day. Habits are made, changed, and reviewed in OpenTodo.
+
+<img src="images/habits.png" alt="The Habits screen with today's progress of four habits" width="860">
 
 ## Projects and labels
 
@@ -62,12 +70,6 @@ To keep a project or a label at the top of the sidebar, open it and press `f`, o
 | **⇧ S** | Add a section to the open project |
 
 Numbers show on a project while you point at it, on a folded one, which counts its sub-projects, and on the open label. Projects count open tasks that are not deferred or in Someday. What is folded or hidden is remembered on this computer. Reordering and deleting them stays in OpenTodo, as do saved views.
-
-### Habits
-
-**Habits** (**g h**) lists your habits with where each one stands today. Press **c**, or its circle, to check one in; a habit counted by amount adds its step. **Enter** opens a habit to add another amount to today and to correct the last 14 days: done, skipped, or cleared, or the total of an amount. A repeating date that moved on does not come back when you clear a day. Habits are made, changed, and reviewed in OpenTodo.
-
-<img src="images/habits.png" alt="The Habits screen with today's progress of four habits" width="860">
 
 ### Move between sections
 

@@ -141,17 +141,18 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: Buddy for OpenTodo ${{ github.ref_name }}
           releaseBody: |
-            This is an early preview of Buddy for OpenTodo, an unofficial companion. We built it because we love OpenTodo; it is not affiliated with or endorsed by OpenTodo or its maintainers.
+            Buddy for OpenTodo is an unofficial companion, still before 1.0. We built it because we love OpenTodo; it is not affiliated with or endorsed by OpenTodo or its maintainers.
 
             It offers Quick Add, task search and editing, timers, reminders while it runs, and a keyboard-first Planner; see `CHANGELOG.md` for what changed. Buddy uses OpenTodo's official Quick Add parser and REST API. It does not bundle the OpenTodo web frontend; the full task workspace remains in the OpenTodo PWA. The code is under the MIT license; the icons are modified versions of the OpenTodo mark under AGPL-3.0 (see `src-tauri/icons/LICENSE-OpenTodo.txt`).
 
-            **Requirements:** an OpenTodo server with the required `/api/v1` routes, a full-access API token, and an internet connection to preview and create tasks. The token is stored in the operating-system credential store. End-to-end encrypted accounts are not supported. Task links open through the system's default browser handler.
+            **Requirements:** an OpenTodo server with the required `/api/v1` routes, reachable over HTTPS (or plain HTTP on your own network), a full-access API token, and an internet connection to preview and create tasks. The token is stored in the operating-system credential store. End-to-end encrypted accounts are not supported. Task links open through the system's default browser handler.
 
             Download the installer for your operating system and architecture from the assets below. macOS builds use ad-hoc signing and are not notarized; Windows builds are unsigned. Linux packages are provided for community testing and have not been runtime-validated.
 
             **Upgrading:** see the [installation guide](https://github.com/giba0/buddy-for-opentodo/blob/main/guide/getting-started.md#upgrade).
           releaseDraft: false
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          # Published as latest, which the in-app update reads, only after the assets are checked.
+          prerelease: true
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
           args: ${{ matrix.args }}

@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-07
+
+The first version without the `-alpha` suffix. Buddy is still before 1.0.
+
 ### Added
 
 - A **Habits** screen (**g h**): today's progress, checking in, logging another amount, and correcting the last 14 days.
@@ -11,6 +15,13 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 - Move a task between the sections of a project or of the Inbox: **⇧ M**, or drag it by its title; **⌘ Z** moves it back. Empty Inbox sections are now listed.
 - Create projects and labels, rename them and change their colour, archive a project, and add or rename sections, from the Planner. Deleting and reordering stay in OpenTodo.
 - **Favourites** in the Planner's sidebar: open a project or a label and press `f`, or choose the star beside its name. They are kept on this computer and are separate from the favourites of the OpenTodo web app.
+
+### Known limits
+
+- The new features were tried on macOS. They have not been tried on Windows or Linux.
+- The in-app update has not yet been tried on a real installation: updating from `0.7.0-alpha.1` to this version is its first use. If it fails, use the download page.
+- Habits: up to 40 are listed; clearing a day does not bring back a repeating date that moved on; the screen is not offered under All workspaces.
+- There is no sign out yet. To remove the token, delete the credential store entries named in the installation guide, and revoke it in OpenTodo.
 
 ## [0.7.0-alpha.1] - 2026-12-07
 
