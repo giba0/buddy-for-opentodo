@@ -63,6 +63,12 @@ To keep a project or a label at the top of the sidebar, open it and press `f`, o
 
 Numbers show on a project while you point at it, on a folded one, which counts its sub-projects, and on the open label. Projects count open tasks that are not deferred or in Someday. What is folded or hidden is remembered on this computer. Reordering and deleting them stays in OpenTodo, as do saved views.
 
+### Habits
+
+**Habits** (**g h**) lists your habits with where each one stands today. Press **c**, or its circle, to check one in; a habit counted by amount adds its step. **Enter** opens a habit to add another amount to today and to correct the last 14 days: done, skipped, or cleared, or the total of an amount. A repeating date that moved on does not come back when you clear a day. Habits are made, changed, and reviewed in OpenTodo.
+
+<img src="images/habits.png" alt="The Habits screen with today's progress of four habits" width="860">
+
 ### Move between sections
 
 In a project, or in an Inbox with sections, press **⇧ M** on a task and choose a section with the arrows and **Enter**, or drag the task by its title onto a section; **No section** takes it out. **⌘ Z** moves it back. The order inside a section is OpenTodo's and is not changed by where you drop.

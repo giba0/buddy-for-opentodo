@@ -46,6 +46,7 @@ SCENES = {
     "day": PAGE,
     "settings": PAGE,
     "connect": PAGE,
+    "habits": PAGE,
     "tray": (420, 640),
     "trayupdate": (420, 640),
     "reminder": (372, 280),
