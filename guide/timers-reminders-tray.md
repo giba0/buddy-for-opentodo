@@ -40,3 +40,9 @@ On Linux, desktop environments do not report the click: choose **Show Tasks** in
 The menu (right click on macOS and Windows) offers Quick Add, Show Tasks, Open Planner, Open OpenTodo, Settings, and Quit.
 
 Closing a window only hides it. **Quit** in the menu ends the app.
+
+## When a new version exists
+
+<img src="images/trayupdate.png" alt="The tray panel with an Update mark in its footer" width="420">
+
+The tray panel shows an **Update** mark in its footer, the tray icon gets a dot, and the menu gets an entry. [Upgrading](getting-started.md#upgrade) says how to install it. Turning off version checks in [Settings](settings-and-privacy.md) removes all three.

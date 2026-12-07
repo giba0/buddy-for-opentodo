@@ -22,5 +22,6 @@ Problems in the OpenTodo server or web app belong to [OpenTodo](https://open-tod
 
 - The token has full access to your account. Revoke it in OpenTodo if a computer is lost.
 - Release builds are not signed by a certificate authority yet. Download them only from this repository's releases.
+- **Install and restart** accepts only a package signed with this project's update key. That is not an Apple or Microsoft signature.
 
 See [Settings and privacy](guide/settings-and-privacy.md) for what is stored and sent.
