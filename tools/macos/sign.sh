@@ -36,7 +36,8 @@ case "${1:-}" in
   build)
     shift
     chosen="$(identity)"
-    APPLE_SIGNING_IDENTITY="$chosen" exec npm run tauri build -- "$@"
+    # Update artifacts need the release key, which only the release workflow holds.
+    APPLE_SIGNING_IDENTITY="$chosen" exec npm run tauri build -- --config '{"bundle":{"createUpdaterArtifacts":false}}' "$@"
     ;;
   app)
     # Re-signs an installed copy, for example one downloaded from a release.

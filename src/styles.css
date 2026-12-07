@@ -403,8 +403,12 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .tray-toast[data-failed] { background: oklch(0.45 0.16 27.4); }
 .tray-toast button { border: 0; border-radius: 6px; background: transparent; color: oklch(0.85 0.1 165); font-size: 12px; font-weight: 700; }
 .tray-footer { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--border); background: var(--raised); }
+.tray-footer > button { white-space: nowrap; }
 .tray-footer > button:first-child { min-height: 28px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; font-size: 12px; font-weight: 600; }
 .tray-footer > button:first-child:hover { background: var(--sunken); }
+.tray-update { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 5px; min-height: 24px; padding: 0 8px; border: 0; border-radius: 999px; background: color-mix(in oklab, var(--accent) 14%, var(--raised)); color: var(--accent-text); font-size: 11px; font-weight: 600; white-space: nowrap; }
+.tray-update i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.tray-update + .tray-updated { flex: 1; white-space: nowrap; min-width: 0; overflow: hidden; visibility: hidden; }
 .tray-updated { flex: 1; color: var(--faint); font-size: 11px; text-align: right; padding-right: 4px; }
 .tray-updated[data-failed] { color: var(--danger); }
 .tray-timer { display: flex; align-items: center; gap: 8px; margin: 0 10px 8px; padding: 6px 10px 6px 4px; border: 1px solid color-mix(in oklab, var(--accent) 35%, var(--surface)); border-radius: 11px; background: color-mix(in oklab, var(--accent) 10%, var(--surface)); }

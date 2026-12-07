@@ -21,6 +21,8 @@ Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. I
 
 The list is read when you open it, kept in memory, and released when you close it. Very large lists are cut to keep the window light; the full list is always in OpenTodo.
 
+Completing a habit that counts an amount, such as 8 glasses a day, adds its step to today, as OpenTodo does, and says how far you are. Buddy has no Undo for that; correct it in OpenTodo.
+
 ## Workspaces
 
 An account with two or more workspaces shows a switcher at the top of the sidebar: `g` `⇧W`, or `>gh` in Quick Add, opens it. It lists **All workspaces** and each workspace with its Inbox and Today counts. The lists, counts, projects, labels, Agenda, and Calendar then show only the chosen workspace, and Buddy remembers the choice on this computer.
@@ -162,6 +164,8 @@ In Day and Week, `l` shows the Inbox beside the calendar to drag from; in Plan t
 Filters stay in OpenTodo.
 
 ## Work on a task from the list
+
+With sections in your Inbox (OpenTodo 1.17), **Inbox** groups its tasks by them, those without one first; folding works as in a project. Sections are made and changed in OpenTodo.
 
 <img src="images/planner.gif" alt="Completing a task and switching views from the keyboard" width="860">
 

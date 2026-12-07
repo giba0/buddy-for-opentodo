@@ -14,7 +14,7 @@ use tauri::{
 use crate::{desktop, timer, tray_tasks};
 
 pub const LABEL: &str = "tray-panel";
-const WIDTH: f64 = 376.0;
+const WIDTH: f64 = 420.0;
 const MIN_HEIGHT: f64 = 140.0;
 const MAX_HEIGHT: f64 = 640.0;
 const MARGIN: f64 = 4.0;
