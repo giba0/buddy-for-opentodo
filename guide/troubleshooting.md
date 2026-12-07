@@ -47,7 +47,7 @@ On GNOME you may need an extension for status icons. On Windows look behind the 
 
 **Can I use it with several accounts?** One account at a time.
 
-**Where is the calendar?** In OpenTodo. A day view is being considered.
+**Is there a calendar?** Yes: `g d`, `g w`, and `g m` open the day, week, and month in the [Planner](planner.md#calendar). Editing events stays in OpenTodo.
 
 **Is there a mobile version?** Not in this project yet.
 
