@@ -124,7 +124,7 @@ export function plannerShortcuts(mod: string): ShortcutSection[] {
     },
     {
       name: "Notes",
-      keys: [["j / k", "Move down and up"], ["Space / ⇧ Space", "Scroll the note"], ["t", "Today's daily note"], ["c", "Show or hide the calendar"], [`${mod} O`, "Open the note in OpenTodo"]],
+      keys: [["j / k", "Move down and up"], ["Space / ⇧ Space", "Scroll the note"], ["e / s / p", "Edit, Split, or Preview"], [`${mod} S / Esc`, "Save the text being written"], ["t", "Today's daily note"], ["c", "Show or hide the calendar"], [`${mod} O`, "Open the note in OpenTodo"]],
     },
     GO_SECTION,
     {

@@ -15,7 +15,7 @@ Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. I
 | Inbox | `g i` | Tasks without a project |
 | Anytime | `g n` | [Tasks with no date](#anytime) |
 | Habits | `g h` | [Today's progress of your habits](#habits) |
-| Notes | `g e` | [Your notes, to read](#notes) |
+| Notes | `g e` | [Your notes, to read and edit](#notes) |
 | Calendar | `g d`, `g w`, `g m`, `g q`, `g ⇧C` | A [day, week, month, quarter, or the coming days](#calendar) |
 
 <img src="images/upcoming.png" alt="The Upcoming view grouped by day" width="860">
@@ -54,9 +54,19 @@ Quick Add cannot choose a workspace: a task added without a project goes to the 
 
 ## Notes
 
-**Notes** (**g e**, as in the web) lists your standalone notes, newest created first, with the first words of each, and shows the selected one to read. Move with **j** and **k**, scroll with **Space**, and press **⌘ O** to edit it in OpenTodo. Buddy reads a note when it is shown and keeps no copy. Notes are not offered under All workspaces.
+**Notes** (**g e**, as in the web) lists your standalone notes, newest created first, with the first words of each, and shows the selected one. Move with **j** and **k**, scroll with **Space**, and press **⌘ O** to open it in OpenTodo. Buddy reads a note when it is shown and keeps no copy.
 
-Headings, lists, check lists, quotes, rules, bold, italic, code, and attached pictures (PNG, JPEG, GIF, or WebP up to 10 MB) are drawn; tables and other blocks show as Markdown. Click a web link to open it. Other attachments, such as PDF files, are in OpenTodo.
+**Edit** (**e**), **Split** (**s**), and **Preview** (**p**) choose how the note is shown, and Buddy remembers the choice. Split shows the Markdown beside the result. **⌘ S**, **Esc**, or leaving the text saves it. If the note changed elsewhere in the meantime, nothing is overwritten: Buddy keeps your text and offers to copy or discard it. The title, project, and labels are changed in OpenTodo, and a note longer than 20,000 characters, or with text added to it that OpenTodo has not merged yet, can only be read here. Text not saved is kept in memory only.
+
+<img src="images/notes-split.png" alt="A note in Split view, the Markdown beside the result" width="860"> Notes are not offered under All workspaces.
+
+Headings, lists, check lists, quotes, rules, bold, italic, code, tables, and attached pictures (PNG, JPEG, GIF, or WebP up to 10 MB) are drawn. So are `==highlight==`, footnotes (`[^1]`), and callouts (a quote starting with `[!note]`, `[!info]`, `[!tip]`, `[!important]`, `[!warning]`, or `[!caution]`); the web app shows these three as plain Markdown. Math and diagrams show as written. Click a link to open it: a web address in the browser, a linked note, task, or project in Buddy. Other attachments, such as PDF files, are listed under the note and open in OpenTodo.
+
+### Drawings
+
+**New drawing** opens [Excalidraw](https://excalidraw.com) inside Buddy. **Save to note** attaches the drawing as an `.excalidraw.png` picture and puts it at the end of the text, so the web app shows it too. Choose it under **Attachments**, or click it in Preview, to draw on it again: Buddy attaches the new version, puts it where the old one was, and only then removes the old one (which needs you to be its author, or an owner or admin of the project). A drawing is stored only when you save, needs attachments turned on at your server, and can be up to 10 MB. Excalidraw loads when first used and fetches nothing from other sites; the Chinese and Japanese handwriting font is not included, and Mermaid import is not available.
+
+<img src="images/drawing.png" alt="The drawing editor opened from a note" width="860">
 
 The calendar on the right marks the days that have a daily note: choose one to read it, or press **t** for today's. For a day without one, **Write it in OpenTodo** opens that day's page, because Buddy cannot create a daily note yet. Press **c** to hide or show the calendar.
 

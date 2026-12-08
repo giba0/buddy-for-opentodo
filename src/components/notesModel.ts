@@ -18,8 +18,10 @@ export function plainPreview(markdown: string): string {
     .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .split("\n")
-    .map((line) => line.replace(/^\s*(?:#{1,6}\s+|>\s*(?:\[![a-z]+\])?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+|```.*|---+\s*$)/, ""))
+    .map((line) => line.replace(/^\s*(?:#{1,6}\s+|>\s*(?:\\?\[![A-Za-z]+\])?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+|```.*|---+\s*$)/, ""))
     .join(" ")
+    .replace(/\[\^[^\]\s[]+\]:?/g, "")
+    .replace(/\\(?=[[\]*_`~|])/g, "")
     .replace(/[*`~]|==/g, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -64,4 +66,28 @@ export function monthWeeks(day: string, firstDay: 0 | 1): { week: number; days: 
     // The Thursday of a row names its week, whichever day it starts on.
     return { week: isoWeek(addDays(row[0]!, firstDay === 0 ? 4 : 3)).week, days: row };
   });
+}
+
+/** A link to something in OpenTodo, written as `?note=`, `?task=`, or `?project=`. */
+export function internalLink(link: string): { kind: "note" | "task" | "project"; id: string } | null {
+  const found = /^\?(note|task|project)=([A-Za-z0-9_-]+)$/.exec(link);
+  return found && { kind: found[1] as "note" | "task" | "project", id: found[2]! };
+}
+
+export const DRAWING_SUFFIX = ".excalidraw.png";
+
+export function drawingName(now: Date): string {
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `Drawing ${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())} ${two(now.getHours())}.${two(now.getMinutes())}.${two(now.getSeconds())}${DRAWING_SUFFIX}`;
+}
+
+/**
+ * The text with a stored drawing in it: a new one goes on its own line at the
+ * end, a changed one takes the old one's place. Unchanged when the old drawing
+ * was only attached, never written in the text.
+ */
+export function withDrawing(text: string, name: string, id: string, replaced: string | null): string {
+  if (replaced) return text.split(`](attachment:${replaced})`).join(`](attachment:${id})`);
+  const line = `![${name}](attachment:${id})`;
+  return text.trim() ? `${text.replace(/\s+$/, "")}\n\n${line}` : line;
 }

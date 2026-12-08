@@ -48,6 +48,8 @@ SCENES = {
     "connect": PAGE,
     "habits": PAGE,
     "notes": PAGE,
+    "drawing": PAGE,
+    "notes-split": PAGE,
     "tray": (420, 640),
     "trayupdate": (420, 640),
     "reminder": (372, 280),

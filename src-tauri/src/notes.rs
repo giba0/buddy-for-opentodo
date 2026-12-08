@@ -1,19 +1,31 @@
-//! Reading standalone notes for the Planner. The text is read when a note is
-//! shown, sent to that window only, and never stored.
+//! Standalone notes for the Planner. The text is read when a note is shown,
+//! sent to that window only, and never stored. Writing replaces the text only
+//! while it is the version that was read.
 
 use std::sync::Mutex;
 
 use serde::Serialize;
 use serde_json::Value;
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{
+    ipc::{InvokeBody, Request},
+    AppHandle, Manager, WebviewWindow,
+};
 
 use crate::{account, desktop, opentodo_api, AppState};
 
 const MAX_NOTES: usize = 500;
 const EXCERPT_CHARS: usize = 300;
 const MAX_TITLE_CHARS: usize = 500;
-/// The account and text of the note last shown: only its links can be opened.
-static SHOWN: Mutex<Option<(String, String)>> = Mutex::new(None);
+const MAX_ATTACHMENTS: usize = 100;
+/// A drawing is a PNG that keeps its editable scene.
+const DRAWING_SUFFIX: &str = ".excalidraw.png";
+/// A picture larger than this could be stored but not opened again.
+const MAX_DRAWING_BYTES: usize = 10 * 1024 * 1024;
+/// The longest text the API accepts.
+const MAX_TEXT_CHARS: usize = 20_000;
+
+/// The account, note, and text last shown: only its links can be opened.
+static SHOWN: Mutex<Option<(String, String, String)>> = Mutex::new(None);
 
 /// The account and notes last listed: only those can be read.
 static LISTED: Mutex<Option<(String, Vec<String>)>> = Mutex::new(None);
@@ -45,6 +57,34 @@ pub struct Note {
     id: String,
     title: String,
     text: String,
+    /// Names the text read; writing is refused once it changes.
+    version: Option<String>,
+    /// Why the text cannot be written here, when it cannot.
+    locked: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Saved {
+    /// False when the note changed elsewhere and nothing was written.
+    applied: bool,
+    version: Option<String>,
+}
+
+fn locked(note: &Value) -> Option<&'static str> {
+    let appended = note
+        .get("appends")
+        .and_then(Value::as_array)
+        .is_some_and(|appends| !appends.is_empty());
+    if appended {
+        Some("Text was added to this note and OpenTodo has not merged it yet. Open it there once to edit it here.")
+    } else if string(note, "description").is_some_and(|text| text.chars().count() > MAX_TEXT_CHARS)
+    {
+        Some("This note is longer than the 20,000 characters the API accepts. Edit it in OpenTodo.")
+    } else if string(note, "body_version").is_none() {
+        Some("The server named no version of this text. Edit it in OpenTodo.")
+    } else {
+        None
+    }
 }
 
 fn string(value: &Value, key: &str) -> Option<String> {
@@ -129,6 +169,19 @@ pub async fn list_notes(app: AppHandle, window: WebviewWindow) -> Result<List, S
     Ok(found)
 }
 
+fn require_listed(account_key: &str, note_id: &str) -> Result<(), String> {
+    let listed = LISTED
+        .lock()
+        .map_err(|_| "Could not read the notes.")?
+        .as_ref()
+        .is_some_and(|(owner, ids)| owner == account_key && ids.iter().any(|id| id == note_id));
+    if listed {
+        Ok(())
+    } else {
+        Err("This note is no longer listed. Refresh the Planner.".into())
+    }
+}
+
 #[tauri::command]
 pub async fn read_note(
     app: AppHandle,
@@ -137,22 +190,58 @@ pub async fn read_note(
 ) -> Result<Note, String> {
     desktop::require_capture_window(&window)?;
     let account = app.state::<AppState>().require_active_account()?;
-    let listed = LISTED
-        .lock()
-        .map_err(|_| "Could not read the notes.")?
-        .as_ref()
-        .is_some_and(|(owner, ids)| *owner == account.key() && ids.contains(&note_id));
-    if !listed {
-        return Err("This note is no longer listed. Refresh the Planner.".into());
-    }
+    require_listed(&account.key(), &note_id)?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     let note = opentodo_api::get_note(&account.server_origin, &token, &note_id).await?;
     let body = text(&note);
-    *SHOWN.lock().map_err(|_| "Could not read the notes.")? = Some((account.key(), body.clone()));
+    *SHOWN.lock().map_err(|_| "Could not read the notes.")? =
+        Some((account.key(), note_id.clone(), body.clone()));
     Ok(Note {
         title: title(&note),
         text: body,
+        version: string(&note, "body_version"),
+        locked: locked(&note),
         id: note_id,
+    })
+}
+
+/// Replaces a note's text, only while it is still the version read.
+#[tauri::command]
+pub async fn save_note(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+    text: String,
+    version: String,
+) -> Result<Saved, String> {
+    desktop::require_capture_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    require_listed(&account.key(), &note_id)?;
+    if text.chars().count() > MAX_TEXT_CHARS {
+        return Err("A note written here can have at most 20,000 characters.".into());
+    }
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let written =
+        opentodo_api::write_note_text(&account.server_origin, &token, &note_id, &text, &version)
+            .await?;
+    let Some(note) = written else {
+        return Ok(Saved {
+            applied: false,
+            version: None,
+        });
+    };
+    if let Some(shown) = SHOWN
+        .lock()
+        .map_err(|_| "Could not read the note.")?
+        .as_mut()
+    {
+        if shown.0 == account.key() && shown.1 == note_id {
+            shown.2 = text;
+        }
+    }
+    Ok(Saved {
+        applied: true,
+        version: string(&note, "body_version"),
     })
 }
 
@@ -169,11 +258,126 @@ pub async fn open_note_link(
         .lock()
         .map_err(|_| "Could not read the note.")?
         .as_ref()
-        .is_some_and(|(owner, text)| *owner == account.key() && text.contains(&link));
+        .is_some_and(|(owner, _, text)| *owner == account.key() && text.contains(&link));
     if link.is_empty() || !written {
         return Err("This link is not in the note shown.".into());
     }
     desktop::open_link(app, &link).await
+}
+
+#[derive(Debug, Serialize)]
+pub struct Attachment {
+    id: String,
+    name: String,
+    size: u64,
+    drawing: bool,
+}
+
+/// The files of a note; links are left to OpenTodo.
+fn attachments(response: &Value) -> Vec<Attachment> {
+    response
+        .get("attachments")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|file| string(file, "url").is_none())
+        .filter(|file| file.get("deleted_at").is_none_or(Value::is_null))
+        .filter_map(|file| {
+            let name: String = string(file, "name")?.chars().take(255).collect();
+            Some(Attachment {
+                id: string(file, "id").filter(|id| opentodo_api::valid_path_id(id))?,
+                drawing: name.ends_with(DRAWING_SUFFIX),
+                size: file.get("size").and_then(Value::as_u64).unwrap_or(0),
+                name,
+            })
+        })
+        .take(MAX_ATTACHMENTS)
+        .collect()
+}
+
+#[tauri::command]
+pub async fn note_attachments(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+) -> Result<Vec<Attachment>, String> {
+    desktop::require_capture_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    require_listed(&account.key(), &note_id)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let found = opentodo_api::note_attachments(&account.server_origin, &token, &note_id).await?;
+    Ok(attachments(&found))
+}
+
+/// Attaches a drawing to a note. The bytes are the body of the call.
+#[tauri::command]
+pub async fn save_note_drawing(
+    app: AppHandle,
+    window: WebviewWindow,
+    request: Request<'_>,
+) -> Result<String, String> {
+    desktop::require_capture_window(&window)?;
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("The drawing could not be read.".into());
+    };
+    if !bytes.starts_with(b"\x89PNG") {
+        return Err("The drawing could not be read.".into());
+    }
+    if bytes.len() > MAX_DRAWING_BYTES {
+        return Err("This drawing is over 10 MB. Remove some pictures from it.".into());
+    }
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+            .ok_or_else(|| "The drawing details are missing.".to_owned())
+    };
+    let note_id = header("x-note-id")?;
+    let file_name = crate::percent_decode(&header("x-file-name")?)?;
+    if !file_name.ends_with(DRAWING_SUFFIX) {
+        return Err("The drawing name is invalid.".into());
+    }
+    let idempotency_key = header("x-idempotency-key")?;
+    let account = app.state::<AppState>().require_active_account()?;
+    require_listed(&account.key(), &note_id)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    opentodo_api::upload_attachment(
+        &account.server_origin,
+        &token,
+        opentodo_api::Owner::Note,
+        &note_id,
+        opentodo_api::NewAttachment {
+            file_name,
+            content_type: "image/png".into(),
+            bytes: bytes.clone(),
+        },
+        &idempotency_key,
+    )
+    .await
+}
+
+/// Removes a drawing that a newer one replaced. Nothing else can be removed.
+#[tauri::command]
+pub async fn remove_note_drawing(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+    attachment_id: String,
+) -> Result<(), String> {
+    desktop::require_capture_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    require_listed(&account.key(), &note_id)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let found = opentodo_api::note_attachments(&account.server_origin, &token, &note_id).await?;
+    if !attachments(&found)
+        .iter()
+        .any(|file| file.drawing && file.id == attachment_id)
+    {
+        return Err("That is not a drawing of this note.".into());
+    }
+    opentodo_api::delete_attachment(&account.server_origin, &token, &attachment_id).await
 }
 
 fn is_picture(bytes: &[u8]) -> bool {
@@ -233,6 +437,36 @@ mod tests {
         .unwrap();
         assert_eq!(found.notes[0].day.as_deref(), Some("2026-12-03"));
         assert_eq!(found.notes[1].day, None);
+    }
+
+    #[test]
+    fn edits_only_what_can_be_replaced_safely() {
+        let note = |extra: Value| {
+            let mut note = json!({ "description": "a", "body_version": "1:server", "appends": [] });
+            note.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            locked(&note)
+        };
+        assert_eq!(note(json!({})), None);
+        assert!(note(json!({ "appends": [{ "id": "1", "text": "b" }] })).is_some());
+        assert!(note(json!({ "description": "a".repeat(20_001) })).is_some());
+        assert!(note(json!({ "body_version": "" })).is_some());
+    }
+
+    #[test]
+    fn lists_files_and_knows_the_drawings() {
+        let found = attachments(&json!({ "attachments": [
+            { "id": "a", "name": "Plan.excalidraw.png", "size": 10 },
+            { "id": "b", "name": "photo.png" },
+            { "id": "c", "name": "Site", "url": "https://example.com" },
+            { "id": "d", "name": "gone.png", "deleted_at": 4 },
+        ] }));
+        let files: Vec<(&str, bool)> = found
+            .iter()
+            .map(|file| (file.id.as_str(), file.drawing))
+            .collect();
+        assert_eq!(files, [("a", true), ("b", false)]);
     }
 
     #[test]

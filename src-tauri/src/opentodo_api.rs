@@ -370,8 +370,92 @@ pub async fn get_note(server_origin: &str, token: &str, note_id: &str) -> Result
     let request = client
         .get(endpoint(server_origin, &format!("/notes/{note_id}"))?)
         .bearer_auth(token);
-    let (note, _) = send_json(request, token).await?;
+    let (note, _) = send_json_with_limit(request, token, MAX_SUGGESTION_RESPONSE_BYTES).await?;
     Ok(note)
+}
+
+/// Replaces a note's text with `If-Match`. `None` means the note changed since
+/// that version and nothing was written.
+pub async fn write_note_text(
+    server_origin: &str,
+    token: &str,
+    note_id: &str,
+    text: &str,
+    version: &str,
+) -> Result<Option<Value>, String> {
+    if !valid_path_id(note_id) {
+        return Err("The note identifier is invalid.".into());
+    }
+    if !valid_body_version(version) {
+        return Err("The text version is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .patch(endpoint(server_origin, &format!("/notes/{note_id}"))?)
+        .bearer_auth(token)
+        .header("If-Match", format!("\"{version}\""))
+        .json(&json!({ "description": text }))
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    let body = read_response_with_limit(response, MAX_SUGGESTION_RESPONSE_BYTES).await?;
+    if status.is_success() {
+        return serde_json::from_slice(&body)
+            .map(Some)
+            .map_err(|_| "OpenTodo sent an answer that could not be read.".into());
+    }
+    let code = serde_json::from_slice::<Value>(&body)
+        .ok()
+        .and_then(|value| value.get("error")?.get("code")?.as_str().map(str::to_owned));
+    match code.as_deref() {
+        Some("body_changed") => Ok(None),
+        Some("note_ahead") => {
+            Err("This note holds newer text than the API shows. Edit it in OpenTodo.".into())
+        }
+        _ => Err(describe_api_error(status, &body, token)),
+    }
+}
+
+/// The attachments of a standalone note.
+pub async fn note_attachments(
+    server_origin: &str,
+    token: &str,
+    note_id: &str,
+) -> Result<Value, String> {
+    if !valid_path_id(note_id) {
+        return Err("The note identifier is invalid.".into());
+    }
+    let path = format!("/notes/{note_id}/attachments");
+    let request = shared_client(server_origin)?
+        .get(endpoint(server_origin, &path)?)
+        .bearer_auth(token);
+    let (found, _) = send_json(request, token).await?;
+    Ok(found)
+}
+
+pub async fn delete_attachment(
+    server_origin: &str,
+    token: &str,
+    attachment_id: &str,
+) -> Result<(), String> {
+    if !valid_path_id(attachment_id) {
+        return Err("The attachment identifier is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .delete(endpoint(
+            server_origin,
+            &format!("/attachments/{attachment_id}"),
+        )?)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    let body = read_response_with_limit(response, MAX_RESPONSE_BYTES).await?;
+    Err(describe_api_error(status, &body, token))
 }
 
 /// The file of one attachment.

@@ -29,6 +29,7 @@ Capture a task from any app, plan your day, and get back to work.
 | ⚡ **Capture from anywhere** | A global shortcut opens Quick Add over whatever you are doing. OpenTodo's own parser reads dates, projects, labels, and priorities. |
 | 🗓️ **Plan the day** | Today, Upcoming, Anytime, Inbox, Habits, a calendar, projects, labels, and workspaces in a floating window: complete, reschedule, prioritise, and time tasks. |
 | ⌨️ **Same keys as the web app** | `g t`, `j`, `k`, `c`, `1`–`4`, `s` and friends work here too. Press `?` to see them. The mouse works too: drag tasks across the calendar. |
+| 📝 **Notes and drawings** | Read and write your OpenTodo notes in Markdown, open the day's note from a small calendar, and draw with Excalidraw inside a note. |
 | 🌗 **Light or dark** | Follows your system's appearance, and shows times in 12 or 24 hours as your OpenTodo account does, when your server sends that choice. |
 | 🔒 **Light and private** | No task database and no copy of your workspace. The API token stays in your operating system's credential store. |
 
@@ -90,6 +91,7 @@ End-to-end encrypted accounts are not supported. Use the OpenTodo PWA for those.
 | In the companion | In OpenTodo (browser or PWA) |
 | --- | --- |
 | Quick Add, notes, and attachments | Everything, including offline use and sync |
+| Notes: read, edit the text, draw; daily notes that exist | Creating daily notes, titles, and note history |
 | Today, Upcoming, Anytime, and Inbox | Custom views and the full filter |
 | Projects, labels, and sections: browse, create, rename, colour, archive a project, move tasks | Deleting and reordering them; workspaces and members |
 | Habits: today's progress, checking in, correcting recent days | Creating habits and their statistics |
@@ -134,6 +136,6 @@ Built with [Tauri 2](https://tauri.app), Rust, React, and TypeScript. See [Contr
 
 ## Licence and notices
 
-Buddy's own code and documentation are released under the [MIT licence](LICENSE).
+Buddy's own code and documentation are released under the [MIT licence](LICENSE). Drawings use [Excalidraw](https://github.com/excalidraw/excalidraw), under [its MIT licence](licenses/excalidraw.txt).
 
 The application and menu bar icons are modified versions of the OpenTodo mark and are **not** covered by it: they stay under AGPL-3.0, with [their own notice](src-tauri/icons/LICENSE-OpenTodo.txt). Earlier previews (`v0.1.0-alpha.9` and before) bundled the OpenTodo web client; that source, under AGPL-3.0-only with its notices, remains in the [`v0.1.0-alpha.9` tag](https://github.com/giba0/buddy-for-opentodo/tree/v0.1.0-alpha.9). Buddy does not contain it.

@@ -920,7 +920,8 @@ export function QuickAddPalette() {
         className="capture-root"
         data-page={page}
         onMouseDown={(event) => {
-          if (event.target === event.currentTarget) void dismiss();
+          // A stray click beside the card must not throw away a drawing or unsaved text.
+          if (event.target === event.currentTarget && !unsavedTaskRef.current) void dismiss();
         }}
       >
         <section className="floating-page" key="page" ref={cardRef} aria-label="Buddy for OpenTodo">
