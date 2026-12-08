@@ -61,6 +61,32 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
+## Interface components
+
+Buddy looks like one app because the same choice looks and behaves the same everywhere. Before adding a control, find it below and use it; extend a component with a prop rather than writing a similar one. All paths are under `src/components/`.
+
+| Need | Use | Seen in |
+| --- | --- | --- |
+| Pick a project, label, date, or priority from icon buttons | `QuickToolbar` (`only` narrows the buttons) | Quick Add, a note |
+| A list of choices with a colour dot, a name, and a path | `Choices`, or `FilterChoices` when it is searched by typing (both in `QuickToolbar.tsx`), inside `.toolbar-popover` | Quick Add, the task screen, the note filter |
+| Projects and labels as list entries, with their paths | `suggestionsForToken` (`captureSuggestions.ts`) | Quick Add |
+| A chosen value | A `.capture-chip` pill: `data-hue="slate"` for `#project`, `"cyan"` for `@label` | Quick Add, a note |
+| A date or time | `DateMenu` | Quick Add, the task screen, the Planner |
+| Completions while typing a line | `SuggestionList` | Quick Add, the note composer |
+| One of a few settings | `Choice`, never a native `<select>`, which cannot be clicked in the floating panel over a full-screen app | Settings |
+| Close an open menu on Escape or a click elsewhere | `useDismiss` | Notes |
+| Markdown, read or written | `MarkdownEditor`, loaded through `LazyMarkdownEditor` | Notes, descriptions |
+| A choice that writes Markdown | Add it to `COMMANDS` (`markdownCommands.ts`) and `ICONS` (`commandIcons.ts`) and to a group in `formattingLayout.ts`; the bar and the `/` menu follow | Notes |
+| Colours | The tokens in `src/styles.css` (`--surface`, `--border`, `--text`, `--muted`, `--faint`, `--accent`, `--danger`) and `data-hue`, so that dark mode works | Everywhere |
+
+How screens behave:
+
+- Creating something opens it with the cursor where the user types first. No form in between.
+- A toolbar stays on one line and moves what does not fit under **More**.
+- A change that can be taken back happens at once and offers **Undo**; ask first only when it cannot.
+- Escape closes the innermost thing open, never more.
+- Look at the screen narrow and wide, light and dark, beside the existing screens before calling it ready.
+
 ## Documentation and pictures
 
 User documentation lives in `README.md` and `guide/`. The pictures and recordings are generated from the built interface with invented data, on macOS, with `ffmpeg` for the recordings:
