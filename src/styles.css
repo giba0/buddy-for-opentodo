@@ -1147,29 +1147,26 @@ html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .
 .cm-preview-table-block { overflow-x: auto; padding: 4px 0; }
 
 /* Notes: the tools above the list, and where a note is filed. */
-.note-tools { display: grid; gap: 6px; padding: 8px 8px 4px; }
-.note-tools > div { display: flex; justify-content: space-between; gap: 6px; }
-.note-tools > div .choice { flex: 0 1 auto; min-width: 0; }
-.note-tools .choice > button { max-width: 100%; }
-.note-tools .choice > button > span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.note-tools .choice ul { right: auto; left: 0; }
-.note-tools .settings-select, .note-filing .settings-select { min-height: 28px; gap: 6px; font-size: 12px; }
-.note-new, .note-tools form > button { min-height: 28px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-size: 12px; font-weight: 650; white-space: nowrap; cursor: pointer; }
-.note-tools form { display: grid; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; }
-.note-tools form input { min-height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; }
-.note-tools form p { margin: 0; color: var(--muted); font-size: 11.5px; }
-.note-tools form > button:disabled { opacity: .5; cursor: default; }
+.note-tools { display: flex; justify-content: space-between; gap: 6px; padding: 8px 8px 4px; }
+.note-filter { position: relative; min-width: 0; }
+.note-filter-button { display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.note-filter-button > span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.note-filter .toolbar-popover, .note-filing .toolbar-popover { right: auto; left: 0; width: 260px; max-height: 300px; }
+.note-new { min-height: 28px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-size: 12px; font-weight: 650; white-space: nowrap; cursor: pointer; }
+/* The title reads as a heading and is written in place. */
+.note-title { box-sizing: border-box; width: 100%; margin: 12px 0 8px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 21px; font-weight: 700; line-height: 1.3; outline: none; }
+.note-title::placeholder { color: var(--faint); }
+.note-fresh-body { margin: 4px 0 0; padding: 14px 0; border-top: 1px solid var(--border); color: var(--faint); font-size: 14px; cursor: text; outline: none; }
 .note-trashed { display: flex; align-items: center; gap: 8px; margin: 4px 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; font-size: 12px; }
 .note-trashed span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .note-trashed button { margin-left: auto; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
 .notes-meta { align-items: center; }
 .note-filing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
-.note-filing .choice ul { right: auto; left: 0; }
-.notes-meta .choice > button.settings-select { padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 12px; }
-.notes-meta .choice ul button { padding: 6px 10px; color: var(--text); font-size: 13px; }
-.note-label { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 4px 0 9px; border: 1px solid var(--border); border-radius: 13px; color: var(--text); }
-.note-label i { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
-.notes-meta .note-label button { padding: 0 4px; color: var(--muted); font-size: 14px; }
+.note-filing .quick-toolbar { margin-left: -7px; }
+.notes-meta .note-filing .capture-icon-button { padding: 0; color: var(--faint); }
+.notes-meta .note-filing .capture-icon-button:hover, .notes-meta .note-filing .capture-icon-button[aria-expanded="true"] { color: var(--text); }
+.notes-meta .note-filing .toolbar-popover button { padding: 0 9px; color: var(--text); font-size: 12px; }
+.note-filing .capture-chip { display: inline-flex; align-items: center; gap: 4px; padding-right: 4px; }
+.notes-meta .note-filing .capture-chip button { padding: 0 4px; color: inherit; font-size: 14px; line-height: 1; opacity: .6; }
+.notes-meta .note-filing .capture-chip button:hover { opacity: 1; }
 .notes-meta button.note-delete { margin-left: auto; color: var(--danger); }
-/* The button's own words are not a choice. */
-.note-add-label li:first-child { display: none; }

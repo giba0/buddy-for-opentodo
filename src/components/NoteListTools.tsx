@@ -1,61 +1,37 @@
-import { useState, type FormEvent } from "react";
-import { Choice } from "./Choice";
-import type { Named } from "./NoteFiling";
+import { useState } from "react";
+import { suggestionsForToken, type CaptureSuggestion, type CaptureSuggestions } from "./captureSuggestions";
+import { Choices } from "./QuickToolbar";
+import { useDismiss } from "./useDismiss";
 
 /** Above the list: which notes to see, and a new one. */
-export function NoteListTools({ filter, filters, projects, startIn, elsewhere, onFilter, onCreate }: {
+export function NoteListTools({ filter, filters, suggestions, onFilter, onNew }: {
   filter: string;
+  /** `all`, `p:` and a project, or `l:` and a label: only those with notes. */
   filters: [string, string][];
-  projects: readonly Named[];
-  /** The project a new note starts in: the one being filtered. */
-  startIn: string | null;
-  /** Whether a note without a project would land in another workspace. */
-  elsewhere: boolean;
+  suggestions: CaptureSuggestions | null;
   onFilter: (filter: string) => void;
-  /** Resolves to whether the note was created. */
-  onCreate: (title: string, projectId: string | null, key: string) => Promise<boolean>;
+  onNew: () => void;
 }) {
-  const [draft, setDraft] = useState<{ title: string; projectId: string; key: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const create = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!draft || !draft.title.trim() || busy) return;
-    setBusy(true);
-    // The same key if tried again, so that one note is made.
-    if (await onCreate(draft.title.trim(), draft.projectId || null, draft.key)) setDraft(null);
-    setBusy(false);
-  };
+  const [open, setOpen] = useState(false);
+  const root = useDismiss<HTMLDivElement>(open, () => setOpen(false));
+  const known = new Map<string, CaptureSuggestion>(suggestions ? (["project", "label"] as const).flatMap((kind) =>
+    suggestionsForToken({ kind, start: 0, end: 0, query: "" }, suggestions, 100).map((item) => [`${kind[0]}:${item.id}`, item] as [string, CaptureSuggestion])) : []);
+  const items = filters.map(([id, name]) => ({ id, label: known.get(id)?.label ?? name, secondary: known.get(id)?.secondary, color: known.get(id)?.color ?? null, token: "" }));
 
   return (
     <div className="note-tools">
-      <div>
-        <span id="note-filter-label" hidden>Notes shown</span>
-        <Choice labelledBy="note-filter-label" value={filter} options={filters} onChange={onFilter} />
-        <button type="button" className="note-new" aria-expanded={draft !== null} onClick={() => setDraft(draft ? null : { title: "", projectId: startIn ?? "", key: crypto.randomUUID() })}>New note</button>
+      <div className="note-filter" ref={root}>
+        <button type="button" className="note-filter-button" aria-haspopup="true" aria-expanded={open} aria-label="Notes shown" onClick={() => setOpen(!open)}>
+          <span>{filters.find(([id]) => id === filter)?.[1]}</span>
+          <span aria-hidden="true">▾</span>
+        </button>
+        {open && (
+          <div className="toolbar-popover">
+            <Choices items={items} empty="No notes yet." selected={(item) => item.id === filter} onChoose={(item) => { setOpen(false); onFilter(item.id); }} />
+          </div>
+        )}
       </div>
-      {draft && (
-        <form onSubmit={create}>
-          <input
-            autoFocus
-            aria-label="Title of the new note"
-            placeholder="Title"
-            maxLength={500}
-            value={draft.title}
-            onChange={(event) => setDraft({ ...draft, title: event.target.value })}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
-              // Escape leaves the new note, not the page.
-              event.preventDefault();
-              setDraft(null);
-            }}
-          />
-          <span id="note-new-project" hidden>Project of the new note</span>
-          <Choice labelledBy="note-new-project" value={draft.projectId} options={[["", "No project"], ...projects.map((project): [string, string] => [project.id, project.name])]} onChange={(projectId) => setDraft({ ...draft, projectId })} />
-          {elsewhere && !draft.projectId && <p>Without a project, it goes to your default workspace.</p>}
-          <button type="submit" disabled={busy || !draft.title.trim()}>Create</button>
-        </form>
-      )}
+      <button type="button" className="note-new" onClick={onNew}>New note</button>
     </div>
   );
 }

@@ -206,6 +206,7 @@ pub async fn add_note(
     window: WebviewWindow,
     title: String,
     project_id: Option<String>,
+    labels: Vec<String>,
     idempotency_key: String,
 ) -> Result<String, String> {
     desktop::require_task_window(&window)?;
@@ -215,12 +216,31 @@ pub async fn add_note(
         title,
         body: String::new(),
         project_id,
-        label_ids: Vec::new(),
+        label_ids: labels,
         has_attachments: false,
     };
     let created =
         opentodo_api::create_note(&account.server_origin, &token, &note, &idempotency_key).await?;
     Ok(created.id)
+}
+
+#[tauri::command]
+pub async fn rename_note(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+    title: String,
+) -> Result<(), String> {
+    desktop::require_task_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    require_listed(&account.key(), &note_id)?;
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > MAX_TITLE_CHARS {
+        return Err("A note title accepts 1 to 500 characters.".into());
+    }
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let change = json!({ "title": title });
+    opentodo_api::patch_note(&account.server_origin, &token, &note_id, &change).await
 }
 
 #[tauri::command]

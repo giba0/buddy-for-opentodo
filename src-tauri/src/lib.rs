@@ -509,6 +509,7 @@ pub fn run() {
             notes::save_note_drawing,
             notes::add_note,
             notes::file_note,
+            notes::rename_note,
             notes::trash_note,
             notes::restore_note,
             notes::remove_note_drawing,

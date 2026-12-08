@@ -7,8 +7,11 @@ import { MarkdownEditor } from "./LazyMarkdownEditor";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { draftOf, dropDraft, editDraft, isUnsaved, saveDraft, type Saver, type Reader } from "./noteDrafts";
 import { FormattingBar } from "./FormattingBar";
-import { NoteFiling, type Named } from "./NoteFiling";
+import type { CaptureSuggestions } from "./captureSuggestions";
+import { NoteFiling } from "./NoteFiling";
+import { NewNoteDraft, type FreshNote } from "./NewNoteDraft";
 import { NoteListTools } from "./NoteListTools";
+import { NoteTitle } from "./NoteTitle";
 import { drawingName, DRAWING_SUFFIX, filterNotes, internalLink, noteFilters, noteGroups, notesShown, plainPreview, withDrawing, type NoteRow } from "./notesModel";
 import { NotesWeek, type WeekActions } from "./NotesWeek";
 import { MOD_KEY } from "./platform";
@@ -41,8 +44,8 @@ type Props = {
   /** Changes whenever the Planner reads again. */
   stamp: unknown;
   projects: ReadonlySet<string>;
-  projectList: readonly Named[];
-  labelList: readonly Named[];
+  /** The projects and labels of the workspace shown. */
+  suggestions: CaptureSuggestions | null;
   /** The workspace shown, or none to show every note. */
   workspace: string | null;
   inDefault: boolean;
@@ -73,7 +76,7 @@ function localDay(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, projects, projectList, labelList, workspace, inDefault, actions, alert, onMessage, week, onWeek, pinned, onUnsaved, onOpenTask, onOpenProject }, ref) {
+export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, projects, suggestions, workspace, inDefault, actions, alert, onMessage, week, onWeek, pinned, onUnsaved, onOpenTask, onOpenProject }, ref) {
   const [list, setList] = useState<{ notes: NoteRow[]; more: number } | null>(null);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -107,6 +110,14 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
   useEffect(() => void read(), [read, stamp]);
 
   const [filter, setFilter] = useState("all");
+  const projectList = suggestions?.projects ?? [];
+  const labelList = suggestions?.labels ?? [];
+  /** A note being named, not created yet. */
+  const [fresh, setFresh] = useState<FreshNote | null>(null);
+  /** The key of the draft on screen, and of the one being created. */
+  const drafting = useRef<string | null>(null);
+  drafting.current = fresh?.key ?? null;
+  const creating = useRef<string | null>(null);
   /** The note just moved to the Trash, until it is brought back or another action. */
   const [trashed, setTrashed] = useState<{ id: string; title: string } | null>(null);
   const inWorkspace = list ? notesShown(list.notes, projects, workspace, inDefault) : [];
@@ -166,7 +177,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
     return () => clearTimeout(wait);
   }, [current?.id, list === null, readFiles]);
 
-  const unsaved = sketch !== null || (current !== null && isUnsaved(current.id));
+  const unsaved = sketch !== null || Boolean(fresh?.title.trim()) || (current !== null && isUnsaved(current.id));
   useEffect(() => {
     onUnsaved(unsaved);
     void invoke("set_capture_pinned", { pinned: pinned || unsaved }).catch(() => undefined);
@@ -185,21 +196,39 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
     return () => clearTimeout(wait);
   }, [calendar, weekDay, Boolean(week)]);
 
-  const createNote = async (title: string, projectId: string | null, key: string) => {
+  const newNote = () => {
+    setTrashed(null);
+    setEmptyDay(null);
+    // It starts where the filter is looking, so that it stays in the list.
+    const id = filter.slice(2);
+    setFresh({ title: "", projectId: filter.startsWith("p:") ? id : null, labels: filter.startsWith("l:") ? [id] : [], key: crypto.randomUUID() });
+  };
+
+  const createNote = async (draft: FreshNote) => {
+    if (creating.current === draft.key) return;
+    creating.current = draft.key;
     try {
-      const id = await invoke<string>("add_note", { title, projectId, idempotencyKey: key });
-      // The new note must be in the list shown.
-      setFilter(projectId && filter === `p:${projectId}` ? filter : "all");
-      setTrashed(null);
+      const id = await invoke<string>("add_note", { title: draft.title.trim(), projectId: draft.projectId, labels: draft.labels, idempotencyKey: draft.key });
       await read();
-      setEmptyDay(null);
-      setSelected(id);
+      // Another note chosen meanwhile stays on screen.
+      if (drafting.current !== draft.key) return;
+      if (!filterNotes([{ ...draft, id } as unknown as NoteRow], filter).length) setFilter("all");
+      select(id);
       chooseMode("edit", true);
-      return true;
     } catch (reason) {
       onMessage(String(reason), true);
-      return false;
+    } finally {
+      creating.current = null;
     }
+  };
+
+  const rename = (id: string, title: string) => {
+    void invoke("rename_note", { noteId: id, title })
+      .then(() => {
+        setNote((open) => (open?.id === id ? { ...open, title } : open));
+        setList((all) => all && { ...all, notes: all.notes.map((item) => (item.id === id ? { ...item, title } : item)) });
+      })
+      .catch((reason) => onMessage(String(reason), true));
   };
 
   const fileAs = (id: string, projectId: string | null, labels: string[]) => {
@@ -239,6 +268,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
   };
 
   const select = (id: string) => {
+    setFresh(null);
     setEmptyDay(null);
     setSelected(id);
     reading.current?.scrollTo(0, 0);
@@ -409,11 +439,9 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
             <NoteListTools
               filter={filter}
               filters={noteFilters(inWorkspace, projectList, labelList, filter)}
-              projects={projectList}
-              startIn={filter.startsWith("p:") ? filter.slice(2) : null}
-              elsewhere={workspace !== null && !inDefault}
+              suggestions={suggestions}
               onFilter={setFilter}
-              onCreate={createNote}
+              onNew={newNote}
             />
             {trashed && (
               <p className="note-trashed" role="status">
@@ -439,14 +467,25 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
             </div>
             <article className="notes-reading" ref={reading} aria-label="Note">
               {problem && <p className="planner-error" role="alert">{problem}</p>}
-              {emptyDay && (
+              {fresh && (
+                <NewNoteDraft
+                  key={fresh.key}
+                  draft={fresh}
+                  suggestions={suggestions}
+                  elsewhere={workspace !== null && !inDefault}
+                  onChange={setFresh}
+                  onCreate={() => void createNote(fresh)}
+                  onDiscard={() => setFresh(null)}
+                />
+              )}
+              {emptyDay && !fresh && (
                 <div className="tray-empty">
                   <strong>No daily note for {dayLabel(emptyDay, { weekday: "long", month: "long", day: "numeric" })}</strong>
                   <p>OpenTodo writes it, with your template, when you start typing.</p>
                   <button type="button" onClick={() => writeDay(emptyDay)}>Write it in OpenTodo (Enter)</button>
                 </div>
               )}
-              {shown && !emptyDay && (
+              {shown && !emptyDay && !fresh && (
                 <>
                   <div className="notes-bar">
                     <div className="notes-modes" role="group" aria-label="View">
@@ -457,9 +496,9 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
                     <button type="button" className="notes-draw" disabled={!writable} onClick={() => void openDrawing(shown.id, null)}>New drawing</button>
                     <span role="status" title={unsaved ? `${MOD_KEY}S saves` : undefined}>{unsaved ? "Not saved" : ""}</span>
                   </div>
-                  <h2>{shown.title || "Untitled"}</h2>
+                  <NoteTitle key={shown.id} value={shown.title} onCommit={(title) => rename(shown.id, title)} />
                   <div className="notes-meta">
-                    {current && <NoteFiling note={current} projects={projectList} labels={labelList} onChange={(projectId, labels) => fileAs(current.id, projectId, labels)} />}
+                    {current && <NoteFiling note={current} suggestions={suggestions} onChange={(projectId, labels) => fileAs(current.id, projectId, labels)} />}
                     <button type="button" onClick={openInWeb}>Open in OpenTodo ({MOD_KEY}O)</button>
                     {current && <button type="button" className="note-delete" onClick={() => void trash(current)}>Delete</button>}
                   </div>

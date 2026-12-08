@@ -70,7 +70,7 @@ Headings, lists, check lists, quotes, rules, bold, italic, code, tables, and att
 
 While writing, the bar above the text holds as many choices as fit, with the others under **More**, and the **/** menu offers them all: lists, a check list, headings, a table, a quote, a callout, a code block, a divider, a link, bold, italic, strikethrough, highlight, code, a footnote, today's date, and a drawing. Type **/** at the start of a line or after a space and keep typing to narrow the menu. **⌘ B**, **⌘ I**, and **⌘ K** (**Ctrl** on Windows and Linux) make bold, italic, and a link.
 
-Above the list, **New note** creates one from a title, and the filter beside it shows the notes of one project or label. Under a note's title you choose its project and add or remove labels; OpenTodo does not move a note between projects shared differently. **Delete** moves the note to the OpenTodo Trash, and **Undo** brings it back.
+Above the list, **New note** opens a blank note with the cursor in its title; **Enter** creates it and moves to the text. The filter beside the button shows the notes of one project or label. A title is changed by writing in it, and under it you choose the project and add or remove labels; OpenTodo does not move a note between projects shared differently. **Delete** moves the note to the OpenTodo Trash, and **Undo** brings it back.
 
 ### Drawings
 

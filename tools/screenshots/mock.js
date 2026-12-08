@@ -254,7 +254,7 @@ window.__TAURI_INTERNALS__ = {
       case "time_format": return "24h";
       case "habit_board": return habitBoard();
       case "list_notes": return { more: 0, notes: demoNotes().map(({ text, ...note }) => ({ ...note, excerpt: text })) };
-      case "file_note": case "trash_note": case "restore_note": return null;
+      case "file_note": case "rename_note": case "trash_note": case "restore_note": return null;
       case "add_note": return "n1";
       case "read_note": return { ...demoNotes().find((note) => note.id === args.noteId), version: "1:demo", locked: null };
       case "save_note": return { applied: true, version: "2:demo" };

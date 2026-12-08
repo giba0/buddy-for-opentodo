@@ -1,38 +1,55 @@
-import { Choice } from "./Choice";
+import { useState } from "react";
+import { suggestionsForToken, type CaptureSuggestions } from "./captureSuggestions";
 import type { NoteRow } from "./notesModel";
+import { QuickToolbar, type ToolbarMenu } from "./QuickToolbar";
+import { useDismiss } from "./useDismiss";
 
-export type Named = { id: string; name: string; color?: string | null };
+const all = (kind: "project" | "label", suggestions: CaptureSuggestions) => suggestionsForToken({ kind, start: 0, end: 0, query: "" }, suggestions, 100);
 
-/** A note's project and labels, changed in place. */
-export function NoteFiling({ note, projects, labels, onChange }: {
-  note: NoteRow;
-  projects: readonly Named[];
-  labels: readonly Named[];
+/** A note's project and labels, chosen and shown as in Quick Add. */
+export function NoteFiling({ note, suggestions, onChange }: {
+  note: Pick<NoteRow, "projectId" | "labels">;
+  suggestions: CaptureSuggestions | null;
   onChange: (projectId: string | null, labels: string[]) => void;
 }) {
-  const options: [string, string][] = [["", "No project"], ...projects.map((project): [string, string] => [project.id, project.name])];
-  if (note.projectId && !projects.some((project) => project.id === note.projectId)) options.push([note.projectId, "Another project"]);
-  const free = labels.filter((label) => !note.labels.includes(label.id));
+  const [open, setOpen] = useState<ToolbarMenu | null>(null);
+  const root = useDismiss<HTMLDivElement>(open !== null, () => setOpen(null));
+  const projects = suggestions ? all("project", suggestions) : [];
+  const labels = suggestions ? all("label", suggestions) : [];
+  const project = projects.find((item) => item.id === note.projectId);
+  const without = (id: string) => note.labels.filter((item) => item !== id);
+
   return (
-    <div className="note-filing">
-      <span id="note-project-label" hidden>Project of this note</span>
-      <Choice labelledBy="note-project-label" value={note.projectId ?? ""} options={options} onChange={(id) => onChange(id || null, note.labels)} />
+    <div className="note-filing" ref={root}>
+      <QuickToolbar
+        only={["project", "label"]}
+        open={open}
+        disabled={suggestions === null}
+        projects={[{ id: "", label: "No project", token: "", color: null }, ...projects]}
+        labels={labels}
+        isLabelSelected={(label) => note.labels.includes(label.id)}
+        onOpen={setOpen}
+        onProject={(chosen) => {
+          setOpen(null);
+          onChange(chosen.id || null, note.labels);
+        }}
+        onLabel={(label) => onChange(note.projectId, note.labels.includes(label.id) ? without(label.id) : [...note.labels, label.id])}
+      />
+      {note.projectId && (
+        <span className="capture-chip" data-hue="slate">
+          #{project?.label ?? "Another project"}
+          <button type="button" aria-label="Remove the project" onClick={() => onChange(null, note.labels)}>×</button>
+        </span>
+      )}
       {note.labels.map((id) => {
-        const label = labels.find((item) => item.id === id);
+        const name = labels.find((item) => item.id === id)?.label ?? "label";
         return (
-          <span className="note-label" key={id}>
-            <i style={{ background: label?.color ?? undefined }} aria-hidden="true" />
-            {label?.name ?? "Label"}
-            <button type="button" aria-label={`Remove label ${label?.name ?? ""}`} onClick={() => onChange(note.projectId, note.labels.filter((item) => item !== id))}>×</button>
+          <span className="capture-chip" data-hue="cyan" key={id}>
+            @{name}
+            <button type="button" aria-label={`Remove label ${name}`} onClick={() => onChange(note.projectId, without(id))}>×</button>
           </span>
         );
       })}
-      {free.length > 0 && (
-        <div className="note-add-label">
-          <span id="note-label-add" hidden>Add a label to this note</span>
-          <Choice labelledBy="note-label-add" value="" options={[["", "+ Label"], ...free.map((label): [string, string] => [label.id, label.name])]} onChange={(id) => { if (id) onChange(note.projectId, [...note.labels, id]); }} />
-        </div>
-      )}
     </div>
   );
 }
