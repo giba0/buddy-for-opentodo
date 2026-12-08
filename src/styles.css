@@ -1096,3 +1096,5 @@ html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .
 .close-question p { margin-bottom: 8px; color: var(--muted); font-size: 13px; }
 .close-question button { padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
 .close-question .close-discard { border-color: var(--danger); color: var(--danger); }
+
+.help-actions { flex-wrap: wrap; justify-content: flex-end; }

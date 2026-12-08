@@ -10,7 +10,7 @@ use std::{
 };
 
 use crate::{
-    installed_app, planner, planner_window, reminders, search, timer, tray_panel, tray_tasks,
+    help, installed_app, planner, planner_window, reminders, search, timer, tray_panel, tray_tasks,
     updates,
 };
 use opentodo_core::ServerOrigin;
@@ -414,6 +414,13 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     let open_item = MenuItem::with_id(app, "open-pwa", "Open OpenTodo", true, None::<&str>)?;
     let settings_item =
         MenuItem::with_id(app, "desktop-settings", "Settings…", true, None::<&str>)?;
+    let report_item = MenuItem::with_id(
+        app,
+        "report-problem",
+        "Report a Problem…",
+        true,
+        None::<&str>,
+    )?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit Buddy", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
@@ -425,6 +432,7 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
             &open_item,
             &before_settings,
             &settings_item,
+            &report_item,
             &before_quit,
             &quit_item,
         ],
@@ -468,6 +476,11 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         "open-pwa" => open_pwa_home_from_tray(app),
         "desktop-settings" => show_page(app, Page::Settings),
         "quit" => planner_window::quit(app),
+        "report-problem" => {
+            if let Err(error) = help::open(help::Topic::Problem) {
+                eprintln!("{error}");
+            }
+        }
         "tray-tasks" => tray_panel::show(app),
         "planner" => show_page(app, Page::Planner),
         updates::MENU_ID => {
