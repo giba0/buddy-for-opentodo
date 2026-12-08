@@ -6,7 +6,7 @@ Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. I
 
 ### As its own window
 
-In **Settings**, **Open the Planner as → Window** gives the Planner an ordinary window: minimise it, maximise it, resize it, and leave it open beside other programs, which is the better choice for writing notes and drawing. It does not stay on top or close when you click elsewhere. **q**, search, and Settings still open the floating window over it, and **Esc** does not leave the Planner. With this choice, the window also opens when Buddy starts and, on macOS, when you click its icon in the Dock or open the app again. On Windows and Linux, open it from the tray menu while Buddy is running.
+In **Settings**, **Open the Planner as → Window** gives the Planner an ordinary window: minimise it, maximise it, resize it, and leave it open beside other programs, which is the better choice for writing notes and drawing. It does not stay on top or close when you click elsewhere. **q**, search, and Settings still open the floating window over it, and **Esc** does not leave the Planner. With this choice, the window also opens when Buddy starts and when you open Buddy again while it is running, for example from its icon in the Dock, the Start menu, or the applications list.
 
 Buddy remembers the window's size and place. Closing it with a drawing or text not yet saved asks first, and so do **Quit** in the tray menu and **⌘Q**; logging out or shutting down the computer does not wait for the question.
 
