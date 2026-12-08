@@ -2,20 +2,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { linkMarkdown, linkTrigger } from "../src/components/linkModel.ts";
 
-test("[[ finds everything and && only tasks", () => {
-  assert.deepEqual(linkTrigger("See [[pla"), { from: 4, query: "pla", tasksOnly: false });
-  assert.deepEqual(linkTrigger("&&call the"), { from: 0, query: "call the", tasksOnly: true });
-  assert.deepEqual(linkTrigger("do &&"), { from: 3, query: "", tasksOnly: true });
+test("[[ takes what is typed after it", () => {
+  assert.deepEqual(linkTrigger("See [[pla"), { from: 4, query: "pla" });
+  assert.deepEqual(linkTrigger("[["), { from: 0, query: "" });
 });
 
-test("a space may come before the name", () => {
-  assert.deepEqual(linkTrigger("do && call"), { from: 3, query: " call", tasksOnly: true });
-});
-
-test("a lone space, glued text, or a finished link is not a trigger", () => {
-  assert.equal(linkTrigger("a && "), null);
-  assert.equal(linkTrigger("a&&b"), null);
+test("a finished link or other text is not a trigger", () => {
   assert.equal(linkTrigger("[[done]] after"), null);
+  assert.equal(linkTrigger("a && b"), null);
 });
 
 test("a title cannot break the link", () => {

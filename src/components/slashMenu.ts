@@ -9,10 +9,12 @@ import { COMMANDS, formatting, today } from "./markdownCommands";
 /** Something only the page around the editor can do, such as a drawing. */
 export type SlashAction = { name: string; icon: "drawing"; run: () => void };
 
-/** What `[[` and `&&` can link to, or null where links are not offered. */
-export type LinkFinder = (query: string, tasksOnly: boolean) => Promise<LinkTarget[]>;
+/** What `[[` can link to. */
+export type LinkFinder = (query: string) => Promise<LinkTarget[]>;
 
-const KINDS = { note: "Note", task: "Task", project: "Project" } as const;
+// The groups, in the order of the general search.
+const SECTIONS = { task: { name: "Tasks", rank: 0 }, note: { name: "Notes", rank: 1 }, project: { name: "Projects", rank: 2 } } as const;
+type LinkOption = Completion & { target?: LinkTarget };
 
 function links(finder: () => LinkFinder | undefined) {
   return async (context: CompletionContext): Promise<CompletionResult | null> => {
@@ -20,15 +22,17 @@ function links(finder: () => LinkFinder | undefined) {
     const line = context.state.doc.lineAt(context.pos);
     const trigger = linkTrigger(context.state.sliceDoc(line.from, context.pos));
     if (!find || !trigger || context.state.readOnly || inCode(context, line.from + trigger.from)) return null;
-    const targets = await find(trigger.query, trigger.tasksOnly).catch(() => []);
+    const targets = await find(trigger.query).catch(() => []);
     if (context.aborted) return null;
     return {
       from: line.from + trigger.from + 2,
       filter: false,
-      options: targets.map((target) => ({
+      options: targets.map((target): LinkOption => ({
         label: target.title || "Untitled",
-        detail: target.detail ?? KINDS[target.kind],
+        detail: target.detail,
         type: target.kind,
+        section: SECTIONS[target.kind],
+        target,
         apply: (view: EditorView, _completion: Completion, from: number, to: number) => {
           const insert = linkMarkdown(target);
           // The trigger goes too, and a `]]` typed ahead of time.
@@ -77,6 +81,16 @@ function source(actions: () => SlashAction[]) {
   };
 }
 
+/** A dot for a task or a project, as the search draws them. */
+function dot(target: LinkTarget): HTMLElement {
+  const mark = document.createElement("i");
+  mark.className = "link-dot";
+  mark.setAttribute("aria-hidden", "true");
+  if (target.hue) mark.dataset.hue = target.hue;
+  if (target.color?.startsWith("#")) mark.style.background = target.color;
+  return mark;
+}
+
 function tile(id: keyof typeof ICONS): HTMLElement {
   const box = document.createElement("span");
   box.className = "command-tile";
@@ -98,10 +112,15 @@ export function slashMenu(actions: () => SlashAction[], finder: () => LinkFinder
       icons: false,
       maxRenderedOptions: 40,
       tooltipClass: () => "slash-menu",
-      // A link's kind is a word, not Markdown to type.
-      optionClass: (completion) => (completion.type! in KINDS ? "link-option" : ""),
+      optionClass: (completion) => ((completion as LinkOption).target ? "link-option" : ""),
       // The icon, before the name.
-      addToOptions: [{ position: 20, render: (completion) => tile(completion.type as keyof typeof ICONS) }],
+      addToOptions: [{
+        position: 20,
+        render: (completion) => {
+          const { target } = completion as LinkOption;
+          return target && target.kind !== "note" ? dot(target) : tile(completion.type as keyof typeof ICONS);
+        },
+      }],
     }),
     // Outside the editor's box, which would cut the menu off.
     tooltips({ position: "fixed", parent: document.body }),
