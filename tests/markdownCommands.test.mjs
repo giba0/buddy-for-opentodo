@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { markdownLanguage } from "@codemirror/lang-markdown";
+import { LanguageSupport } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
+import { fitting, GROUPS } from "../src/components/formattingLayout.ts";
 import { COMMANDS, formatting } from "../src/components/markdownCommands.ts";
 
 const run = (doc, id, from = doc.length, to = from) => {
-  const state = EditorState.create({ doc, selection: { anchor: from, head: to } });
+  const state = EditorState.create({ doc, selection: { anchor: from, head: to }, extensions: [new LanguageSupport(markdownLanguage)] });
   const next = state.update(formatting(state, id, "2026-12-08")).state;
   const { from: start, to: end } = next.selection.main;
   return [next.doc.toString(), next.sliceDoc(start, end)];
@@ -35,4 +38,20 @@ test("numbers footnotes and writes the date", () => {
 
 test("every choice writes something", () => {
   for (const { id } of COMMANDS) assert.notEqual(run("word", id, 0, 4)[0], "word", id);
+});
+
+test("never splits a table or a code block", () => {
+  const table = "| Column | Column |\n| --- | --- |\n|  |  |";
+  assert.equal(run(table, "table", 2, 8)[0], `${table}\n\n| Column | Column |\n| --- | --- |\n|  |  |\n`);
+  assert.equal(run(table, "h1", 2)[0], table);
+  assert.equal(run("```\ncode\n```", "divider", 5)[0], "```\ncode\n```\n\n---\n\n");
+});
+
+test("shows as many choices as fit, and all of them in the order's groups", () => {
+  const all = GROUPS.flat();
+  assert.deepEqual([...all].sort(), COMMANDS.map((command) => command.id).sort());
+  assert.equal(fitting(1200).size, COMMANDS.length);
+  const narrow = fitting(314);
+  assert.ok(narrow.size >= 6 && narrow.size < all.length && narrow.has("bold"));
+  assert.ok(fitting(450).size > narrow.size);
 });

@@ -1,3 +1,4 @@
+import { syntaxTree } from "@codemirror/language";
 import { EditorSelection, type EditorState, type TransactionSpec } from "@codemirror/state";
 
 /** What the formatting bar and the `/` menu can write. The note stays plain Markdown. */
@@ -83,13 +84,26 @@ function prefix(state: EditorState, mark: string, from: number, to: number): Tra
   return { changes, selection: state.selection.map(changes, 1) };
 }
 
+/** Where the table or code block holding a position ends, if it is in one. */
+function enclosing(state: EditorState, position: number): { name: string; to: number } | null {
+  for (const side of [-1, 1] as const) {
+    for (let node: ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]> | null = syntaxTree(state).resolveInner(position, side); node; node = node.parent) {
+      if (node.name === "Table" || node.name === "FencedCode") return { name: node.name, to: state.doc.lineAt(node.to).to };
+    }
+  }
+  return null;
+}
+
 export function formatting(state: EditorState, id: CommandId, day: string, from = state.selection.main.from, to = state.selection.main.to): TransactionSpec {
   const wrapped = WRAPS[id];
   if (wrapped) return wrap(state, wrapped, from, to);
+  const inside = enclosing(state, from);
   const mark = PREFIXES[id];
-  if (mark) return prefix(state, mark, from, to);
+  // A mark at the start of a row would break the table.
+  if (mark) return inside?.name === "Table" ? {} : prefix(state, mark, from, to);
   const template = BLOCKS[id];
-  if (template) return block(state, template, from, to);
+  // A block goes after the table or code block, never in the middle of it.
+  if (template) return inside ? block(state, template, inside.to, inside.to) : block(state, template, from, to);
   const selected = state.sliceDoc(from, to);
   if (id === "link") {
     const text = selected || "link";
