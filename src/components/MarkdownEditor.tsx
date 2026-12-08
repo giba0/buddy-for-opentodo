@@ -1,3 +1,4 @@
+import { completionStatus } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
 import { HighlightStyle, LanguageSupport, syntaxHighlighting } from "@codemirror/language";
@@ -6,7 +7,9 @@ import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from "react";
 import { linkAt, livePreview, redraw, type ImageResolver } from "./livePreview";
+import { formatting, today, type CommandId } from "./markdownCommands";
 import { previewTables } from "./previewTables";
+import { slashMenu, type SlashAction } from "./slashMenu";
 
 const highlightStyle = HighlightStyle.define([
   { tag: tags.heading1, fontSize: "1.35em", fontWeight: "700" },
@@ -26,6 +29,8 @@ const fromValue = Annotation.define<boolean>();
 
 export type MarkdownEditorHandle = {
   focus: () => void;
+  /** Writes the Markdown of a formatting choice at the selection. */
+  format: (id: CommandId) => void;
   /** Places a block, such as a picture, on its own line at the cursor. */
   insertLine: (text: string) => void;
   /** Deletes every occurrence of a block previously inserted. */
@@ -55,19 +60,28 @@ type MarkdownEditorProps = {
   onBlur?: () => void;
   /** Called for a stored picture clicked in text that is only read. */
   onOpenPicture?: (id: string) => void;
+  /** Keys for bold, italic, and links, as on the web. */
+  shortcuts?: boolean;
+  /** Added to the `/` menu. */
+  actions?: SlashAction[];
 };
 
-export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave, label = "Note body", onEmptyBackspace, autoFocus = true, onOpenLink, pictures = 0, source = false, follow = false, onEscape, onBlur, onOpenPicture }: MarkdownEditorProps) {
+export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave, label = "Note body", onEmptyBackspace, autoFocus = true, onOpenLink, pictures = 0, source = false, follow = false, onEscape, onBlur, onOpenPicture, shortcuts = false, actions = [] }: MarkdownEditorProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editable = useRef(new Compartment());
-  const callbacks = useRef({ onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur, onOpenPicture });
-  callbacks.current = { onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur, onOpenPicture };
+  const callbacks = useRef({ onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur, onOpenPicture, actions });
+  callbacks.current = { onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur, onOpenPicture, actions };
 
   // The editor owns the text after it mounts; the parent only mirrors it.
   useEffect(() => {
     const save = (openAfterSave: boolean) => () => {
       callbacks.current.onSave(openAfterSave);
+      return true;
+    };
+    const format = (id: CommandId) => (editor: EditorView) => {
+      if (editor.state.readOnly) return false;
+      editor.dispatch(formatting(editor.state, id, today()));
       return true;
     };
     const view = new EditorView({
@@ -82,7 +96,8 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
             {
               key: "Escape",
               run: (editor) => {
-                if (!callbacks.current.onEscape) return false;
+                // Escape first closes the `/` menu.
+                if (!callbacks.current.onEscape || completionStatus(editor.state)) return false;
                 editor.contentDOM.blur();
                 callbacks.current.onEscape();
                 return true;
@@ -98,6 +113,8 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
               },
             },
           ])),
+          shortcuts ? Prec.high(keymap.of([{ key: "Mod-b", run: format("bold") }, { key: "Mod-i", run: format("italic") }, { key: "Mod-k", run: format("link") }])) : [],
+          slashMenu(() => callbacks.current.actions),
           history(),
           keymap.of([...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
           // The language alone leaves out the HTML, CSS and JavaScript grammars that markdown() bundles.
@@ -115,8 +132,9 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
                 callbacks.current.onOpenPicture?.(picture);
                 return true;
               }
-              const shown = (event.target as HTMLElement).closest(".cm-preview-link");
-              const link = shown && linkAt(editor.state, editor.posAtDOM(shown));
+              const shown = (event.target as HTMLElement).closest<HTMLElement>(".cm-preview-link");
+              // A link in a drawn table carries its own address.
+              const link = shown && (shown.dataset.link ?? linkAt(editor.state, editor.posAtDOM(shown)));
               if (!link) return false;
               callbacks.current.onOpenLink?.(link);
               return true;
@@ -135,6 +153,10 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
     viewRef.current = view;
     handle.current = {
       focus: () => view.focus(),
+      format: (id) => {
+        format(id)(view);
+        view.focus();
+      },
       insertLine: (text) => {
         const { from, to } = view.state.selection.main;
         const before = from > 0 && view.state.sliceDoc(from - 1, from) !== "\n" ? "\n" : "";

@@ -4,7 +4,7 @@ import { markdownLanguage } from "@codemirror/lang-markdown";
 import { LanguageSupport } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { previewMarks } from "../src/components/livePreview.ts";
-import { tableRows } from "../src/components/previewTables.ts";
+import { cellPieces, tableRows, tables } from "../src/components/previewTables.ts";
 
 const marks = (doc, type) => {
   const state = EditorState.create({ doc, extensions: [new LanguageSupport(markdownLanguage), EditorState.readOnly.of(true)] });
@@ -31,6 +31,20 @@ test("draws a callout, also as the web writes it back", () => {
   assert.deepEqual(marks("> plain", "callout"), []);
 });
 
-test("reads the cells of a table as text", () => {
-  assert.deepEqual(tableRows("| **A** | B \\| b |\n| --- | --- |\n| [x](https://example.com) |  |"), [["A", "B | b"], ["x", ""]]);
+test("reads the cells of a table", () => {
+  assert.deepEqual(tableRows("| **A** | B \\| b |\n| --- | --- |\n| [x](https://example.com) |  |"), [["**A**", "B \\| b"], ["[x](https://example.com)", ""]]);
+});
+
+test("keeps the simple formatting of a cell as data", () => {
+  assert.deepEqual(cellPieces("a **b** _c_ `d` [e](?task=1) f\\|g"), [
+    { text: "a " }, { text: "b", style: "strong" }, { text: " " }, { text: "c", style: "em" }, { text: " " },
+    { text: "d", style: "code" }, { text: " " }, { text: "e", link: "?task=1" }, { text: " f|g" },
+  ]);
+  assert.deepEqual(cellPieces("snake_case_name"), [{ text: "snake_case_name" }]);
+});
+
+test("finds the tables to draw, but not inside code or quotes", () => {
+  const found = (doc) => tables(EditorState.create({ doc, extensions: [new LanguageSupport(markdownLanguage)] })).map((table) => table.source);
+  assert.deepEqual(found("| A |\n| - |\n| 1 |"), ["| A |\n| - |\n| 1 |"]);
+  assert.deepEqual(found("```\n| A |\n| - |\n```\n\n> | A |\n> | - |"), []);
 });

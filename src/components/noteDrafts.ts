@@ -2,6 +2,9 @@
 export type Saved = { text: string; version: string | null };
 export type Saver = (id: string, text: string, version: string) => Promise<{ applied: boolean; version: string | null }>;
 
+/** The note as the server holds it now. */
+export type Reader = (id: string) => Promise<Saved>;
+
 export type NoteDraft = {
   body: string;
   /** The saved text the body started from, and the version that guards replacing it. */
@@ -40,7 +43,7 @@ export function editDraft(id: string, note: { text: string; version: string }, b
 }
 
 /** Writes what is unsaved, one write after another. Resolves to what was saved, if anything. */
-export function saveDraft(id: string, save: Saver): Promise<Saved | null> {
+export function saveDraft(id: string, save: Saver, read: Reader): Promise<Saved | null> {
   const draft = drafts.get(id);
   if (!draft) return Promise.resolve(null);
   draft.queue = draft.queue.then(async () => {
@@ -51,7 +54,13 @@ export function saveDraft(id: string, save: Saver): Promise<Saved | null> {
       return null;
     }
     try {
-      const result = await save(id, sent, draft.version);
+      let result = await save(id, sent, draft.version);
+      if (!result.applied) {
+        // The version can change while the text does not. Only a different text is someone's work.
+        const now = await read(id);
+        if (now.text === sent) result = { applied: true, version: now.version };
+        else if (now.text === draft.base && now.version) result = await save(id, sent, now.version);
+      }
       if (!result.applied) {
         draft.problem = CHANGED_ELSEWHERE;
         return null;

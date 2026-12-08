@@ -589,6 +589,7 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .notes-reading .note-editor { height: auto; }
 .notes-reading .note-editor .cm-content { padding: 0; }
 .notes-bar { display: flex; align-items: center; gap: 12px; margin: -8px 0 14px; color: var(--muted); font-size: 11.5px; }
+.notes-bar button, .notes-bar [role="status"] { white-space: nowrap; }
 .notes-modes { display: flex; padding: 2px; border: 1px solid var(--border); border-radius: 9px; }
 .notes-modes button { padding: 3px 12px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
 .notes-modes button[aria-pressed="true"] { background: color-mix(in oklab, var(--accent) 14%, var(--surface)); color: var(--accent); font-weight: 650; }
@@ -708,7 +709,9 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .planner-timer > button:last-child { display: grid; width: 26px; height: 26px; flex: 0 0 26px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--accent); }
 .planner-timer > button:last-child i { width: 9px; height: 9px; border-radius: 2px; background: #fff; }
 .planner-error { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 9px; background: var(--error-bg); color: var(--error-text); font-size: 12.5px; }
-.planner-error button { border: 0; background: transparent; color: inherit; font-weight: 700; }
+.planner-error button { border: 0; background: transparent; color: inherit; font-weight: 700; white-space: nowrap; }
+/* A long explanation takes its own line, with the actions under it. */
+.notes-reading .planner-error { flex-wrap: wrap; justify-content: flex-start; row-gap: 6px; }
 .planner-loading { padding: 12px; color: var(--muted); font-size: 12.5px; text-align: center; }
 .planner-empty { padding-top: 90px; }
 .plan-group { margin-bottom: 10px; }
@@ -1115,3 +1118,29 @@ html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .
 .whats-new-dots { display: flex; gap: 8px; }
 .whats-new-dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: var(--border); }
 .whats-new-dots button[aria-current] { background: var(--accent-strong); }
+
+/* Notes: the formatting bar and the `/` menu. */
+.notes-formatting { position: sticky; top: 0; z-index: 5; margin: 0 0 14px; padding: 4px 0; background: var(--surface); }
+.formatting-bar { display: inline-flex; align-items: center; max-width: 100%; padding: 3px; border: 1px solid var(--border); border-radius: 10px; white-space: nowrap; }
+.formatting-group { display: flex; gap: 1px; }
+.formatting-group + .formatting-group { margin-left: 5px; padding-left: 5px; border-left: 1px solid var(--border); }
+.notes-formatting button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.formatting-bar button:hover, .formatting-bar button[aria-expanded="true"] { background: color-mix(in oklab, var(--accent) 12%, var(--surface)); color: var(--accent); }
+.notes-formatting svg { width: 16px; height: 16px; }
+.notes-formatting b { font-size: 11.5px; font-weight: 750; }
+.notes-formatting .formatting-more svg { stroke-width: 2.6; }
+/* Unsaved text is a dot, which fits the narrowest column; its words stay for screen readers. */
+.notes-bar [role="status"]:not(:empty) { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; overflow: hidden; background: #d97706; font-size: 0; }
+.notes-formatting .formatting-menu { position: absolute; top: calc(100% + 4px); right: 0; z-index: 20; width: 250px; max-height: 320px; overflow-y: auto; padding: 5px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 12px 32px rgb(0 0 0 / .18); }
+.notes-formatting .formatting-menu button, .slash-menu.cm-tooltip-autocomplete > ul > li { display: flex; align-items: center; gap: 10px; width: 100%; height: 38px; padding: 0 10px 0 6px; border-radius: 8px; color: var(--text); font-size: 13px; font-weight: 500; text-align: left; }
+.formatting-menu kbd, .slash-menu .cm-completionDetail { margin-left: auto; border: 0; background: none; box-shadow: none; color: var(--faint); font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; font-style: normal; }
+.command-tile { display: grid; flex: 0 0 auto; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: color-mix(in oklab, var(--text) 6%, var(--surface)); color: var(--text); }
+.command-tile svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.command-tile b { font-size: 11px; font-weight: 750; }
+.slash-menu.cm-tooltip.cm-tooltip-autocomplete { z-index: 90; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); box-shadow: 0 12px 32px rgb(0 0 0 / .18); overflow: hidden; }
+.slash-menu.cm-tooltip.cm-tooltip-autocomplete > ul { width: 270px; max-width: 270px; max-height: 320px; padding: 5px; font-family: inherit !important; }
+.slash-menu.cm-tooltip-autocomplete > ul > li { box-sizing: border-box; line-height: 1; }
+.slash-menu.cm-tooltip-autocomplete > ul > li[aria-selected], .notes-formatting .formatting-menu button:hover { background: color-mix(in oklab, var(--accent) 13%, var(--surface)); color: var(--text); }
+.slash-menu .cm-completionMatchedText { text-decoration: none; color: var(--accent); }
+.slash-menu li[aria-selected] .command-tile { background: var(--surface); }
+.cm-preview-table-block { overflow-x: auto; padding: 4px 0; }
