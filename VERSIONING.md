@@ -26,6 +26,14 @@ Use the root Cargo workspace package version as the canonical product version. I
 
 Upstream API versions are independent of the product version. Document supported upgrade paths, backup/recovery behavior, and whether downgrade is safe. Never imply that an executable rollback reverses a database migration.
 
+## Planning and schedule
+
+- Releases go out on **Wednesdays**, as a rule. A week with nothing worth releasing has no release. Choose another day only when you can still react to a problem in the two days after it.
+- Each version has a **milestone** named after it, such as `0.10.0`. Put on it the pull requests and issues meant for that version, and keep the next version's milestone for what waits.
+- A release is whatever `main` holds when it is tagged. Merge only what belongs to the current milestone; other pull requests stay open until it is released.
+- Monday and Tuesday are for testing what was merged and preparing the changelog and **What's new**. Close the milestone once the release is marked latest, and move anything unfinished to the next one.
+- A **hotfix** can be released on any day as the next PATCH version. Tag it from `main` when `main` holds nothing unfinished. Otherwise branch from the released tag, apply only the fix, tag it there, and bring the fix back to `main`.
+
 ## Release procedure
 
 1. Review compatibility and select the version from the actual changes.
