@@ -1171,7 +1171,13 @@ html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .
 .notes-meta .note-filing .capture-chip button:hover { opacity: 1; }
 .notes-meta button.note-delete { margin-left: auto; color: var(--danger); }
 
-.slash-menu .link-option .cm-completionDetail { font-family: inherit; }
+.slash-menu.cm-tooltip.cm-tooltip-autocomplete > ul:has(.link-option) { width: min(440px, 92vw); max-width: min(440px, 92vw); max-height: 360px; }
+.slash-menu.cm-tooltip-autocomplete > ul > li.link-option { height: 32px; }
+.slash-menu.cm-tooltip-autocomplete > ul > completion-section { display: block; padding: 8px 10px 3px; border: 0 !important; color: var(--muted); font-size: 11px; font-weight: 650; opacity: 1; }
+.slash-menu .link-option .cm-completionLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slash-menu .link-option .cm-completionDetail { flex: 0 0 auto; max-width: 38%; overflow: hidden; color: var(--muted); font-family: inherit; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.slash-menu .link-option .link-dot { flex: 0 0 9px; height: 9px; margin: 0 3px; border-radius: 50%; background: var(--hue, var(--faint)); }
+.slash-menu .link-option .command-tile { width: 15px; height: 15px; background: none; color: var(--muted); }
 
 /* The notes that link to a task. */
 .task-notes { padding: 8px 8px 8px; border-top: 1px solid var(--border); }
