@@ -211,7 +211,7 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
     });
   }
 
-  function openHelp(topic: "problem" | "idea" | "guide") {
+  function openHelp(topic: "problem" | "idea" | "guide" | "support") {
     void invoke("open_help", { topic }).catch(() => setMessage("Could not open the browser."));
   }
 
@@ -462,6 +462,16 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
             <button type="button" onClick={() => openHelp("idea")}>Suggest a feature</button>
             <button type="button" onClick={() => openHelp("guide")}>User guide</button>
             <button type="button" onClick={showWhatsNew}>What's new</button>
+          </div>
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="support-setting-title">
+          <div>
+            <h2 id="support-setting-title">Support Buddy</h2>
+            <p>Buddy is free and open source. If it helps your day, you can buy me a coffee. This supports Buddy's author, not OpenTodo.</p>
+          </div>
+          <div className="settings-actions">
+            <button type="button" onClick={() => openHelp("support")}>Buy me a coffee</button>
           </div>
         </section>
 

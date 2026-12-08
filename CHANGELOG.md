@@ -10,6 +10,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- **Settings** has a **Buy me a coffee** button that opens the author's page in your browser.
 - A note can be created, renamed, given a project and labels, and moved to the Trash (with Undo) on the Notes page, and the list filtered by project or label.
 - **⌘ K** in the Planner searches tasks, note titles and text, projects, and labels in one place.
 - **[[** in a note links tasks, notes, and projects, and a task lists the notes that link to it.
