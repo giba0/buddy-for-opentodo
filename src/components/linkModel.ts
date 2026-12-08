@@ -5,8 +5,8 @@ export type LinkTarget = { kind: "note" | "task" | "project"; id: string; title:
  * `&&` finds tasks only. `from` is where the trigger starts in the text given.
  */
 export function linkTrigger(before: string): { from: number; query: string; tasksOnly: boolean } | null {
-  // A space right after `&&` is the operator, not a link.
-  const found = /\[\[([^[\]\n]{0,60})$|(?:^|\s)&&((?:[^\s&][^&\n]{0,60})?)$/.exec(before);
+  // One space may follow `&&`; the list waits for the first letter after it.
+  const found = /\[\[([^[\]\n]{0,60})$|(?:^|\s)&&((?: ?[^\s&][^&\n]{0,60})?)$/.exec(before);
   if (!found) return null;
   const tasksOnly = found[1] === undefined;
   const query = (tasksOnly ? found[2] : found[1]) ?? "";

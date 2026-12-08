@@ -8,8 +8,12 @@ test("[[ finds everything and && only tasks", () => {
   assert.deepEqual(linkTrigger("do &&"), { from: 3, query: "", tasksOnly: true });
 });
 
-test("an operator or a finished link is not a trigger", () => {
-  assert.equal(linkTrigger("a && b"), null);
+test("a space may come before the name", () => {
+  assert.deepEqual(linkTrigger("do && call"), { from: 3, query: " call", tasksOnly: true });
+});
+
+test("a lone space, glued text, or a finished link is not a trigger", () => {
+  assert.equal(linkTrigger("a && "), null);
   assert.equal(linkTrigger("a&&b"), null);
   assert.equal(linkTrigger("[[done]] after"), null);
 });
