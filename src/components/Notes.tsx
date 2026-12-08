@@ -6,6 +6,7 @@ import { Drawing } from "./LazyDrawing";
 import { MarkdownEditor } from "./LazyMarkdownEditor";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import type { LinkTarget } from "./linkModel";
+import type { NoteReader } from "./noteEmbeds";
 import { draftOf, dropDraft, editDraft, isUnsaved, saveDraft, type Saver, type Reader } from "./noteDrafts";
 import { FormattingBar } from "./FormattingBar";
 import { foldName, type CaptureSuggestions } from "./captureSuggestions";
@@ -75,6 +76,8 @@ const MODE_KEY = "buddy.noteMode";
 
 const save: Saver = (noteId, text, version) => invoke("save_note", { noteId, text, version });
 const readAgain: Reader = (noteId) => invoke("read_note", { noteId });
+/** A note shown inside another, without becoming the one shown. */
+const peek: NoteReader = (noteId) => invoke("peek_note", { noteId });
 
 function localDay(): string {
   const now = new Date();
@@ -458,6 +461,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
         pictures={pictures.version}
         onOpenLink={openLink}
         links={findLinks}
+        readNote={peek}
         onOpenPicture={openPicture}
         shortcuts={kind !== "preview"}
         actions={kind === "preview" ? [] : [{ name: "Drawing", icon: "drawing", run: () => void openDrawing(shown.id, null) }]}

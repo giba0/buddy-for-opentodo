@@ -1200,3 +1200,13 @@ html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .
 .note-menu .toolbar-item small { display: block; margin-top: 2px; line-height: 1.4; }
 .notes-meta .note-menu .note-menu-delete { color: var(--danger); }
 .note-trashed button + button { margin-left: 0; }
+
+/* A linked note shown as a card, and the control that switches it. */
+.cm-embed-toggle { display: inline-grid; width: 20px; height: 18px; place-items: center; margin-left: 3px; padding: 0; vertical-align: text-bottom; border: 0; border-radius: 5px; background: transparent; color: var(--faint); cursor: pointer; }
+.cm-embed-toggle:hover, .cm-embed-toggle[aria-pressed="true"] { background: var(--sunken); color: var(--accent-text); }
+.planner .cm-embed-toggle svg, .cm-embed-toggle svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.cm-note-card { box-sizing: border-box; margin: 4px 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--sunken); font-size: 13px; line-height: 1.5; white-space: normal; }
+.cm-note-card > strong { display: block; margin-bottom: 4px; cursor: pointer; }
+.cm-note-card p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.cm-note-card .cm-card-heading { margin-top: 6px; font-weight: 700; }
+.cm-note-card button { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; font-size: 12px; cursor: pointer; }

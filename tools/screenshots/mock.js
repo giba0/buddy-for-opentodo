@@ -258,6 +258,7 @@ window.__TAURI_INTERNALS__ = {
       case "look_up": return { tasks: [{ id: "t-review", title: "Review the release notes", completed: false }, { id: "t-bank", title: "Call the bank about the card", completed: false }], notes: [{ id: "n2", title: "Meeting: landing page", snippet: null }, { id: "n3", title: "Thursday", snippet: "Called the printer: proofs on Monday" }] };
       case "linked_notes": return [{ id: "n2", title: "Meeting: landing page" }];
       case "reach_task": return null;
+      case "peek_note": return { title: "Thursday", text: "## Calls\n- [x] Printer: proofs on Monday\n- [ ] Send the **final** file\n- Ask about paper\n\nSecond page of notes\nA seventh line\nAn eighth line" };
       case "note_to_task": case "undo_note_to_task": case "file_note": case "rename_note": case "trash_note": case "restore_note": return null;
       case "add_note": return "n1";
       case "read_note": return { ...demoNotes().find((note) => note.id === args.noteId), ...written.get(args.noteId), version: "1:demo", locked: null };

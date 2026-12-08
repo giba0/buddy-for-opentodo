@@ -73,6 +73,12 @@ pub struct Note {
 }
 
 #[derive(Debug, Serialize)]
+pub struct Peek {
+    title: String,
+    text: String,
+}
+
+#[derive(Debug, Serialize)]
 pub struct Saved {
     /// False when the note changed elsewhere and nothing was written.
     applied: bool,
@@ -361,6 +367,25 @@ fn require_listed(account_key: &str, note_id: &str) -> Result<(), String> {
     } else {
         Err("This note is no longer listed. Refresh the Planner.".into())
     }
+}
+
+/// A note shown as a card inside another. Unlike reading one, it leaves the
+/// links of the note shown as the ones that open.
+#[tauri::command]
+pub async fn peek_note(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+) -> Result<Peek, String> {
+    desktop::require_task_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    require_listed(&account.key(), &note_id)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let note = opentodo_api::get_note(&account.server_origin, &token, &note_id).await?;
+    Ok(Peek {
+        title: title(&note),
+        text: text(&note).chars().take(MAX_TEXT_CHARS).collect(),
+    })
 }
 
 #[tauri::command]

@@ -76,6 +76,8 @@ Above the list, **New note** opens a blank note with the cursor in its title; **
 
 Type **[[** in a note to link another note, a task, or a project, or **&&** to link a task, and keep typing to narrow the list. The link is written as the web app writes it, and clicking it in Preview opens what it names. A task's screen lists the **Linked notes** that point to it.
 
+While writing, the small button beside a link to a note switches between **link** and **card**. A card shows the start of that note under the line, with **Show all** for the rest. It is written as `![title](?note=…)`, which the web app shows as an ordinary link.
+
 ### Drawings
 
 **New drawing** opens [Excalidraw](https://excalidraw.com) inside Buddy. **Save to note** attaches the drawing as an `.excalidraw.png` picture and puts it at the end of the text, so the web app shows it too. Choose it under **Attachments**, or click it in Preview, to draw on it again: Buddy attaches the new version, puts it where the old one was, and only then removes the old one (which needs you to be its author, or an owner or admin of the project). A drawing is stored only when you save, needs attachments turned on at your server, and can be up to 10 MB. Excalidraw loads when first used and fetches nothing from other sites; the Chinese and Japanese handwriting font is not included, and Mermaid import is not available.

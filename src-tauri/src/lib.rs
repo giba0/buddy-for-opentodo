@@ -514,6 +514,7 @@ pub fn run() {
             lookup::reach_task,
             notes::file_note,
             notes::note_to_task,
+            notes::peek_note,
             notes::undo_note_to_task,
             notes::rename_note,
             notes::trash_note,

@@ -30,7 +30,7 @@ export const redraw = StateEffect.define<null>();
 /** The address of the link at a position, written out or behind its text. */
 export function linkAt(state: EditorState, position: number): string | null {
   for (let node: ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]> | null = syntaxTree(state).resolveInner(position, 1); node; node = node.parent) {
-    const url = node.name === "URL" ? node : node.name === "Link" || node.name === "Autolink" ? node.getChild("URL") : null;
+    const url = node.name === "URL" ? node : node.name === "Link" || node.name === "Autolink" || node.name === "Image" ? node.getChild("URL") : null;
     if (url) return state.sliceDoc(url.from, url.to);
   }
   return null;
@@ -70,6 +70,14 @@ export function previewMarks(state: EditorState, from = 0, to = state.doc.length
         const target = url ? state.sliceDoc(url.from, url.to) : "";
         if (target.startsWith("attachment:") && !lineTouched(node.from)) {
           marks.push({ type: "image", from: node.from, to: node.to, id: target.slice("attachment:".length) });
+          return false;
+        }
+        // A note shown as a card keeps its line a link.
+        const linkMarks = node.node.getChildren("LinkMark");
+        if (target.startsWith("?note=") && linkMarks.length >= 2 && !touches(node.from, node.to)) {
+          marks.push({ type: "hide", from: linkMarks[0]!.from, to: linkMarks[0]!.to });
+          marks.push({ type: "hide", from: linkMarks[1]!.from, to: node.to });
+          if (state.readOnly && linkMarks[1]!.from > linkMarks[0]!.to) marks.push({ type: "link", from: linkMarks[0]!.to, to: linkMarks[1]!.from });
           return false;
         }
       } else if (state.readOnly && node.name === "URL" && parent?.name !== "Link" && parent?.name !== "Image") {

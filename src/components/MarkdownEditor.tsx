@@ -9,6 +9,7 @@ import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from "react
 import { linkAt, livePreview, redraw, type ImageResolver } from "./livePreview";
 import { formatting, today, type CommandId } from "./markdownCommands";
 import { previewTables } from "./previewTables";
+import { noteEmbeds, type NoteReader } from "./noteEmbeds";
 import { slashMenu, type LinkFinder, type SlashAction } from "./slashMenu";
 
 const highlightStyle = HighlightStyle.define([
@@ -66,14 +67,16 @@ type MarkdownEditorProps = {
   actions?: SlashAction[];
   /** Offers links after `[[` and `&&`. */
   links?: LinkFinder;
+  /** Reads a note shown as a card; without it, cards stay links. */
+  readNote?: NoteReader;
 };
 
-export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave, label = "Note body", onEmptyBackspace, autoFocus = true, onOpenLink, pictures = 0, source = false, follow = false, onEscape, onBlur, onOpenPicture, shortcuts = false, actions = [], links }: MarkdownEditorProps) {
+export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave, label = "Note body", onEmptyBackspace, autoFocus = true, onOpenLink, pictures = 0, source = false, follow = false, onEscape, onBlur, onOpenPicture, shortcuts = false, actions = [], links, readNote }: MarkdownEditorProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editable = useRef(new Compartment());
-  const callbacks = useRef({ onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur, onOpenPicture, actions, links });
-  callbacks.current = { onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur, onOpenPicture, actions, links };
+  const callbacks = useRef({ onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur, onOpenPicture, actions, links, readNote });
+  callbacks.current = { onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur, onOpenPicture, actions, links, readNote };
 
   // The editor owns the text after it mounts; the parent only mirrors it.
   useEffect(() => {
@@ -122,7 +125,7 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
           // The language alone leaves out the HTML, CSS and JavaScript grammars that markdown() bundles.
           new LanguageSupport(markdownLanguage),
           syntaxHighlighting(highlightStyle),
-          source ? [] : [livePreview((id) => callbacks.current.resolveImage(id)), previewTables],
+          source ? [] : [livePreview((id) => callbacks.current.resolveImage(id)), previewTables, readNote ? noteEmbeds((id) => callbacks.current.readNote!(id)) : []],
           EditorView.domEventHandlers({
             blur: () => {
               callbacks.current.onBlur?.();
