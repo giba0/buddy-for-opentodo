@@ -4,7 +4,7 @@ import { markdownLanguage } from "@codemirror/lang-markdown";
 import { LanguageSupport } from "@codemirror/language";
 import { EditorState } from "@codemirror/state";
 import { previewMarks } from "../src/components/livePreview.ts";
-import { blocks, cellPieces, tableRows } from "../src/components/previewBlocks.ts";
+import { cellPieces, tableRows, tables } from "../src/components/previewTables.ts";
 
 const marks = (doc, type) => {
   const state = EditorState.create({ doc, extensions: [new LanguageSupport(markdownLanguage), EditorState.readOnly.of(true)] });
@@ -43,14 +43,8 @@ test("keeps the simple formatting of a cell as data", () => {
   assert.deepEqual(cellPieces("snake_case_name"), [{ text: "snake_case_name" }]);
 });
 
-test("finds tables, formula blocks, and diagrams, but not inside code", () => {
-  const found = (doc) => blocks(EditorState.create({ doc, extensions: [new LanguageSupport(markdownLanguage)] })).map((block) => [block.type, block.source]);
-  assert.deepEqual(found("$$\na | b\n$$\n\n```mermaid\nflowchart LR\n```\n\n$$x^2$$"), [["math", "a | b"], ["mermaid", "flowchart LR"], ["math", "x^2"]]);
-  assert.deepEqual(found("| A |\n| - |\n| 1 |"), [["table", "| A |\n| - |\n| 1 |"]]);
-  assert.deepEqual(found("```\n$$\nx\n$$\n```\n\n```js\n| A |\n```\n\n$$\nunclosed"), []);
-});
-
-test("reads inline formulas and leaves prices alone", () => {
-  assert.deepEqual(marks("so $a^2 + b$ holds", "math").map((mark) => mark.source), ["a^2 + b"]);
-  assert.deepEqual(marks("$5 and $10, or \\$x\\$, or `$y$`", "math"), []);
+test("finds the tables to draw, but not inside code or quotes", () => {
+  const found = (doc) => tables(EditorState.create({ doc, extensions: [new LanguageSupport(markdownLanguage)] })).map((table) => table.source);
+  assert.deepEqual(found("| A |\n| - |\n| 1 |"), ["| A |\n| - |\n| 1 |"]);
+  assert.deepEqual(found("```\n| A |\n| - |\n```\n\n> | A |\n> | - |"), []);
 });

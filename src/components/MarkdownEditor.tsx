@@ -8,7 +8,7 @@ import { tags } from "@lezer/highlight";
 import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from "react";
 import { linkAt, livePreview, redraw, type ImageResolver } from "./livePreview";
 import { formatting, today, type CommandId } from "./markdownCommands";
-import { previewBlocks } from "./previewBlocks";
+import { previewTables } from "./previewTables";
 import { slashMenu, type SlashAction } from "./slashMenu";
 
 const highlightStyle = HighlightStyle.define([
@@ -120,7 +120,7 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
           // The language alone leaves out the HTML, CSS and JavaScript grammars that markdown() bundles.
           new LanguageSupport(markdownLanguage),
           syntaxHighlighting(highlightStyle),
-          source ? [] : [livePreview((id) => callbacks.current.resolveImage(id)), previewBlocks],
+          source ? [] : [livePreview((id) => callbacks.current.resolveImage(id)), previewTables],
           EditorView.domEventHandlers({
             blur: () => {
               callbacks.current.onBlur?.();

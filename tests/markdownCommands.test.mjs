@@ -25,8 +25,7 @@ test("changes the mark of whole lines", () => {
 
 test("puts blocks on their own lines and selects what to type over", () => {
   assert.deepEqual(run("", "table"), ["| Column | Column |\n| --- | --- |\n|  |  |\n", "Column"]);
-  assert.deepEqual(run("text", "mathblock"), ["text\n\n$$\nE = mc^2\n$$\n", "E = mc^2"]);
-  assert.equal(run("text\n", "mermaid")[0], "text\n\n```mermaid\nflowchart LR\n  A[Start] --> B[Done]\n```\n");
+  assert.deepEqual(run("text", "codeblock"), ["text\n\n```\n\n```\n", ""]);
 });
 
 test("numbers footnotes and writes the date", () => {

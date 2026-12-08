@@ -5,7 +5,7 @@ import { DailyCalendar } from "./DailyCalendar";
 import { Drawing } from "./LazyDrawing";
 import { MarkdownEditor } from "./LazyMarkdownEditor";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
-import { draftOf, dropDraft, editDraft, isUnsaved, saveDraft, type Saver } from "./noteDrafts";
+import { draftOf, dropDraft, editDraft, isUnsaved, saveDraft, type Saver, type Reader } from "./noteDrafts";
 import { FormattingBar } from "./FormattingBar";
 import { drawingName, DRAWING_SUFFIX, internalLink, noteGroups, notesShown, plainPreview, withDrawing, type NoteRow } from "./notesModel";
 import { NotesWeek, type WeekActions } from "./NotesWeek";
@@ -63,6 +63,7 @@ const CALENDAR_KEY = "buddy.notesCalendar";
 const MODE_KEY = "buddy.noteMode";
 
 const save: Saver = (noteId, text, version) => invoke("save_note", { noteId, text, version });
+const readAgain: Reader = (noteId) => invoke("read_note", { noteId });
 
 function localDay(): string {
   const now = new Date();
@@ -128,7 +129,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
 
   const keep = useCallback((id: string) => {
     if (!draftOf(id)) return;
-    const done = saveDraft(id, save);
+    const done = saveDraft(id, save, readAgain);
     void done.then((saved) => {
       if (saved) {
         setNote((open) => (open?.id === id ? { ...open, text: saved.text, version: saved.version } : open));
@@ -236,7 +237,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
   /** Stores the drawing, puts it in the text, and only then removes the one it replaces. */
   const storeDrawing = async (open: Sketch, png: Blob) => {
     const { noteId } = open;
-    await saveDraft(noteId, save);
+    await saveDraft(noteId, save, readAgain);
     const waiting = draftOf(noteId);
     if (waiting) throw `Save the note's text first. ${waiting.problem}`;
     const name = open.saveAs;
@@ -314,7 +315,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
         onOpenLink={openLink}
         onOpenPicture={openPicture}
         shortcuts={kind !== "preview"}
-        actions={kind === "preview" ? [] : [{ name: "Drawing", run: () => void openDrawing(shown.id, null) }]}
+        actions={kind === "preview" ? [] : [{ name: "Drawing", icon: "drawing", run: () => void openDrawing(shown.id, null) }]}
         value={shownText}
         // Unsaved text is the editor's own; anything else shows what was last read.
         follow={kind === "preview" || !draft}
@@ -386,7 +387,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
                       ))}
                     </div>
                     <button type="button" className="notes-draw" disabled={!writable} onClick={() => void openDrawing(shown.id, null)}>New drawing</button>
-                    <span role="status">{unsaved ? `Not saved yet · ${MOD_KEY}S saves` : ""}</span>
+                    <span role="status" title={unsaved ? `${MOD_KEY}S saves` : undefined}>{unsaved ? "Not saved" : ""}</span>
                   </div>
                   <h2>{shown.title || "Untitled"}</h2>
                   <p className="notes-meta">

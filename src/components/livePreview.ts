@@ -1,7 +1,6 @@
 import { syntaxTree } from "@codemirror/language";
 import { StateEffect, type EditorState, type Extension, type Range } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
-import { drawMath } from "./richRender.ts";
 
 /**
  * Live preview over Markdown source: markup is hidden or drawn until the cursor
@@ -13,7 +12,6 @@ export type PreviewMark =
   | { type: "image"; from: number; to: number; id: string }
   | { type: "quote"; from: number; to: number }
   | { type: "link"; from: number; to: number }
-  | { type: "math"; from: number; to: number; source: string }
   | { type: "highlight"; from: number; to: number }
   | { type: "footnote"; from: number; to: number; label: string; definition: boolean }
   | { type: "callout"; from: number; to: number; kind: CalloutKind; first: boolean }
@@ -25,8 +23,6 @@ export type CalloutKind = keyof typeof CALLOUTS;
 const CALLOUT = /^( {0,3}> ?)(\\?\[!([A-Za-z]+)\])/;
 const HIGHLIGHT = /==(?!\s)([^=\n](?:[^\n]*?[^\s=])?)==/g;
 const FOOTNOTE = /\[\^([^\]\s[]+)\](:?)/g;
-// As Pandoc reads it, so that prices such as "$5 and $10" stay text.
-const MATH = /(?<![\\$])\$(?![\s$])((?:\\.|[^$`\\\n])+?)(?<![\s\\])\$(?![\d$])/g;
 
 /** Asks for another drawing, for a picture that has arrived. */
 export const redraw = StateEffect.define<null>();
@@ -139,11 +135,6 @@ export function previewMarks(state: EditorState, from = 0, to = state.doc.length
       marks.push({ type: "highlight", from: start + 2, to: end - 2 });
       if (!touches(start, end)) marks.push({ type: "hide", from: start, to: start + 2 }, { type: "hide", from: end - 2, to: end });
     }
-    for (const found of line.text.matchAll(MATH)) {
-      const start = line.from + found.index;
-      const end = start + found[0].length;
-      if (written(start) && !touches(start, end)) marks.push({ type: "math", from: start, to: end, source: found[1]! });
-    }
     for (const found of line.text.matchAll(FOOTNOTE)) {
       const start = line.from + found.index;
       const definition = found[2] === ":" && found.index === 0;
@@ -153,26 +144,6 @@ export function previewMarks(state: EditorState, from = 0, to = state.doc.length
     at = line.to + 1;
   }
   return marks;
-}
-
-class MathWidget extends WidgetType {
-  readonly source: string;
-
-  constructor(source: string) {
-    super();
-    this.source = source;
-  }
-
-  eq(other: MathWidget) {
-    return other.source === this.source;
-  }
-
-  toDOM(view: EditorView) {
-    const math = document.createElement("span");
-    math.className = "cm-preview-math";
-    void drawMath(math, this.source, false).then(() => view.requestMeasure());
-    return math;
-  }
 }
 
 class BulletWidget extends WidgetType {
@@ -299,7 +270,6 @@ function decorations(view: EditorView, resolveImage: ImageResolver): DecorationS
     previewMarks(view.state, from, to, view.hasFocus).flatMap((mark) => {
       if (mark.type === "link") return [Decoration.mark({ class: "cm-preview-link" }).range(mark.from, mark.to)];
       if (mark.type === "highlight") return mark.to > mark.from ? [Decoration.mark({ class: "cm-preview-highlight" }).range(mark.from, mark.to)] : [];
-      if (mark.type === "math") return [Decoration.replace({ widget: new MathWidget(mark.source) }).range(mark.from, mark.to)];
       if (mark.type === "footnote") return [Decoration.replace({ widget: new FootnoteWidget(mark.label, mark.definition) }).range(mark.from, mark.to)];
       if (mark.type === "callout") return [Decoration.line({ class: `cm-callout cm-callout-${mark.kind}${mark.first ? " cm-callout-first" : ""}` }).range(mark.from)];
       if (mark.type === "calloutTitle") return [Decoration.replace({ widget: new CalloutTitle(mark.kind) }).range(mark.from, mark.to)];

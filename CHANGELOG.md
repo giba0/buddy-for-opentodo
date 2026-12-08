@@ -7,11 +7,11 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 ### Added
 
 - A formatting bar and a **/** menu in notes, and **⌘ B**, **⌘ I**, and **⌘ K** for bold, italic, and links.
-- Formulas and Mermaid diagrams are drawn in notes and task descriptions.
 
 ### Fixed
 
 - Tables are drawn while you edit a note, not only in Preview, with the formatting and links of their cells.
+- A note is no longer reported as changed elsewhere when only its version changed and its text did not.
 
 ## [0.9.0] - 2026-12-08
 

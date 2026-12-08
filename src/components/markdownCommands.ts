@@ -2,28 +2,25 @@ import { EditorSelection, type EditorState, type TransactionSpec } from "@codemi
 
 /** What the formatting bar and the `/` menu can write. The note stays plain Markdown. */
 export const COMMANDS = [
-  { id: "h1", name: "Heading 1", short: "H1", group: "Text" },
-  { id: "h2", name: "Heading 2", short: "H2", group: "Text" },
-  { id: "h3", name: "Heading 3", short: "H3", group: "Text" },
-  { id: "bold", name: "Bold", short: "B", group: "Text" },
-  { id: "italic", name: "Italic", short: "I", group: "Text" },
-  { id: "strike", name: "Strikethrough", short: "S", group: "Text" },
-  { id: "highlight", name: "Highlight", short: "==", group: "Text" },
-  { id: "code", name: "Inline code", short: "`", group: "Text" },
-  { id: "link", name: "Link", short: "Link", group: "Text" },
-  { id: "bullet", name: "Bullet list", short: "•", group: "Lists" },
-  { id: "number", name: "Numbered list", short: "1.", group: "Lists" },
-  { id: "check", name: "Checklist", short: "☐", group: "Lists" },
-  { id: "quote", name: "Quote", short: "❝", group: "Blocks" },
-  { id: "callout", name: "Callout", short: "Callout", group: "Blocks" },
-  { id: "table", name: "Table", short: "Table", group: "Blocks" },
-  { id: "codeblock", name: "Code block", short: "Code", group: "Blocks" },
-  { id: "divider", name: "Divider", short: "—", group: "Blocks" },
-  { id: "footnote", name: "Footnote", short: "[^]", group: "Blocks" },
-  { id: "math", name: "Formula", short: "√x", group: "Math and diagrams" },
-  { id: "mathblock", name: "Formula block", short: "∑", group: "Math and diagrams" },
-  { id: "mermaid", name: "Mermaid diagram", short: "Diagram", group: "Math and diagrams" },
-  { id: "date", name: "Today's date", short: "Date", group: "Insert" },
+  { id: "check", name: "Checklist", hint: "- [ ]" },
+  { id: "bullet", name: "Bulleted list", hint: "-" },
+  { id: "number", name: "Numbered list", hint: "1." },
+  { id: "h1", name: "Heading 1", hint: "#" },
+  { id: "h2", name: "Heading 2", hint: "##" },
+  { id: "h3", name: "Heading 3", hint: "###" },
+  { id: "table", name: "Table", hint: "| |" },
+  { id: "quote", name: "Quote", hint: ">" },
+  { id: "callout", name: "Callout", hint: "[!note]" },
+  { id: "codeblock", name: "Code block", hint: "```" },
+  { id: "divider", name: "Divider", hint: "---" },
+  { id: "link", name: "Link", hint: "[]()" },
+  { id: "bold", name: "Bold", hint: "**" },
+  { id: "italic", name: "Italic", hint: "_" },
+  { id: "strike", name: "Strikethrough", hint: "~~" },
+  { id: "highlight", name: "Highlight", hint: "==" },
+  { id: "code", name: "Inline code", hint: "`" },
+  { id: "footnote", name: "Footnote", hint: "[^1]" },
+  { id: "date", name: "Today's date", hint: "" },
 ] as const;
 
 export type CommandId = (typeof COMMANDS)[number]["id"];
@@ -34,7 +31,7 @@ export function today(): string {
   return [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0")).join("-");
 }
 
-const WRAPS: Partial<Record<CommandId, string>> = { bold: "**", italic: "_", strike: "~~", highlight: "==", code: "`", math: "$" };
+const WRAPS: Partial<Record<CommandId, string>> = { bold: "**", italic: "_", strike: "~~", highlight: "==", code: "`" };
 const PREFIXES: Partial<Record<CommandId, string>> = { h1: "# ", h2: "## ", h3: "### ", bullet: "- ", number: "1. ", check: "- [ ] ", quote: "> " };
 const ANY_PREFIX = /^(#{1,6} |[-*+] \[[ xX]\] |[-*+] |\d+\. |> )/;
 
@@ -44,8 +41,6 @@ const BLOCKS: Partial<Record<CommandId, string>> = {
   table: "| |Column| | Column |\n| --- | --- |\n|  |  |",
   codeblock: "```\n||\n```",
   divider: "---\n||",
-  mathblock: "$$\n|E = mc^2|\n$$",
-  mermaid: "```mermaid\n|flowchart LR\n  A[Start] --> B[Done]|\n```",
 };
 
 function block(state: EditorState, template: string, from: number, to: number): TransactionSpec {
