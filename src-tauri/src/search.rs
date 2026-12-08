@@ -30,7 +30,7 @@ struct Index {
     tasks: Vec<IndexedTask>,
 }
 
-struct IndexedTask {
+pub(crate) struct IndexedTask {
     result: SearchResult,
     title: String,
     description: String,
@@ -49,14 +49,14 @@ pub struct SearchResult {
 }
 
 /// Lowercases and removes accents so that "resume" finds "Résumé".
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     text.nfd()
         .filter(|character| !is_combining_mark(*character))
         .flat_map(char::to_lowercase)
         .collect()
 }
 
-fn index_tasks(response: &Value) -> Result<Vec<IndexedTask>, String> {
+pub(crate) fn index_tasks(response: &Value) -> Result<Vec<IndexedTask>, String> {
     let tasks = response
         .get("tasks")
         .and_then(Value::as_array)
@@ -145,6 +145,25 @@ fn find(tasks: &[IndexedTask], query: &str) -> Vec<SearchResult> {
         .collect()
 }
 
+impl IndexedTask {
+    pub(crate) fn id(&self) -> &str {
+        &self.result.id
+    }
+}
+
+/// The matches of a query; before anything is typed, the open tasks due first.
+pub(crate) fn suggest(tasks: &[IndexedTask], query: &str) -> Vec<SearchResult> {
+    if !query.trim().is_empty() {
+        return find(tasks, query);
+    }
+    let mut open: Vec<&IndexedTask> = tasks.iter().filter(|task| !task.result.completed).collect();
+    open.sort_by_key(|task| (task.result.due.is_none(), task.result.due.clone()));
+    open.into_iter()
+        .take(MAX_RESULTS)
+        .map(|task| task.result.clone())
+        .collect()
+}
+
 /// Only tasks that the current search holds may be opened.
 pub fn require_listed(app: &AppHandle, account_key: &str, task_id: &str) -> Result<(), String> {
     let state = app.state::<SearchState>();
@@ -188,6 +207,7 @@ pub fn refresh(app: &AppHandle, task: &TaskDetail, show_completed: bool) {
 pub fn clear(app: &AppHandle) {
     let state = app.state::<SearchState>();
     state.generation.fetch_add(1, Ordering::AcqRel);
+    crate::lookup::release();
     if let Ok(mut index) = state.index.lock() {
         *index = None;
     };

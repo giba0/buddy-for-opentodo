@@ -258,6 +258,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   const calendarRef = useRef<CalendarHandle>(null);
   const habitsRef = useRef<HabitsHandle>(null);
   const notesRef = useRef<NotesHandle>(null);
+  const [wantedNote, setWantedNote] = useState<{ id: string } | null>(null);
   const [firstDay, setFirstDay] = useState(readFirstDay);
   const [dayMinutes, setDayMinutes] = useState(() => readDayHours() * 60);
   // Settings may change in the floating window while the Planner's own window is open.
@@ -1095,6 +1096,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
           onWeek={setNotesWeek}
           pinned={pinned}
           onUnsaved={onUnsaved}
+          initial={wantedNote}
           onOpenTask={(id) => setOpened({ id })}
           onOpenProject={(id) => openList({ kind: "project", id })}
           week={calendarOff ? null : {
@@ -1256,6 +1258,11 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
               onTogglePin={onTogglePin}
               onUnsaved={onUnsaved}
               onBack={closeTask}
+              onOpenNote={(id) => {
+                closeTask();
+                setWantedNote({ id });
+                changeView("notes");
+              }}
               onDismiss={onClose}
               onChanged={() => undefined}
               onOpenInWeb={openInWeb}

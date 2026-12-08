@@ -7,6 +7,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 ### Added
 
 - A note can be created, renamed, given a project and labels, and moved to the Trash (with Undo) on the Notes page, and the list filtered by project or label.
+- **[[** in a note links notes, tasks, and projects, **&&** links tasks, and a task lists the notes that link to it.
 - A formatting bar and a **/** menu in notes, and **⌘ B**, **⌘ I**, and **⌘ K** for bold, italic, and links.
 
 ### Fixed

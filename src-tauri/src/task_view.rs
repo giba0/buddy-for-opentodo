@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::{
-    account, calendar, desktop, habits, opentodo_api, opentodo_api::OccurrenceWrite,
+    account, calendar, desktop, habits, lookup, opentodo_api, opentodo_api::OccurrenceWrite,
     opentodo_api::Owner, planner, search, tray_tasks, ActiveAccount, AppState,
 };
 
@@ -295,7 +295,9 @@ pub fn require_open(window: &WebviewWindow, state: &AppState, task_id: &str) -> 
     {
         let app = window.app_handle();
         search::require_listed(app, &account.key(), task_id).or_else(|problem| {
-            planner::require_listed(app, &account.key(), task_id).map_err(|_| problem)
+            planner::require_listed(app, &account.key(), task_id)
+                .or_else(|_| lookup::require_listed(&account.key(), task_id))
+                .map_err(|_| problem)
         })?;
     }
     Ok(())

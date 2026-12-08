@@ -9,6 +9,7 @@ mod habits;
 mod help;
 mod installed_app;
 mod lists;
+mod lookup;
 mod manage;
 mod name_cache;
 mod notes;
@@ -508,6 +509,9 @@ pub fn run() {
             notes::note_attachments,
             notes::save_note_drawing,
             notes::add_note,
+            lookup::linked_notes,
+            lookup::look_up,
+            lookup::reach_task,
             notes::file_note,
             notes::rename_note,
             notes::trash_note,

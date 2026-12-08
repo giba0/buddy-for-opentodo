@@ -3,10 +3,49 @@ import { syntaxTree } from "@codemirror/language";
 import type { Extension } from "@codemirror/state";
 import { tooltips, type EditorView } from "@codemirror/view";
 import { ICONS } from "./commandIcons";
+import { linkMarkdown, linkTrigger, type LinkTarget } from "./linkModel";
 import { COMMANDS, formatting, today } from "./markdownCommands";
 
 /** Something only the page around the editor can do, such as a drawing. */
 export type SlashAction = { name: string; icon: "drawing"; run: () => void };
+
+/** What `[[` and `&&` can link to, or null where links are not offered. */
+export type LinkFinder = (query: string, tasksOnly: boolean) => Promise<LinkTarget[]>;
+
+const KINDS = { note: "Note", task: "Task", project: "Project" } as const;
+
+function links(finder: () => LinkFinder | undefined) {
+  return async (context: CompletionContext): Promise<CompletionResult | null> => {
+    const find = finder();
+    const line = context.state.doc.lineAt(context.pos);
+    const trigger = linkTrigger(context.state.sliceDoc(line.from, context.pos));
+    if (!find || !trigger || context.state.readOnly || inCode(context, line.from + trigger.from)) return null;
+    const targets = await find(trigger.query, trigger.tasksOnly).catch(() => []);
+    if (context.aborted) return null;
+    return {
+      from: line.from + trigger.from + 2,
+      filter: false,
+      options: targets.map((target) => ({
+        label: target.title || "Untitled",
+        detail: target.detail ?? KINDS[target.kind],
+        type: target.kind,
+        apply: (view: EditorView, _completion: Completion, from: number, to: number) => {
+          const insert = linkMarkdown(target);
+          // The trigger goes too, and a `]]` typed ahead of time.
+          const end = view.state.sliceDoc(to, to + 2) === "]]" ? to + 2 : to;
+          view.dispatch({ changes: { from: from - 2, to: end, insert }, selection: { anchor: from - 2 + insert.length }, userEvent: "input.complete" });
+        },
+      })),
+    };
+  };
+}
+
+function inCode(context: CompletionContext, at: number): boolean {
+  for (let node: ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]> | null = syntaxTree(context.state).resolveInner(at, 1); node; node = node.parent) {
+    if (/^(InlineCode|FencedCode|CodeBlock)$/.test(node.name)) return true;
+  }
+  return false;
+}
 
 function source(actions: () => SlashAction[]) {
   return (context: CompletionContext): CompletionResult | null => {
@@ -15,9 +54,9 @@ function source(actions: () => SlashAction[]) {
     const line = context.state.doc.lineAt(typed.from);
     // Only at the start of a line or after a space, so addresses and fractions stay text.
     if (typed.from > line.from && !/\s/.test(context.state.sliceDoc(typed.from - 1, typed.from))) return null;
-    for (let node: ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]> | null = syntaxTree(context.state).resolveInner(typed.from, 1); node; node = node.parent) {
-      if (/^(InlineCode|FencedCode|CodeBlock)$/.test(node.name)) return null;
-    }
+    if (inCode(context, typed.from)) return null;
+    // Inside `[[` or `&&` a slash is part of the name.
+    if (linkTrigger(context.state.sliceDoc(line.from, context.pos))) return null;
     const item = (id: keyof typeof ICONS, name: string, hint: string, index: number, run: (view: EditorView, from: number, to: number) => void): Completion => ({
       label: name,
       detail: hint,
@@ -52,13 +91,15 @@ function tile(id: keyof typeof ICONS): HTMLElement {
   return box;
 }
 
-export function slashMenu(actions: () => SlashAction[]): Extension {
+export function slashMenu(actions: () => SlashAction[], finder: () => LinkFinder | undefined): Extension {
   return [
     autocompletion({
-      override: [source(actions)],
+      override: [source(actions), links(finder)],
       icons: false,
       maxRenderedOptions: 40,
       tooltipClass: () => "slash-menu",
+      // A link's kind is a word, not Markdown to type.
+      optionClass: (completion) => (completion.type! in KINDS ? "link-option" : ""),
       // The icon, before the name.
       addToOptions: [{ position: 20, render: (completion) => tile(completion.type as keyof typeof ICONS) }],
     }),

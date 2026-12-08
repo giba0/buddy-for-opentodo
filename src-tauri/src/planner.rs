@@ -323,6 +323,7 @@ pub fn require_listed(app: &AppHandle, account_key: &str, task_id: &str) -> Resu
 }
 
 pub fn release(app: &AppHandle) {
+    crate::lookup::release();
     if let Ok(mut listed) = app.state::<Planner>().0.lock() {
         *listed = None;
     };

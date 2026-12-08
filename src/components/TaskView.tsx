@@ -3,6 +3,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { AttachmentChips, AttachmentControls } from "./AttachmentControls";
 import type { CaptureSuggestions } from "./captureSuggestions";
 import { MarkdownEditor } from "./LazyMarkdownEditor";
+import { ICONS } from "./commandIcons";
 import { usePictures } from "./usePictures";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { MOD_KEY } from "./platform";
@@ -15,6 +16,8 @@ import { useAttachments, type Attachment } from "./useAttachments";
 const MAX_EDITABLE_CHARS = 20_000;
 
 type TaskViewProps = {
+  /** Opens a note that links here; without it, notes open in OpenTodo. */
+  onOpenNote?: (id: string) => void;
   taskId: string;
   /** Opens straight on a picker or the title, and returns once it is done. */
   start?: TaskMenu | "title";
@@ -31,11 +34,13 @@ type TaskViewProps = {
   windowed?: boolean;
 };
 
+const NOTE_ICON = "path" in ICONS.note ? ICONS.note.path : "";
+
 function problem(reason: unknown, fallback: string): string {
   return typeof reason === "string" ? reason : fallback;
 }
 
-export function TaskView({ taskId, start, suggestions, pinned, onTogglePin, onUnsaved, onBack, onChanged, onOpenInWeb, onDismiss, windowed = false }: TaskViewProps) {
+export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTogglePin, onUnsaved, onBack, onChanged, onOpenInWeb, onDismiss, windowed = false }: TaskViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
@@ -58,6 +63,7 @@ export function TaskView({ taskId, start, suggestions, pinned, onTogglePin, onUn
   // Offers to discard unsaved text only once saving it has failed.
   const [saveFailed, setSaveFailed] = useState(false);
   const pictures = usePictures(draft?.body ?? "");
+  const [linked, setLinked] = useState<{ id: string; title: string }[]>([]);
 
   const update = useCallback((change: (current: TaskDraft | null) => TaskDraft | null) => {
     draftRef.current = change(draftRef.current);
@@ -69,6 +75,8 @@ export function TaskView({ taskId, start, suggestions, pinned, onTogglePin, onUn
     setSaveFailed(false);
     try {
       const task = await invoke<TaskDetail>("get_task", { taskId });
+      // Shown when it arrives; the task does not wait for it.
+      void invoke<{ id: string; title: string }[]>("linked_notes", { taskId }).then(setLinked).catch(() => setLinked([]));
       update((current) => ({ ...openDraft(task), revision: (current?.revision ?? -1) + 1 }));
     } catch (reason) {
       setError(problem(reason, "Could not load the task."));
@@ -376,6 +384,22 @@ export function TaskView({ taskId, start, suggestions, pinned, onTogglePin, onUn
           </div>
           {!editable && <p className="search-hint">This description can only be edited in OpenTodo.</p>}
           <PropertyList task={task} change={changed} suggestions={suggestions} timer={timer} onTimer={toggleTimer} onOpen={openMenu} />
+          {linked.length > 0 && (
+            <section className="task-notes" aria-label="Notes that link to this task">
+              <h3>Linked notes</h3>
+              {linked.map((note) => (
+                <button
+                  type="button"
+                  className="toolbar-item"
+                  key={note.id}
+                  onClick={() => (onOpenNote ? onOpenNote(note.id) : void invoke("open_note_in_pwa", { noteId: note.id }).catch((reason) => setError(String(reason))))}
+                >
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d={NOTE_ICON} /></svg>
+                  <span>{note.title || "Untitled"}</span>
+                </button>
+              ))}
+            </section>
+          )}
         </div>
       ))}
 

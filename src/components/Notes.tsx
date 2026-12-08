@@ -5,9 +5,10 @@ import { DailyCalendar } from "./DailyCalendar";
 import { Drawing } from "./LazyDrawing";
 import { MarkdownEditor } from "./LazyMarkdownEditor";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
+import type { LinkTarget } from "./linkModel";
 import { draftOf, dropDraft, editDraft, isUnsaved, saveDraft, type Saver, type Reader } from "./noteDrafts";
 import { FormattingBar } from "./FormattingBar";
-import type { CaptureSuggestions } from "./captureSuggestions";
+import { foldName, type CaptureSuggestions } from "./captureSuggestions";
 import { NoteFiling } from "./NoteFiling";
 import { NewNoteDraft, type FreshNote } from "./NewNoteDraft";
 import { NoteListTools } from "./NoteListTools";
@@ -59,6 +60,8 @@ type Props = {
   pinned: boolean;
   /** Unsaved text holds the window open. */
   onUnsaved: (unsaved: boolean) => void;
+  /** A note to show on arrival, asked for from elsewhere. */
+  initial: { id: string } | null;
   onOpenTask: (id: string) => void;
   onOpenProject: (id: string) => void;
 };
@@ -76,7 +79,7 @@ function localDay(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, projects, suggestions, workspace, inDefault, actions, alert, onMessage, week, onWeek, pinned, onUnsaved, onOpenTask, onOpenProject }, ref) {
+export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, projects, suggestions, workspace, inDefault, actions, alert, onMessage, week, onWeek, pinned, onUnsaved, initial, onOpenTask, onOpenProject }, ref) {
   const [list, setList] = useState<{ notes: NoteRow[]; more: number } | null>(null);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -275,6 +278,16 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
     document.getElementById(`note-${id}`)?.scrollIntoView({ block: "nearest" });
   };
 
+  const arrived = useRef<object | null>(null);
+  useEffect(() => {
+    if (!initial || !list || arrived.current === initial) return;
+    arrived.current = initial;
+    // A filter must not hide what was asked for.
+    setFilter("all");
+    if (list.notes.some((item) => item.id === initial.id)) select(initial.id);
+    else onMessage("That note is not in this list.");
+  });
+
   const chooseDay = (day: string) => {
     const id = daily.get(day);
     if (id) select(id);
@@ -291,10 +304,22 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
   const openLink = (link: string) => {
     const inside = internalLink(link);
     if (!inside) void invoke("open_note_link", { link }).catch((reason) => onMessage(String(reason), true));
-    else if (inside.kind === "task") onOpenTask(inside.id);
+    else if (inside.kind === "task") void invoke("reach_task", { taskId: inside.id }).then(() => onOpenTask(inside.id)).catch((reason) => onMessage(String(reason), true));
     else if (inside.kind === "project") onOpenProject(inside.id);
     else if (notes.some((item) => item.id === inside.id)) select(inside.id);
     else onMessage("That note is not in this list.");
+  };
+
+  const findLinks = async (query: string, tasksOnly: boolean): Promise<LinkTarget[]> => {
+    const found = await invoke<{ tasks: { id: string; title: string; completed: boolean }[]; notes: { id: string; title: string }[] }>("look_up", { query });
+    const tasks = found.tasks.map((task): LinkTarget => ({ kind: "task", id: task.id, title: task.title, detail: task.completed ? "Completed task" : "Task" }));
+    if (tasksOnly) return tasks;
+    const wanted = foldName(query.trim());
+    return [
+      ...found.notes.filter((item) => item.id !== selected).slice(0, 5).map((item): LinkTarget => ({ kind: "note", id: item.id, title: item.title })),
+      ...tasks.slice(0, 5),
+      ...(suggestions?.projects ?? []).filter((item) => foldName(item.name).includes(wanted)).slice(0, 3).map((item): LinkTarget => ({ kind: "project", id: item.id, title: item.name })),
+    ];
   };
 
   const chooseMode = (next: Mode, focus = next !== "preview") => {
@@ -399,6 +424,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
         resolveImage={pictures.resolve}
         pictures={pictures.version}
         onOpenLink={openLink}
+        links={findLinks}
         onOpenPicture={openPicture}
         shortcuts={kind !== "preview"}
         actions={kind === "preview" ? [] : [{ name: "Drawing", icon: "drawing", run: () => void openDrawing(shown.id, null) }]}

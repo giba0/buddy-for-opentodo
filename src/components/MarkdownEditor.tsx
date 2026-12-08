@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from "react
 import { linkAt, livePreview, redraw, type ImageResolver } from "./livePreview";
 import { formatting, today, type CommandId } from "./markdownCommands";
 import { previewTables } from "./previewTables";
-import { slashMenu, type SlashAction } from "./slashMenu";
+import { slashMenu, type LinkFinder, type SlashAction } from "./slashMenu";
 
 const highlightStyle = HighlightStyle.define([
   { tag: tags.heading1, fontSize: "1.35em", fontWeight: "700" },
@@ -64,14 +64,16 @@ type MarkdownEditorProps = {
   shortcuts?: boolean;
   /** Added to the `/` menu. */
   actions?: SlashAction[];
+  /** Offers links after `[[` and `&&`. */
+  links?: LinkFinder;
 };
 
-export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave, label = "Note body", onEmptyBackspace, autoFocus = true, onOpenLink, pictures = 0, source = false, follow = false, onEscape, onBlur, onOpenPicture, shortcuts = false, actions = [] }: MarkdownEditorProps) {
+export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave, label = "Note body", onEmptyBackspace, autoFocus = true, onOpenLink, pictures = 0, source = false, follow = false, onEscape, onBlur, onOpenPicture, shortcuts = false, actions = [], links }: MarkdownEditorProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editable = useRef(new Compartment());
-  const callbacks = useRef({ onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur, onOpenPicture, actions });
-  callbacks.current = { onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur, onOpenPicture, actions };
+  const callbacks = useRef({ onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur, onOpenPicture, actions, links });
+  callbacks.current = { onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur, onOpenPicture, actions, links };
 
   // The editor owns the text after it mounts; the parent only mirrors it.
   useEffect(() => {
@@ -114,7 +116,7 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
             },
           ])),
           shortcuts ? Prec.high(keymap.of([{ key: "Mod-b", run: format("bold") }, { key: "Mod-i", run: format("italic") }, { key: "Mod-k", run: format("link") }])) : [],
-          slashMenu(() => callbacks.current.actions),
+          slashMenu(() => callbacks.current.actions, () => callbacks.current.links),
           history(),
           keymap.of([...markdownKeymap, ...defaultKeymap, ...historyKeymap]),
           // The language alone leaves out the HTML, CSS and JavaScript grammars that markdown() bundles.

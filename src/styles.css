@@ -1170,3 +1170,13 @@ html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .
 .notes-meta .note-filing .capture-chip button { padding: 0 4px; color: inherit; font-size: 14px; line-height: 1; opacity: .6; }
 .notes-meta .note-filing .capture-chip button:hover { opacity: 1; }
 .notes-meta button.note-delete { margin-left: auto; color: var(--danger); }
+
+.slash-menu .link-option .cm-completionDetail { font-family: inherit; }
+
+/* The notes that link to a task. */
+.task-notes { padding: 8px 8px 8px; border-top: 1px solid var(--border); }
+.task-notes h3 { margin: 0 0 2px; padding: 0 10px; color: var(--muted); font-size: 11px; font-weight: 650; }
+.task-notes .toolbar-item { padding: 0 10px; }
+.task-notes .toolbar-item { border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+.task-notes .toolbar-item:hover { background: var(--sunken); }
+.task-notes .toolbar-item svg { flex: 0 0 15px; width: 15px; height: 15px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; }

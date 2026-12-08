@@ -101,7 +101,7 @@ fn string(value: &Value, key: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn created(note: &Value) -> i64 {
+pub(crate) fn created(note: &Value) -> i64 {
     match note.get("created_at") {
         Some(Value::Number(number)) => number.as_i64().unwrap_or(0),
         Some(Value::String(text)) => {
@@ -111,7 +111,7 @@ fn created(note: &Value) -> i64 {
     }
 }
 
-fn title(note: &Value) -> String {
+pub(crate) fn title(note: &Value) -> String {
     string(note, "title")
         .unwrap_or_default()
         .chars()
@@ -121,7 +121,7 @@ fn title(note: &Value) -> String {
 
 /// The text a person sees: the description, then what was appended and no device
 /// has added to the document yet.
-fn text(note: &Value) -> String {
+pub(crate) fn text(note: &Value) -> String {
     let appends = note
         .get("appends")
         .and_then(Value::as_array)
@@ -210,6 +210,7 @@ pub async fn add_note(
     idempotency_key: String,
 ) -> Result<String, String> {
     desktop::require_task_window(&window)?;
+    crate::lookup::release();
     let account = app.state::<AppState>().require_active_account()?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     let note = opentodo_api::NewNote {
@@ -232,6 +233,7 @@ pub async fn rename_note(
     title: String,
 ) -> Result<(), String> {
     desktop::require_task_window(&window)?;
+    crate::lookup::release();
     let account = app.state::<AppState>().require_active_account()?;
     require_listed(&account.key(), &note_id)?;
     let title = title.trim();
@@ -252,6 +254,7 @@ pub async fn file_note(
     labels: Vec<String>,
 ) -> Result<(), String> {
     desktop::require_task_window(&window)?;
+    crate::lookup::release();
     let account = app.state::<AppState>().require_active_account()?;
     require_listed(&account.key(), &note_id)?;
     let change = filing(project_id.as_deref(), &labels)?;
@@ -266,6 +269,7 @@ pub async fn trash_note(
     note_id: String,
 ) -> Result<(), String> {
     desktop::require_task_window(&window)?;
+    crate::lookup::release();
     let account = app.state::<AppState>().require_active_account()?;
     require_listed(&account.key(), &note_id)?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
@@ -282,6 +286,7 @@ pub async fn restore_note(
     note_id: String,
 ) -> Result<(), String> {
     desktop::require_task_window(&window)?;
+    crate::lookup::release();
     let account = app.state::<AppState>().require_active_account()?;
     let trashed = TRASHED
         .lock()
@@ -342,6 +347,7 @@ pub async fn save_note(
     version: String,
 ) -> Result<Saved, String> {
     desktop::require_task_window(&window)?;
+    crate::lookup::release();
     let account = app.state::<AppState>().require_active_account()?;
     require_listed(&account.key(), &note_id)?;
     if text.chars().count() > MAX_TEXT_CHARS {
