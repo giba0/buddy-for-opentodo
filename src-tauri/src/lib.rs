@@ -1,4 +1,6 @@
 mod account;
+#[cfg(target_os = "macos")]
+mod app_menu;
 mod calendar;
 mod desktop;
 mod file_drop;
@@ -377,6 +379,13 @@ pub fn run() {
 
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_nspanel::init());
+
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(app_menu::build).on_menu_event(|app, event| {
+        if event.id().as_ref() == app_menu::QUIT {
+            planner_window::quit(app);
+        }
+    });
 
     builder
         .on_window_event(|window, event| {

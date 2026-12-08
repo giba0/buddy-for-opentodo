@@ -6,7 +6,7 @@ Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. I
 
 ### As its own window
 
-In **Settings**, **Open the Planner as → Window** gives the Planner an ordinary window: minimise it, maximise it, resize it, and leave it open beside other programs, which is the better choice for writing notes and drawing. It does not stay on top or close when you click elsewhere. **q**, search, and Settings still open the floating window over it, and **Esc** does not leave the Planner. Closing it with a drawing or text not yet saved asks first; so does **Quit** in the tray menu. Quitting another way, such as **⌘Q**, does not ask. A change to the first day of the week or the length of a day applies the next time the window is opened.
+In **Settings**, **Open the Planner as → Window** gives the Planner an ordinary window: minimise it, maximise it, resize it, and leave it open beside other programs, which is the better choice for writing notes and drawing. It does not stay on top or close when you click elsewhere. **q**, search, and Settings still open the floating window over it, and **Esc** does not leave the Planner. Buddy remembers the window's size and place. Closing it with a drawing or text not yet saved asks first, and so do **Quit** in the tray menu and **⌘Q**; logging out or shutting down the computer does not wait for the question.
 
 <img src="images/today.png" alt="The Today view" width="860">
 

@@ -467,11 +467,7 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         "quick-capture" => show_capture_window(app),
         "open-pwa" => open_pwa_home_from_tray(app),
         "desktop-settings" => show_page(app, Page::Settings),
-        "quit" => {
-            if !planner_window::hold_for_unsaved(app) {
-                app.exit(0);
-            }
-        }
+        "quit" => planner_window::quit(app),
         "tray-tasks" => tray_panel::show(app),
         "planner" => show_page(app, Page::Planner),
         updates::MENU_ID => {

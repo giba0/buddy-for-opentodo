@@ -258,8 +258,21 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   const calendarRef = useRef<CalendarHandle>(null);
   const habitsRef = useRef<HabitsHandle>(null);
   const notesRef = useRef<NotesHandle>(null);
-  const [firstDay] = useState(readFirstDay);
-  const [dayMinutes] = useState(() => readDayHours() * 60);
+  const [firstDay, setFirstDay] = useState(readFirstDay);
+  const [dayMinutes, setDayMinutes] = useState(() => readDayHours() * 60);
+  // Settings may change in the floating window while the Planner's own window is open.
+  useEffect(() => {
+    const again = () => {
+      setFirstDay(readFirstDay());
+      setDayMinutes(readDayHours() * 60);
+    };
+    window.addEventListener("focus", again);
+    window.addEventListener("storage", again);
+    return () => {
+      window.removeEventListener("focus", again);
+      window.removeEventListener("storage", again);
+    };
+  }, []);
   const [choices, setChoices] = useState(readViewChoices);
   const chooseView = (next: ViewChoices) => {
     setChoices(next);
