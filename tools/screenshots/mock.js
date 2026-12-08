@@ -213,7 +213,7 @@ function demoNotes() {
   return [
     note("n1", "Planning for the week", 0, "## This week\n\nReview the **scope** of the site and close the delivery date. Handy command: `ot task show`\n\n- [ ] Send the summary to the team\n- [ ] Update the service map\n- [x] Book Thursday's meeting\n\n> [!note]\n> The attachment should open ==directly==.[^1]\n\n| Page | Owner |\n| --- | --- |\n| Pricing | Ana |\n\n[^1]: Agreed on Thursday.\n\n---\n\n- Colour palette\n- Pricing table"),
     note("n2", "Meeting: landing page", 3, "Agreed on a shorter headline and one call to action."),
-    note("n3", "Wi-Fi", 5, "- network: home\n- the password is on the fridge"),
+    scene.startsWith("clip-") ? note("n3", "Thursday", 5, "## Thursday\n\n- Called the printer: proofs on Monday\n- Pricing table ==approved==\n\n- [x] Send the minutes") : note("n3", "Wi-Fi", 5, "- network: home\n- the password is on the fridge"),
     note("n4", "Books to read", 40, "A short list for the winter."),
   ];
 }
@@ -231,7 +231,19 @@ function habitBoard() {
   ] };
 }
 
-const page = { notes: "planner", drawing: "planner", "notes-split": "planner", habits: "planner", workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
+const page = { "clip-notes": "planner", "clip-days": "planner", "clip-drawing": "planner", "clip-window": "settings", notes: "planner", drawing: "planner", "notes-split": "planner", habits: "planner", workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", whatsnew: "settings", connect: "account" }[scene] ?? null;
+
+// A clip keeps showing as completed what it completed.
+const completed = new Set();
+const keepCompleted = (data) => {
+  const visit = (value) => {
+    if (!value || typeof value !== "object") return;
+    if (completed.has(value.id)) value.completed = true;
+    Object.values(value).forEach(visit);
+  };
+  visit(data);
+  return data;
+};
 
 window.__TAURI_INTERNALS__ = {
   invoke: async (command, args) => {
@@ -251,13 +263,15 @@ window.__TAURI_INTERNALS__ = {
       case "preview_quick_add": return { title: "Prepare the demo", chips: chips(args.line), fields: {}, unmatched: [] };
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
       case "get_planner_window": return false;
-      case "planner_load": return structuredClone(inSpaces({ ...planner, counts, schedule: calendarData(day(0), day(0)), list: args?.list ? (args.list.kind === "anytime" ? anytimeList() : designList()) : null, calendar: args?.from ? calendarData(args.from, args.to) : null }, args?.workspace));
+      case "whats_new_due": return scene === "whatsnew";
+      case "set_planner_window": return args.enabled;
+      case "planner_load": return keepCompleted(structuredClone(inSpaces({ ...planner, counts, schedule: calendarData(day(0), day(0)), list: args?.list ? (args.list.kind === "anytime" ? anytimeList() : designList()) : null, calendar: args?.from ? calendarData(args.from, args.to) : null }, args?.workspace)));
       case "move_task": return { applied: true, task: { ...taskFor(args.taskId), due: args.date ?? args.expectedDue } };
       case "change_date": return { applied: true, record: { id: "record", due: args.date }, seriesDue: null };
       case "reopen_date": return null;
       case "get_task": return taskFor(args.taskId);
       case "create_quick_add": return { id: "z", title: "Prepare the demo", warnings: [] };
-      case "set_task_completed": return { applied: true, task: complete(args.taskId, args.completed ?? true) };
+      case "set_task_completed": if (scene.startsWith("clip-")) completed.add(args.taskId); return { applied: true, task: complete(args.taskId, args.completed ?? true) };
       case "update_task": return update(args.taskId, args.change ?? args.edit);
       case "task_timer": return true;
       case "load_search_index": return 42;

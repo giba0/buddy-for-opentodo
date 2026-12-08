@@ -24,6 +24,7 @@ mod timer;
 mod tray_panel;
 mod tray_tasks;
 mod updates;
+mod whats_new;
 mod workspaces;
 
 use std::{collections::HashSet, sync::Mutex};
@@ -413,6 +414,8 @@ pub fn run() {
         })
         .setup(|app| {
             let restored = account::restore_account();
+            let new_installation =
+                matches!(restored, account::AccountRestoreResult::NoSavedAccount);
             let account = match restored {
                 account::AccountRestoreResult::Restored { account } => Some(account),
                 _ => None,
@@ -431,11 +434,18 @@ pub fn run() {
                     .map_err(std::io::Error::other)?;
             }
             desktop::initialize(app)?;
+            if new_installation {
+                // Everything is new to them; there is nothing to announce.
+                whats_new::mark_seen(app.handle());
+            }
             if !has_saved_account {
                 desktop::show_page(app.handle(), desktop::Page::Account);
             } else if planner_window::preferred(app.handle()) {
                 // Whoever chose a window expects it when the app is opened.
                 desktop::show_page(app.handle(), desktop::Page::Planner);
+            } else if whats_new::due(app.handle()) {
+                // The news is shown over Settings, once after an update.
+                desktop::show_page(app.handle(), desktop::Page::Settings);
             }
             Ok(())
         })
@@ -522,6 +532,8 @@ pub fn run() {
             updates::check_for_update,
             updates::open_update_page,
             help::open_help,
+            whats_new::whats_new_due,
+            whats_new::whats_new_seen,
             updates::install_update,
             desktop::get_link_target,
             desktop::set_link_target

@@ -48,6 +48,12 @@ While it runs, Buddy asks GitHub once a day for the latest releases of this proj
 
 The request carries no token, server address, or task data. As with any web request, GitHub sees your IP address, and the request names the app (`buddy-for-opentodo`). Clear **Check for new versions** in Settings to turn it off.
 
+## What's new
+
+After an update, Buddy shows once what changed, with a short silent clip for each item. It comes with the app, so nothing is downloaded to show it. **Skip** or **Escape** closes it, and **Settings → Help and feedback → What's new** shows it again. A new installation does not show it.
+
+![The What's new screen](images/whatsnew.png)
+
 ## What is stored on your computer
 
 | Item | Where |

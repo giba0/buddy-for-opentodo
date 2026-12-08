@@ -30,7 +30,7 @@ Upstream API versions are independent of the product version. Document supported
 
 1. Review compatibility and select the version from the actual changes.
 2. Update canonical and mirrored versions; validate their agreement.
-3. Update `CHANGELOG.md` with user-visible changes, migration notes, and known platform limitations.
+3. Update `CHANGELOG.md` with user-visible changes, migration notes, and known platform limitations. For a release with visible changes, also update the **What's new** screen: its text in `src/components/WhatsNew.tsx`, its clips with `tools/screenshots/whats-new.mjs`, and `EDITION` in `src-tauri/src/whats_new.rs`. Leave `EDITION` alone to show nothing.
 4. Pass CI and run platform smoke tests for supported platforms; report any platform that has only been build-validated.
 5. Ensure the companion source and applicable dependency/icon notices are present in the tagged source tree. Produce signed artifacts, checksums, and provenance when the required signing and release credentials are configured. State clearly when builds are unsigned or unnotarized.
 6. Create an immutable `vX.Y.Z` tag, including prerelease suffix when applicable, only in an authorized release task.

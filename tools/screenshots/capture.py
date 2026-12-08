@@ -45,6 +45,7 @@ SCENES = {
     "inboxplan": PAGE,
     "day": PAGE,
     "settings": PAGE,
+    "whatsnew": PAGE,
     "connect": PAGE,
     "habits": PAGE,
     "notes": PAGE,
