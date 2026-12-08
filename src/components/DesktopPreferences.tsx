@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { Choice } from "./Choice";
 import { showWhatsNew } from "./WhatsNew";
+import { readNoteView, writeNoteView, type NoteView } from "./noteSettings";
 import { DAY_HOURS, readDayHours, readFirstDay, writeDayHours, writeFirstDay, type FirstDay } from "./calendarSettings";
 import { type UpdateStatus, useUpdateStatus } from "./useUpdateStatus";
 
@@ -177,6 +178,11 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
   }
 
   const [firstDay, setFirstDay] = useState(readFirstDay);
+  const [noteView, setNoteView] = useState(readNoteView);
+  const changeNoteView = (view: NoteView) => {
+    writeNoteView(view);
+    setNoteView(view);
+  };
   const [dayHours, setDayHours] = useState(readDayHours);
 
   function changeFirstDay(day: FirstDay) {
@@ -328,6 +334,14 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
             disabled={plannerWindow === null}
             onChange={(value) => changePlannerWindow(value === "window")}
           />
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="note-view-setting-title">
+          <div>
+            <h2 id="note-view-setting-title">Notes open in</h2>
+            <p>How a note is shown when you open it on this computer.</p>
+          </div>
+          <Choice labelledBy="note-view-setting-title" value={noteView} options={[["last", "As last used"], ["edit", "Edit"], ["split", "Split"], ["preview", "Preview"]]} onChange={changeNoteView} />
         </section>
 
         <section className="shortcut-setting" aria-labelledby="week-setting-title">

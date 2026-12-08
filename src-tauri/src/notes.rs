@@ -11,7 +11,7 @@ use tauri::{
     AppHandle, Manager, WebviewWindow,
 };
 
-use crate::{account, desktop, opentodo_api, AppState};
+use crate::{account, desktop, opentodo_api, AppState, Owner};
 
 const MAX_NOTES: usize = 500;
 const EXCERPT_CHARS: usize = 300;
@@ -34,6 +34,9 @@ static LISTED: Mutex<Option<(String, Vec<String>)>> = Mutex::new(None);
 
 /// The account and note last moved to the Trash here: only that one comes back.
 static TRASHED: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+/// The account, note, and task of the last note turned into a task here.
+static CONVERTED: Mutex<Option<(String, String, String)>> = Mutex::new(None);
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -276,6 +279,52 @@ pub async fn trash_note(
     opentodo_api::delete_note(&account.server_origin, &token, &note_id).await?;
     *TRASHED.lock().map_err(|_| "Could not read the notes.")? = Some((account.key(), note_id));
     Ok(())
+}
+
+/// Makes a task with the note's title, text, project, and labels; the server
+/// moves the note to the Trash in the same write.
+#[tauri::command]
+pub async fn note_to_task(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+    task_id: String,
+) -> Result<(), String> {
+    desktop::require_task_window(&window)?;
+    crate::lookup::release();
+    let state = app.state::<AppState>();
+    let account = state.require_active_account()?;
+    require_listed(&account.key(), &note_id)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    opentodo_api::note_to_task(&account.server_origin, &token, &note_id, &task_id).await?;
+    state.remember_created(&account, Owner::Task, &task_id)?;
+    *CONVERTED.lock().map_err(|_| "Could not read the notes.")? =
+        Some((account.key(), note_id, task_id));
+    Ok(())
+}
+
+/// Takes the last conversion back: the note returns and the new task goes.
+#[tauri::command]
+pub async fn undo_note_to_task(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+) -> Result<(), String> {
+    desktop::require_task_window(&window)?;
+    crate::lookup::release();
+    let account = app.state::<AppState>().require_active_account()?;
+    let task_id = CONVERTED
+        .lock()
+        .map_err(|_| "Could not read the notes.")?
+        .as_ref()
+        .filter(|(owner, note, _)| *owner == account.key() && *note == note_id)
+        .map(|(_, _, task)| task.clone())
+        .ok_or("Restore this note from the Trash in OpenTodo.")?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    // The note first, so that a failure never leaves neither.
+    let change = json!({ "deleted_at": null });
+    opentodo_api::patch_note(&account.server_origin, &token, &note_id, &change).await?;
+    opentodo_api::delete_task(&account.server_origin, &token, &task_id).await
 }
 
 /// Undoes the last move to the Trash made here.

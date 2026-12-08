@@ -449,6 +449,45 @@ pub async fn patch_note(
 }
 
 /// Moves a note to the Trash.
+pub async fn note_to_task(
+    server_origin: &str,
+    token: &str,
+    note_id: &str,
+    task_id: &str,
+) -> Result<(), String> {
+    if !valid_path_id(note_id) || !valid_path_id(task_id) {
+        return Err("The note identifier is invalid.".into());
+    }
+    let client = shared_client(server_origin)?;
+    let request = client
+        .post(endpoint(
+            server_origin,
+            &format!("/notes/{note_id}/to-task"),
+        )?)
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "task_id": task_id }));
+    send_json_with_limit(request, token, MAX_SUGGESTION_RESPONSE_BYTES).await?;
+    Ok(())
+}
+
+pub async fn delete_task(server_origin: &str, token: &str, task_id: &str) -> Result<(), String> {
+    if !valid_path_id(task_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .delete(endpoint(server_origin, &format!("/tasks/{task_id}"))?)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    let body = read_response_with_limit(response, MAX_RESPONSE_BYTES).await?;
+    Err(describe_api_error(status, &body, token))
+}
+
 pub async fn delete_note(server_origin: &str, token: &str, note_id: &str) -> Result<(), String> {
     if !valid_path_id(note_id) {
         return Err("The note identifier is invalid.".into());
