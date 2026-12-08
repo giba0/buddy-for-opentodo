@@ -1,5 +1,11 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Question
+    url: https://github.com/giba0/buddy-for-opentodo/discussions/categories/q-a
+    about: Ask how to do something.
+  - name: Idea to talk over
+    url: https://github.com/giba0/buddy-for-opentodo/discussions/categories/ideas
+    about: Discuss it before it becomes a request.
   - name: User guide and troubleshooting
     url: https://github.com/giba0/buddy-for-opentodo/blob/main/guide/README.md
     about: Answers to common questions.

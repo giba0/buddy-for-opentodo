@@ -1,0 +1,10 @@
+body:
+  - type: markdown
+    attributes:
+      value: The companion covers quick, frequent moves. The full workspace stays in OpenTodo.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What are you trying to do, and what would help?
+    validations:
+      required: true
