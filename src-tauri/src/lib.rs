@@ -447,6 +447,7 @@ pub fn run() {
             habit_board::log_habit_day,
             notes::list_notes,
             notes::read_note,
+            notes::save_note,
             notes::open_note_link,
             notes::attachment_picture,
             desktop::open_daily_note,

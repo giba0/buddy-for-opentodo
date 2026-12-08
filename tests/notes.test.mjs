@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { monthWeeks, noteGroups, notesShown, pictureIds, plainPreview } from "../src/components/notesModel.ts";
+import { internalLink, monthWeeks, noteGroups, notesShown, pictureIds, plainPreview } from "../src/components/notesModel.ts";
 
 test("shows the first words without Markdown", () => {
   assert.equal(plainPreview("# Plan\n\n- [ ] Send **the** ==summary==\n> [!note]\n> See [[Atlas|the map]] and [docs](https://example.com)"), "Plan Send the summary See the map and docs");
@@ -32,4 +32,10 @@ test("lays out the weeks of a month", () => {
   assert.equal(sunday[0].days[0], "2026-11-29");
   assert.deepEqual(sunday.map((row) => row.week), [49, 50, 51, 52, 53]);
   assert.equal(monthWeeks("2026-12-08", 1)[0].days[0], "2026-11-30");
+});
+
+test("reads a link to something in OpenTodo", () => {
+  assert.deepEqual(internalLink("?note=ab-1"), { kind: "note", id: "ab-1" });
+  assert.equal(internalLink("?note=a&x=1"), null);
+  assert.equal(internalLink("https://example.com/?task=1"), null);
 });

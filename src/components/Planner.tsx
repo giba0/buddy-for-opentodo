@@ -729,7 +729,10 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         else if (key === "n") addTask();
         else if (key === "k") onFind();
         else if (key === "o" && view === "notes") notesRef.current?.openInWeb();
+        else if (key === "s" && view === "notes") notesRef.current?.save();
         else if (key === "r") void load(true);
+        // Undo in a text field is the field's own.
+        else if (key === "z" && isTyping(event.target)) return;
         else if (key === "z" && (toast?.undo || toast?.back || toast?.reopen || toast?.unplan || toast?.filed)) undo();
         else return;
       // Alt with Shift and an arrow changes the first day of a task on the calendar.
@@ -1065,6 +1068,10 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
           alert={failure}
           onMessage={(text, failed) => setToast({ text, failed })}
           onWeek={setNotesWeek}
+          pinned={pinned}
+          onUnsaved={onUnsaved}
+          onOpenTask={(id) => setOpened({ id })}
+          onOpenProject={(id) => openList({ kind: "project", id })}
           week={calendarOff ? null : {
             data: data?.calendar ?? null,
             busy,

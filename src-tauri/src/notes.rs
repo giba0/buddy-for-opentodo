@@ -1,5 +1,6 @@
-//! Reading standalone notes for the Planner. The text is read when a note is
-//! shown, sent to that window only, and never stored.
+//! Standalone notes for the Planner. The text is read when a note is shown,
+//! sent to that window only, and never stored. Writing replaces the text only
+//! while it is the version that was read.
 
 use std::sync::Mutex;
 
@@ -12,8 +13,11 @@ use crate::{account, desktop, opentodo_api, AppState};
 const MAX_NOTES: usize = 500;
 const EXCERPT_CHARS: usize = 300;
 const MAX_TITLE_CHARS: usize = 500;
-/// The account and text of the note last shown: only its links can be opened.
-static SHOWN: Mutex<Option<(String, String)>> = Mutex::new(None);
+/// The longest text the API accepts.
+const MAX_TEXT_CHARS: usize = 20_000;
+
+/// The account, note, and text last shown: only its links can be opened.
+static SHOWN: Mutex<Option<(String, String, String)>> = Mutex::new(None);
 
 /// The account and notes last listed: only those can be read.
 static LISTED: Mutex<Option<(String, Vec<String>)>> = Mutex::new(None);
@@ -45,6 +49,34 @@ pub struct Note {
     id: String,
     title: String,
     text: String,
+    /// Names the text read; writing is refused once it changes.
+    version: Option<String>,
+    /// Why the text cannot be written here, when it cannot.
+    locked: Option<&'static str>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Saved {
+    /// False when the note changed elsewhere and nothing was written.
+    applied: bool,
+    version: Option<String>,
+}
+
+fn locked(note: &Value) -> Option<&'static str> {
+    let appended = note
+        .get("appends")
+        .and_then(Value::as_array)
+        .is_some_and(|appends| !appends.is_empty());
+    if appended {
+        Some("Text was added to this note and OpenTodo has not merged it yet. Open it there once to edit it here.")
+    } else if string(note, "description").is_some_and(|text| text.chars().count() > MAX_TEXT_CHARS)
+    {
+        Some("This note is longer than the 20,000 characters the API accepts. Edit it in OpenTodo.")
+    } else if string(note, "body_version").is_none() {
+        Some("The server named no version of this text. Edit it in OpenTodo.")
+    } else {
+        None
+    }
 }
 
 fn string(value: &Value, key: &str) -> Option<String> {
@@ -129,6 +161,19 @@ pub async fn list_notes(app: AppHandle, window: WebviewWindow) -> Result<List, S
     Ok(found)
 }
 
+fn require_listed(account_key: &str, note_id: &str) -> Result<(), String> {
+    let listed = LISTED
+        .lock()
+        .map_err(|_| "Could not read the notes.")?
+        .as_ref()
+        .is_some_and(|(owner, ids)| owner == account_key && ids.iter().any(|id| id == note_id));
+    if listed {
+        Ok(())
+    } else {
+        Err("This note is no longer listed. Refresh the Planner.".into())
+    }
+}
+
 #[tauri::command]
 pub async fn read_note(
     app: AppHandle,
@@ -137,22 +182,58 @@ pub async fn read_note(
 ) -> Result<Note, String> {
     desktop::require_capture_window(&window)?;
     let account = app.state::<AppState>().require_active_account()?;
-    let listed = LISTED
-        .lock()
-        .map_err(|_| "Could not read the notes.")?
-        .as_ref()
-        .is_some_and(|(owner, ids)| *owner == account.key() && ids.contains(&note_id));
-    if !listed {
-        return Err("This note is no longer listed. Refresh the Planner.".into());
-    }
+    require_listed(&account.key(), &note_id)?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     let note = opentodo_api::get_note(&account.server_origin, &token, &note_id).await?;
     let body = text(&note);
-    *SHOWN.lock().map_err(|_| "Could not read the notes.")? = Some((account.key(), body.clone()));
+    *SHOWN.lock().map_err(|_| "Could not read the notes.")? =
+        Some((account.key(), note_id.clone(), body.clone()));
     Ok(Note {
         title: title(&note),
         text: body,
+        version: string(&note, "body_version"),
+        locked: locked(&note),
         id: note_id,
+    })
+}
+
+/// Replaces a note's text, only while it is still the version read.
+#[tauri::command]
+pub async fn save_note(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+    text: String,
+    version: String,
+) -> Result<Saved, String> {
+    desktop::require_capture_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    require_listed(&account.key(), &note_id)?;
+    if text.chars().count() > MAX_TEXT_CHARS {
+        return Err("A note written here can have at most 20,000 characters.".into());
+    }
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let written =
+        opentodo_api::write_note_text(&account.server_origin, &token, &note_id, &text, &version)
+            .await?;
+    let Some(note) = written else {
+        return Ok(Saved {
+            applied: false,
+            version: None,
+        });
+    };
+    if let Some(shown) = SHOWN
+        .lock()
+        .map_err(|_| "Could not read the note.")?
+        .as_mut()
+    {
+        if shown.0 == account.key() && shown.1 == note_id {
+            shown.2 = text;
+        }
+    }
+    Ok(Saved {
+        applied: true,
+        version: string(&note, "body_version"),
     })
 }
 
@@ -169,7 +250,7 @@ pub async fn open_note_link(
         .lock()
         .map_err(|_| "Could not read the note.")?
         .as_ref()
-        .is_some_and(|(owner, text)| *owner == account.key() && text.contains(&link));
+        .is_some_and(|(owner, _, text)| *owner == account.key() && text.contains(&link));
     if link.is_empty() || !written {
         return Err("This link is not in the note shown.".into());
     }
@@ -233,6 +314,21 @@ mod tests {
         .unwrap();
         assert_eq!(found.notes[0].day.as_deref(), Some("2026-12-03"));
         assert_eq!(found.notes[1].day, None);
+    }
+
+    #[test]
+    fn edits_only_what_can_be_replaced_safely() {
+        let note = |extra: Value| {
+            let mut note = json!({ "description": "a", "body_version": "1:server", "appends": [] });
+            note.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            locked(&note)
+        };
+        assert_eq!(note(json!({})), None);
+        assert!(note(json!({ "appends": [{ "id": "1", "text": "b" }] })).is_some());
+        assert!(note(json!({ "description": "a".repeat(20_001) })).is_some());
+        assert!(note(json!({ "body_version": "" })).is_some());
     }
 
     #[test]

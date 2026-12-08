@@ -231,7 +231,7 @@ function habitBoard() {
   ] };
 }
 
-const page = { notes: "planner", habits: "planner", workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
+const page = { notes: "planner", "notes-split": "planner", habits: "planner", workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
 
 window.__TAURI_INTERNALS__ = {
   invoke: async (command, args) => {
@@ -242,7 +242,8 @@ window.__TAURI_INTERNALS__ = {
       case "time_format": return "24h";
       case "habit_board": return habitBoard();
       case "list_notes": return { more: 0, notes: demoNotes().map(({ text, ...note }) => ({ ...note, excerpt: text })) };
-      case "read_note": return demoNotes().find((note) => note.id === args.noteId);
+      case "read_note": return { ...demoNotes().find((note) => note.id === args.noteId), version: "1:demo", locked: null };
+      case "save_note": return { applied: true, version: "2:demo" };
       case "capture_account_connected": return scene !== "connect";
       case "capture_suggestions": return structuredClone(suggestions);
       case "capture_timer": return null;
@@ -382,6 +383,7 @@ const steps = {
   anytime: [() => press("g"), () => press("n")],
     habits: [() => press("g"), () => press("h")],
     notes: [() => press("g"), () => press("e")],
+    "notes-split": [() => press("g"), () => press("e"), () => press("c"), () => press("s")],
   workspaces: [() => press("g"), () => chord("W", { shiftKey: true })],
   agenda: [() => press("g"), () => chord("A", { shiftKey: true })],
   week: [() => press("g"), () => press("w")],

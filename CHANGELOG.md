@@ -8,6 +8,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 - A **Notes** screen (**g e**) that lists your notes and shows one to read, with its pictures and links, and a calendar of daily notes with the week's tasks and events.
 - Attached pictures are shown in a task's description.
+- Notes can be edited, with **Edit**, **Split**, and **Preview** views. A note changed elsewhere is never overwritten.
 
 ## [0.8.0] - 2026-12-07
 

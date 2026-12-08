@@ -65,3 +65,9 @@ export function monthWeeks(day: string, firstDay: 0 | 1): { week: number; days: 
     return { week: isoWeek(addDays(row[0]!, firstDay === 0 ? 4 : 3)).week, days: row };
   });
 }
+
+/** A link to something in OpenTodo, written as `?note=`, `?task=`, or `?project=`. */
+export function internalLink(link: string): { kind: "note" | "task" | "project"; id: string } | null {
+  const found = /^\?(note|task|project)=([A-Za-z0-9_-]+)$/.exec(link);
+  return found && { kind: found[1] as "note" | "task" | "project", id: found[2]! };
+}
