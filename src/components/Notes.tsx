@@ -5,6 +5,7 @@ import { DailyCalendar } from "./DailyCalendar";
 import { MarkdownEditor } from "./LazyMarkdownEditor";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { noteGroups, notesShown, plainPreview, type NoteRow } from "./notesModel";
+import { NotesWeek, type WeekActions } from "./NotesWeek";
 import { MOD_KEY } from "./platform";
 import { usePictures } from "./usePictures";
 
@@ -27,6 +28,10 @@ type Props = {
   actions: ReactNode;
   alert: ReactNode;
   onMessage: (text: string, failed?: boolean) => void;
+  /** The week under the calendar; none where the workspace has no calendar. */
+  week: WeekActions | null;
+  /** Asks for the tasks of a day's week, or for none. */
+  onWeek: (day: string | null) => void;
 };
 
 /** Moving through the list quickly does not read every note on the way. */
@@ -38,7 +43,7 @@ function localDay(): string {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, projects, projectName, workspace, inDefault, actions, alert, onMessage }, ref) {
+export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, projects, projectName, workspace, inDefault, actions, alert, onMessage, week, onWeek }, ref) {
   const [list, setList] = useState<{ notes: NoteRow[]; more: number } | null>(null);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -86,6 +91,13 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
       clearTimeout(wait);
     };
   }, [current?.id, list]);
+
+  const weekDay = emptyDay ?? current?.day ?? localDay();
+  // Moving through daily notes quickly reads one week, not each on the way.
+  useEffect(() => {
+    const wait = setTimeout(() => onWeek(calendar && week ? weekDay : null), READ_AFTER_MS * 2);
+    return () => clearTimeout(wait);
+  }, [calendar, weekDay, Boolean(week)]);
 
   const openInWeb = () => {
     if (current) void invoke("open_note_in_pwa", { noteId: current.id }).catch((reason) => onMessage(String(reason), true));
@@ -201,7 +213,9 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
                 </>
               )}
             </article>
-            {calendar && <DailyCalendar today={localDay()} chosen={emptyDay ?? current?.day ?? null} written={new Set(daily.keys())} onChoose={chooseDay} />}
+            {calendar && <DailyCalendar today={localDay()} chosen={emptyDay ?? current?.day ?? null} written={new Set(daily.keys())} onChoose={chooseDay}>
+              {week && <NotesWeek day={weekDay} today={localDay()} week={week} />}
+            </DailyCalendar>}
           </div>
         )}
     </main>

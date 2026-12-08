@@ -60,6 +60,8 @@ Headings, lists, check lists, quotes, rules, bold, italic, code, and attached pi
 
 The calendar on the right marks the days that have a daily note: choose one to read it, or press **t** for today's. For a day without one, **Write it in OpenTodo** opens that day's page, because Buddy cannot create a daily note yet. Press **c** to hide or show the calendar.
 
+Under it, the week of the chosen day lists its tasks and events: check a task off, open it, add one for that day through Quick Add, or go to that **Day** or **Week** in the calendar. It is not shown in a workspace with the calendar turned off.
+
 <img src="images/notes.png" alt="The Notes screen with a list of notes and one open to read" width="860">
 
 ## Projects and labels

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { addMonths, dayLabel } from "./calendarModel";
 import { readFirstDay } from "./calendarSettings";
 import { monthWeeks } from "./notesModel";
@@ -10,9 +10,10 @@ type Props = {
   /** Days that have a note. */
   written: ReadonlySet<string>;
   onChoose: (day: string) => void;
+  children?: ReactNode;
 };
 
-export function DailyCalendar({ today, chosen, written, onChoose }: Props) {
+export function DailyCalendar({ today, chosen, written, onChoose, children }: Props) {
   const [month, setMonth] = useState(chosen ?? today);
   useEffect(() => {
     if (chosen) setMonth(chosen);
@@ -48,6 +49,7 @@ export function DailyCalendar({ today, chosen, written, onChoose }: Props) {
         ])}
       </div>
       <button type="button" className="daily-today" onClick={() => onChoose(today)}>Today's note (t)</button>
+      {children}
     </aside>
   );
 }

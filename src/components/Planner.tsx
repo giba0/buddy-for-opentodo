@@ -261,7 +261,10 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     setChoices(next);
     writeViewChoices(next);
   };
-  const range = mode ? rangeFor(mode, cursor, firstDay, choices.planDays) : null;
+  /** The day whose week the Notes page lists under its calendar. */
+  const [notesWeek, setNotesWeek] = useState<string | null>(null);
+  const range = mode ? rangeFor(mode, cursor, firstDay, choices.planDays)
+    : view === "notes" && notesWeek ? rangeFor("week", notesWeek, firstDay) : null;
   const wanted = useRef<{ from: string; to: string } | null>(null);
   wanted.current = range && { from: range.from, to: range.to };
   const holding = useRef(false);
@@ -1061,6 +1064,18 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
           actions={actions}
           alert={failure}
           onMessage={(text, failed) => setToast({ text, failed })}
+          onWeek={setNotesWeek}
+          week={calendarOff ? null : {
+            data: data?.calendar ?? null,
+            busy,
+            onAdd: onQuickAdd,
+            onComplete: (row) => setCompleted(row, !row.completed),
+            onOpenTask: (id) => setOpened({ id }),
+            onShow: (to, day) => {
+              setCursor(day);
+              changeView(to);
+            },
+          }}
         />
       ) : view === "habits" ? (
         <Habits
