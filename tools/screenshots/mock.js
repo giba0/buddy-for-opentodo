@@ -255,7 +255,7 @@ window.__TAURI_INTERNALS__ = {
       case "time_format": return "24h";
       case "habit_board": return habitBoard();
       case "list_notes": return { more: 0, notes: demoNotes().map(({ text, ...note }) => ({ ...note, excerpt: text })) };
-      case "look_up": return { tasks: [{ id: "t-review", title: "Review the release notes", completed: false }, { id: "t-bank", title: "Call the bank about the card", completed: false }], notes: [{ id: "n2", title: "Meeting: landing page", snippet: null }, { id: "n3", title: "Thursday", snippet: "Called the printer: proofs on Monday" }] };
+      case "look_up": return { tasks: [{ id: "t-review", title: "Review the release notes and compare every option for the new database host", completed: false, priority: 1, projectId: "work" }, { id: "t-bank", title: "Call the bank about the card", completed: false, priority: 4, projectId: null }], notes: [{ id: "n2", title: "Meeting: landing page", snippet: null }, { id: "n3", title: "Thursday", snippet: "Called the printer: proofs on Monday" }] };
       case "linked_notes": return [{ id: "n2", title: "Meeting: landing page" }];
       case "reach_task": return null;
       case "file_note": case "rename_note": case "trash_note": case "restore_note": return null;

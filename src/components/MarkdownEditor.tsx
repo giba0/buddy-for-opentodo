@@ -64,7 +64,7 @@ type MarkdownEditorProps = {
   shortcuts?: boolean;
   /** Added to the `/` menu. */
   actions?: SlashAction[];
-  /** Offers links after `[[` and `&&`. */
+  /** Offers links after `[[`. */
   links?: LinkFinder;
 };
 
