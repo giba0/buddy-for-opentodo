@@ -12,6 +12,8 @@ Buddy remembers the window's size and place. Closing it with a drawing or text n
 
 <img src="images/today.png" alt="The Today view" width="860">
 
+**Search** in the sidebar, or **⌘ K** (**Ctrl + K** on Windows and Linux), finds tasks, notes by their title and text, projects, and labels. Move with the arrows, **Enter** opens, and **Esc** closes. It searches the chosen workspace; **All workspaces** searches tasks. While you write in a note, **⌘ K** adds a link instead.
+
 ## Views
 
 | View | Keys | Shows |

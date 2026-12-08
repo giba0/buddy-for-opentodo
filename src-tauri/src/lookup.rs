@@ -13,7 +13,8 @@ use tauri::{AppHandle, Manager, WebviewWindow};
 
 use crate::{account, desktop, notes, opentodo_api, search, ActiveAccount, AppState};
 
-const MAX_RESULTS: usize = 8;
+/// More than is shown, because the window narrows them to its workspace.
+const MAX_RESULTS: usize = 40;
 const MAX_LINKED: usize = 20;
 const MAX_QUERY_CHARS: usize = 200;
 const FRESH_FOR: Duration = Duration::from_secs(60);
@@ -42,12 +43,20 @@ pub struct Found {
     title: String,
     /// Where the words appear in the text, when the title does not have them all.
     snippet: Option<String>,
+    #[serde(rename = "projectId")]
+    project_id: Option<String>,
+    #[serde(rename = "workspaceId")]
+    workspace_id: Option<String>,
 }
 
 #[derive(Serialize)]
 pub struct Matches {
     tasks: Vec<search::SearchResult>,
     notes: Vec<Found>,
+}
+
+fn owner(note: &Value, key: &str) -> Option<String> {
+    note.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
 fn index_notes(response: &Value) -> Vec<IndexedNote> {
@@ -73,6 +82,8 @@ fn index_notes(response: &Value) -> Vec<IndexedNote> {
                     id: id.to_owned(),
                     title,
                     snippet: None,
+                    project_id: owner(note, "project_id"),
+                    workspace_id: owner(note, "workspace_id"),
                 },
             })
         })
@@ -201,7 +212,7 @@ pub async fn look_up(
     let account = app.state::<AppState>().require_active_account()?;
     ensure(&account).await?;
     with_held(&account.key(), |held| Matches {
-        tasks: search::suggest(&held.tasks, &query),
+        tasks: search::suggest(&held.tasks, &query, MAX_RESULTS),
         notes: find_notes(&held.notes, &query),
     })
 }

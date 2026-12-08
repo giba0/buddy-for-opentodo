@@ -1180,3 +1180,12 @@ html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .
 .task-notes .toolbar-item { border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
 .task-notes .toolbar-item:hover { background: var(--sunken); }
 .task-notes .toolbar-item svg { flex: 0 0 15px; width: 15px; height: 15px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; }
+
+/* One search over everything, built on Quick Add's search. */
+.search-everything .capture-input-row { min-height: 60px; }
+.search-everything .search-results { max-height: min(460px, calc(100vh - 190px)); }
+.search-everything h3 { margin: 8px 12px 2px; color: var(--muted); font-size: 11px; font-weight: 650; }
+.search-everything li:first-child h3 { margin-top: 2px; }
+.search-everything .search-result { padding-block: 6px; }
+.search-everything .search-result svg { flex: 0 0 15px; width: 15px; height: 15px; margin-inline: -3px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; }
+.search-everything .search-result em { display: block; overflow: hidden; color: var(--muted); font-size: 11.5px; font-style: normal; text-overflow: ellipsis; }

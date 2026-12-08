@@ -955,11 +955,6 @@ export function QuickAddPalette() {
           {page === "planner" ? (
             <Planner
               initialView={plannerView.current}
-              onFind={() => {
-                // A kept note stays in front.
-                if (noteTitle === null) setSearchStart("");
-                goPage(null);
-              }}
               pinned={pinned}
               onTogglePin={() => changePin(!pinned)}
               onUnsaved={reportUnsaved}

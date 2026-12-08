@@ -313,7 +313,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
   const findLinks = async (query: string, tasksOnly: boolean): Promise<LinkTarget[]> => {
     const found = await invoke<{ tasks: { id: string; title: string; completed: boolean }[]; notes: { id: string; title: string }[] }>("look_up", { query });
     const tasks = found.tasks.map((task): LinkTarget => ({ kind: "task", id: task.id, title: task.title, detail: task.completed ? "Completed task" : "Task" }));
-    if (tasksOnly) return tasks;
+    if (tasksOnly) return tasks.slice(0, 8);
     const wanted = foldName(query.trim());
     return [
       ...found.notes.filter((item) => item.id !== selected).slice(0, 5).map((item): LinkTarget => ({ kind: "note", id: item.id, title: item.title })),
