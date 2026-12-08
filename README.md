@@ -112,6 +112,10 @@ End-to-end encrypted accounts are not supported. Use the OpenTodo PWA for those.
 
 [Reports from Windows and Linux](https://github.com/giba0/buddy-for-opentodo/issues/new/choose) are especially welcome.
 
+## Roadmap
+
+The [public roadmap](https://github.com/users/giba0/projects/2) shows what is released, being built, and being considered. React with 👍 on the issue of what you want most. Nothing under consideration is a promise.
+
 ## Support the project
 
 Buddy is free and open source. If it helps your day, you can [buy me a coffee](https://buymeacoffee.com/giba). This supports Buddy's author, not OpenTodo. To support OpenTodo itself, which Buddy depends on, [sponsor its author](https://github.com/sponsors/pixari) or [buy them a coffee](https://buymeacoffee.com/pixari).
