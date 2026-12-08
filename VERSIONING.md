@@ -26,6 +26,28 @@ Use the root Cargo workspace package version as the canonical product version. I
 
 Upstream API versions are independent of the product version. Document supported upgrade paths, backup/recovery behavior, and whether downgrade is safe. Never imply that an executable rollback reverses a database migration.
 
+## Planning and schedule
+
+- Releases go out on **Wednesdays**, as a rule. A week with nothing worth releasing has no release. Choose another day only when you can still react to a problem in the two days after it.
+- Each version has a **milestone** named after it, such as `0.10.0`. Put on it the pull requests and issues meant for that version, and keep the next version's milestone for what waits.
+- A release is whatever `main` holds when it is tagged. Merge only what belongs to the current milestone; other pull requests stay open until it is released.
+- Monday and Tuesday are for testing what was merged and preparing the changelog and **What's new**. Close the milestone once the release is marked latest, and move anything unfinished to the next one.
+- A **hotfix** can be released on any day as the next PATCH version. Tag it from `main` when `main` holds nothing unfinished. Otherwise branch from the released tag, apply only the fix, tag it there, and bring the fix back to `main`.
+
+### Maintainer steps on GitHub
+
+**Create a milestone.** Open [New milestone](https://github.com/giba0/buddy-for-opentodo/milestones/new), write the version in **Title** (`0.11.0`), and choose **Create milestone**. A due date and description are optional.
+
+**Put a pull request or issue on it.** Open it and choose **Milestone** in the right column.
+
+**Merge a pull request.** Review it and try the change. Once the checks of macOS, Windows, and Linux are green, choose **Merge pull request**, then **Confirm merge**. While checks still run you can choose **Enable auto-merge** instead, and it merges by itself when they pass. Merge only what is on the current milestone.
+
+**A check is red.** Open its **Details** and read the end of the log. For a download or network failure, choose **Re-run jobs → Re-run failed jobs**, which is available once the whole run has finished. For a compile, lint, or test error, do not merge: the change needs a fix.
+
+**After merging.** Look at the checks of `main` under **Actions**. If they fail, fix or revert that change before merging anything else.
+
+**Release.** Follow the procedure below, then open [Milestones](https://github.com/giba0/buddy-for-opentodo/milestones), close the released one, and move anything left on it to the next.
+
 ## Release procedure
 
 1. Review compatibility and select the version from the actual changes.
