@@ -205,6 +205,19 @@ const update = (id, change) => {
   }
   return taskFor(id);
 };
+// Notes with invented data.
+function demoNotes() {
+  const ago = (days) => Date.now() - days * 86400000;
+  const iso = (days) => new Date(ago(days) - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const note = (id, title, days, text) => ({ id, title, text, projectId: null, workspaceId: null, createdAt: ago(days), day: id === "n1" || id === "n3" ? iso(days) : null });
+  return [
+    note("n1", "Planning for the week", 0, "## This week\n\nReview the **scope** of the site and close the delivery date. Handy command: `ot task show`\n\n- [ ] Send the summary to the team\n- [ ] Update the service map\n- [x] Book Thursday's meeting\n\n> The attachment should open directly.\n\n---\n\n- Colour palette\n- Pricing table"),
+    note("n2", "Meeting: landing page", 3, "Agreed on a shorter headline and one call to action."),
+    note("n3", "Wi-Fi", 5, "- network: home\n- the password is on the fridge"),
+    note("n4", "Books to read", 40, "A short list for the winter."),
+  ];
+}
+
 // Habits with invented data, on the pictures' own date.
 function habitBoard() {
   const iso = (back) => { const day = new Date(); day.setDate(day.getDate() - back); return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`; };
@@ -218,7 +231,7 @@ function habitBoard() {
   ] };
 }
 
-const page = { habits: "planner", workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
+const page = { notes: "planner", habits: "planner", workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
 
 window.__TAURI_INTERNALS__ = {
   invoke: async (command, args) => {
@@ -228,6 +241,8 @@ window.__TAURI_INTERNALS__ = {
       // Pictures keep a 24-hour clock whatever the capturing machine's locale.
       case "time_format": return "24h";
       case "habit_board": return habitBoard();
+      case "list_notes": return { more: 0, notes: demoNotes().map(({ text, ...note }) => ({ ...note, excerpt: text })) };
+      case "read_note": return demoNotes().find((note) => note.id === args.noteId);
       case "capture_account_connected": return scene !== "connect";
       case "capture_suggestions": return structuredClone(suggestions);
       case "capture_timer": return null;
@@ -366,6 +381,7 @@ const steps = {
   keys: [() => press("?")],
   anytime: [() => press("g"), () => press("n")],
     habits: [() => press("g"), () => press("h")],
+    notes: [() => press("g"), () => press("e")],
   workspaces: [() => press("g"), () => chord("W", { shiftKey: true })],
   agenda: [() => press("g"), () => chord("A", { shiftKey: true })],
   week: [() => press("g"), () => press("w")],

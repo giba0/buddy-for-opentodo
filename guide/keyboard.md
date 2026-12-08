@@ -56,6 +56,7 @@ Both can be changed in Settings.
 | `m` | Move to a project |
 | **⇧ M** | Move to a section, in a project or the Inbox |
 | **g h** | Habits: **c** checks in, **Enter** corrects days |
+| **g e** | Notes: **j** **k** choose, **Space** scrolls, **⌘ O** opens in OpenTodo |
 | `y` | Start or stop the timer |
 | **F2** | Edit the title |
 | `q` | Add a task |

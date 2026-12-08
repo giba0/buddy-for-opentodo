@@ -18,6 +18,9 @@ use crate::name_cache;
 
 const MAX_RESPONSE_BYTES: usize = 512 * 1024;
 const MAX_SUGGESTION_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+/// Every note comes with its whole text.
+const MAX_NOTES_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
+const MAX_PICTURE_BYTES: usize = 10 * 1024 * 1024;
 const TASK_FIELDS: &[&str] = &[
     "due",
     "deadline",
@@ -346,6 +349,53 @@ pub async fn stop_timer(server_origin: &str, token: &str) -> Result<(), String> 
     )
     .await?;
     Ok(())
+}
+
+/// Every standalone note.
+pub async fn list_notes(server_origin: &str, token: &str) -> Result<Value, String> {
+    let client = shared_client(server_origin)?;
+    let request = client
+        .get(endpoint(server_origin, "/notes")?)
+        .bearer_auth(token);
+    let (notes, _) = send_json_with_limit(request, token, MAX_NOTES_RESPONSE_BYTES).await?;
+    Ok(notes)
+}
+
+/// One standalone note.
+pub async fn get_note(server_origin: &str, token: &str, note_id: &str) -> Result<Value, String> {
+    if !valid_path_id(note_id) {
+        return Err("The note identifier is invalid.".into());
+    }
+    let client = shared_client(server_origin)?;
+    let request = client
+        .get(endpoint(server_origin, &format!("/notes/{note_id}"))?)
+        .bearer_auth(token);
+    let (note, _) = send_json(request, token).await?;
+    Ok(note)
+}
+
+/// The file of one attachment.
+pub async fn attachment_content(
+    server_origin: &str,
+    token: &str,
+    attachment_id: &str,
+) -> Result<Vec<u8>, String> {
+    if !valid_path_id(attachment_id) {
+        return Err("The attachment identifier is invalid.".into());
+    }
+    let path = format!("/attachments/{attachment_id}/content");
+    let response = shared_client(server_origin)?
+        .get(endpoint(server_origin, &path)?)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    let body = read_response_with_limit(response, MAX_PICTURE_BYTES).await?;
+    if !status.is_success() {
+        return Err(describe_api_error(status, &body, token));
+    }
+    Ok(body)
 }
 
 /// The open habits with their numbers.

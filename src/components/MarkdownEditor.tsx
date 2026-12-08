@@ -5,7 +5,7 @@ import { Compartment, EditorState, Prec } from "@codemirror/state";
 import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { useEffect, useRef, type MutableRefObject } from "react";
-import { livePreview, type ImageResolver } from "./livePreview";
+import { linkAt, livePreview, redraw, type ImageResolver } from "./livePreview";
 
 const highlightStyle = HighlightStyle.define([
   { tag: tags.heading1, fontSize: "1.35em", fontWeight: "700" },
@@ -39,14 +39,18 @@ type MarkdownEditorProps = {
   /** Called for Backspace in an empty editor. */
   onEmptyBackspace?: () => void;
   autoFocus?: boolean;
+  /** Called for a link clicked in text that is only read. */
+  onOpenLink?: (link: string) => void;
+  /** Changes when `resolveImage` knows more pictures. */
+  pictures?: number;
 };
 
-export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave, label = "Note body", onEmptyBackspace, autoFocus = true }: MarkdownEditorProps) {
+export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave, label = "Note body", onEmptyBackspace, autoFocus = true, onOpenLink, pictures = 0 }: MarkdownEditorProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editable = useRef(new Compartment());
-  const callbacks = useRef({ onChange, onSave, resolveImage, onEmptyBackspace });
-  callbacks.current = { onChange, onSave, resolveImage, onEmptyBackspace };
+  const callbacks = useRef({ onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink });
+  callbacks.current = { onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink };
 
   // The editor owns the text after it mounts; the parent only mirrors it.
   useEffect(() => {
@@ -78,6 +82,15 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
           new LanguageSupport(markdownLanguage),
           syntaxHighlighting(highlightStyle),
           livePreview((id) => callbacks.current.resolveImage(id)),
+          EditorView.domEventHandlers({
+            click: (event, editor) => {
+              const shown = (event.target as HTMLElement).closest(".cm-preview-link");
+              const link = shown && linkAt(editor.state, editor.posAtDOM(shown));
+              if (!link) return false;
+              callbacks.current.onOpenLink?.(link);
+              return true;
+            },
+          }),
           EditorView.lineWrapping,
           placeholder("Write in Markdown…"),
           EditorView.contentAttributes.of({ "aria-label": label, spellcheck: "true" }),
@@ -124,6 +137,10 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
   useEffect(() => {
     viewRef.current?.dispatch({ effects: editable.current.reconfigure(EditorState.readOnly.of(readOnly)) });
   }, [readOnly]);
+
+  useEffect(() => {
+    viewRef.current?.dispatch({ effects: redraw.of(null) });
+  }, [pictures]);
 
   return <div className="note-editor" ref={parentRef} />;
 }

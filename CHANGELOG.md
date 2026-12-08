@@ -4,6 +4,11 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- A **Notes** screen (**g e**) that lists your notes and shows one to read, with its pictures and links, and a calendar of daily notes with the week's tasks and events.
+- Attached pictures are shown in a task's description.
+
 ## [0.8.0] - 2026-12-07
 
 The first version without the `-alpha` suffix. Buddy is still before 1.0.
