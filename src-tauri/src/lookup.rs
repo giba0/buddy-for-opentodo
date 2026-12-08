@@ -211,10 +211,15 @@ pub async fn look_up(
     }
     let account = app.state::<AppState>().require_active_account()?;
     ensure(&account).await?;
-    with_held(&account.key(), |held| Matches {
+    let mut matches = with_held(&account.key(), |held| Matches {
         tasks: search::suggest(&held.tasks, &query, MAX_RESULTS),
         notes: find_notes(&held.notes, &query),
-    })
+    })?;
+    // The same setting as Quick Add's search.
+    if !desktop::shows_completed_in_search(&app) {
+        matches.tasks.retain(|task| !task.completed());
+    }
+    Ok(matches)
 }
 
 /// Makes a task named by a link openable, when it exists.

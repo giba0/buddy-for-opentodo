@@ -151,6 +151,12 @@ fn find_up_to(tasks: &[IndexedTask], query: &str, limit: usize) -> Vec<SearchRes
         .collect()
 }
 
+impl SearchResult {
+    pub(crate) fn completed(&self) -> bool {
+        self.completed
+    }
+}
+
 impl IndexedTask {
     pub(crate) fn id(&self) -> &str {
         &self.result.id
