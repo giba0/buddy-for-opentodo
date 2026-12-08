@@ -1,3 +1,5 @@
+import { addDays, isoWeek, rangeFor } from "./calendarModel.ts";
+
 export type NoteRow = {
   id: string;
   title: string;
@@ -5,6 +7,8 @@ export type NoteRow = {
   projectId: string | null;
   workspaceId: string | null;
   createdAt: number;
+  /** Set for a daily note. */
+  day: string | null;
 };
 
 /** The first words of a note, without its Markdown. */
@@ -44,4 +48,20 @@ export function noteGroups(notes: readonly NoteRow[], now: Date): { name: string
 export function notesShown(notes: readonly NoteRow[], projects: ReadonlySet<string>, workspace: string | null, inDefault: boolean): NoteRow[] {
   if (workspace === null) return [...notes];
   return notes.filter((note) => (note.projectId ? projects.has(note.projectId) : note.workspaceId ? note.workspaceId === workspace : inDefault));
+}
+
+/** The stored pictures a text shows, at most 20. */
+export function pictureIds(markdown: string): string[] {
+  const ids = [...markdown.matchAll(/!\[[^\]]*\]\(attachment:([A-Za-z0-9_-]+)\)/g)].map((found) => found[1]!);
+  return [...new Set(ids)].slice(0, 20);
+}
+
+/** The weeks of a month for the small calendar, each with its ISO number. */
+export function monthWeeks(day: string, firstDay: 0 | 1): { week: number; days: string[] }[] {
+  const { days } = rangeFor("month", day, firstDay);
+  return Array.from({ length: days.length / 7 }, (_, index) => {
+    const row = days.slice(index * 7, index * 7 + 7);
+    // The Thursday of a row names its week, whichever day it starts on.
+    return { week: isoWeek(addDays(row[0]!, firstDay === 0 ? 4 : 3)).week, days: row };
+  });
 }

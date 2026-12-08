@@ -56,7 +56,9 @@ Quick Add cannot choose a workspace: a task added without a project goes to the 
 
 **Notes** (**g e**, as in the web) lists your standalone notes, newest created first, with the first words of each, and shows the selected one to read. Move with **j** and **k**, scroll with **Space**, and press **⌘ O** to edit it in OpenTodo. Buddy reads a note when it is shown and keeps no copy. Notes are not offered under All workspaces.
 
-Headings, lists, check lists, quotes, rules, bold, italic, and code are drawn; tables, pictures, and other blocks show as Markdown, and links are not opened from here.
+Headings, lists, check lists, quotes, rules, bold, italic, code, and attached pictures (PNG, JPEG, GIF, or WebP up to 10 MB) are drawn; tables and other blocks show as Markdown. Click a web link to open it. Other attachments, such as PDF files, are in OpenTodo.
+
+The calendar on the right marks the days that have a daily note: choose one to read it, or press **t** for today's. For a day without one, **Write it in OpenTodo** opens that day's page, because Buddy cannot create a daily note yet. Press **c** to hide or show the calendar.
 
 <img src="images/notes.png" alt="The Notes screen with a list of notes and one open to read" width="860">
 

@@ -204,6 +204,44 @@ pub async fn open_note_in_pwa(
     open_server_url(app, url).await
 }
 
+pub(crate) fn is_day(day: &str) -> bool {
+    day.len() == 10 && chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").is_ok()
+}
+
+/// The web app's page of a day's note, which writes it on the first change.
+#[tauri::command]
+pub async fn open_daily_note(
+    app: AppHandle,
+    window: WebviewWindow,
+    day: String,
+) -> Result<(), String> {
+    require_capture_window(&window)?;
+    if !is_day(&day) {
+        return Err("That is not a valid date.".into());
+    }
+    let mut url = current_server_origin(&app.state::<DesktopState>())?;
+    url.set_path(&format!("/notes/day/{day}"));
+    open_server_url(app, url).await
+}
+
+/// A link written by the user: this server's pages open as OpenTodo does, any
+/// other web address in the default browser.
+pub(crate) async fn open_link(app: AppHandle, link: &str) -> Result<(), String> {
+    let address = if link.starts_with("www.") {
+        format!("https://{link}")
+    } else {
+        link.to_owned()
+    };
+    let url = Url::parse(&address).map_err(|_| "Only web addresses can be opened.")?;
+    require_web_address(&url).map_err(|_| "Only web addresses can be opened.")?;
+    let server = current_server_origin(&app.state::<DesktopState>())?;
+    if url.origin() == server.origin() {
+        open_server_url(app, url).await
+    } else {
+        open_external_url(&url)
+    }
+}
+
 #[tauri::command]
 pub fn capture_window_ready(
     app: AppHandle,

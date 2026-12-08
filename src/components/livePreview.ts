@@ -1,5 +1,5 @@
 import { syntaxTree } from "@codemirror/language";
-import type { EditorState, Extension, Range } from "@codemirror/state";
+import { StateEffect, type EditorState, type Extension, type Range } from "@codemirror/state";
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 
 /**
@@ -10,7 +10,20 @@ export type PreviewMark =
   | { type: "hide" | "bullet" | "rule"; from: number; to: number }
   | { type: "task"; from: number; to: number; checked: boolean }
   | { type: "image"; from: number; to: number; id: string }
-  | { type: "quote"; from: number; to: number };
+  | { type: "quote"; from: number; to: number }
+  | { type: "link"; from: number; to: number };
+
+/** Asks for another drawing, for a picture that has arrived. */
+export const redraw = StateEffect.define<null>();
+
+/** The address of the link at a position, written out or behind its text. */
+export function linkAt(state: EditorState, position: number): string | null {
+  for (let node: ReturnType<ReturnType<typeof syntaxTree>["resolveInner"]> | null = syntaxTree(state).resolveInner(position, 1); node; node = node.parent) {
+    const url = node.name === "URL" ? node : node.name === "Link" || node.name === "Autolink" ? node.getChild("URL") : null;
+    if (url) return state.sliceDoc(url.from, url.to);
+  }
+  return null;
+}
 
 const INLINE_MARKS: Record<string, string> = {
   EmphasisMark: "",
@@ -48,12 +61,15 @@ export function previewMarks(state: EditorState, from = 0, to = state.doc.length
           marks.push({ type: "image", from: node.from, to: node.to, id: target.slice("attachment:".length) });
           return false;
         }
+      } else if (state.readOnly && node.name === "URL" && parent?.name !== "Link" && parent?.name !== "Image") {
+        marks.push({ type: "link", from: node.from, to: node.to });
       } else if (node.name === "Link") {
         const url = node.node.getChild("URL");
         const linkMarks = node.node.getChildren("LinkMark");
         if (url && linkMarks.length >= 2 && !touches(node.from, node.to)) {
           marks.push({ type: "hide", from: linkMarks[0]!.from, to: linkMarks[0]!.to });
           marks.push({ type: "hide", from: linkMarks[1]!.from, to: node.to });
+          if (state.readOnly && linkMarks[1]!.from > linkMarks[0]!.to) marks.push({ type: "link", from: linkMarks[0]!.to, to: linkMarks[1]!.from });
           return false;
         }
       } else if (node.name === "HorizontalRule") {
@@ -157,6 +173,7 @@ class ImageWidget extends WidgetType {
 function decorations(view: EditorView, resolveImage: ImageResolver): DecorationSet {
   const ranges: Range<Decoration>[] = view.visibleRanges.flatMap(({ from, to }) =>
     previewMarks(view.state, from, to, view.hasFocus).flatMap((mark) => {
+      if (mark.type === "link") return [Decoration.mark({ class: "cm-preview-link" }).range(mark.from, mark.to)];
       if (mark.type === "quote") return [Decoration.line({ class: "cm-preview-quote" }).range(mark.from)];
       if (mark.type === "image") {
         const url = resolveImage(mark.id);
@@ -181,7 +198,8 @@ export function livePreview(resolveImage: ImageResolver): Extension {
 
     update(update: ViewUpdate) {
       if (update.docChanged || update.selectionSet || update.viewportChanged || update.focusChanged
-        || syntaxTree(update.startState) !== syntaxTree(update.state)) {
+        || syntaxTree(update.startState) !== syntaxTree(update.state)
+        || update.transactions.some((transaction) => transaction.effects.some((effect) => effect.is(redraw)))) {
         this.decorations = decorations(update.view, resolveImage);
       }
     }

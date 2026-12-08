@@ -32,7 +32,7 @@ Rust owns native windows, the system tray, global shortcuts, credential access, 
 
 The Habits screen reads `GET /habits` and, for up to 40 habits, their last 14 days, and writes one day through `POST /habits/{id}/log`. States and numbers come from the server; Rust keeps only the listed identifiers.
 
-The Notes page reads `GET /notes`, at most 500 of them, and `GET /notes/{id}` for the one shown. Rust keeps only the listed identifiers.
+The Notes page reads `GET /notes`, at most 500 of them, and `GET /notes/{id}` for the one shown. Rust keeps the listed identifiers and the text of the note shown, to open only links written in it. Attached pictures come from `GET /attachments/{id}/content`, raster only, at most 10 MB each.
 
 The parser endpoint has a per-account request limit. Preview requests are debounced and stale responses are discarded. API requests use HTTPS (or, after the user confirms a warning, plain HTTP to `localhost`, a private or link-local address, or a `.local` name, never through a proxy), do not follow redirects, have bounded timeouts and response sizes, and redact credentials from displayed errors.
 

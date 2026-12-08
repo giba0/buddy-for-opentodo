@@ -3,6 +3,7 @@ import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { AttachmentChips, AttachmentControls } from "./AttachmentControls";
 import type { CaptureSuggestions } from "./captureSuggestions";
 import { MarkdownEditor } from "./LazyMarkdownEditor";
+import { usePictures } from "./usePictures";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { MOD_KEY } from "./platform";
 import { ShortcutSheet } from "./ShortcutHelp";
@@ -54,6 +55,7 @@ export function TaskView({ taskId, start, suggestions, pinned, onTogglePin, onUn
   const [changed, setChanged] = useState<TaskChange | null>(null);
   // Offers to discard unsaved text only once saving it has failed.
   const [saveFailed, setSaveFailed] = useState(false);
+  const pictures = usePictures(draft?.body ?? "");
 
   const update = useCallback((change: (current: TaskDraft | null) => TaskDraft | null) => {
     draftRef.current = change(draftRef.current);
@@ -359,7 +361,8 @@ export function TaskView({ taskId, start, suggestions, pinned, onTogglePin, onUn
                 handle={editorRef}
                 label="Task description"
                 autoFocus={false}
-                resolveImage={() => undefined}
+                resolveImage={pictures.resolve}
+                pictures={pictures.version}
                 value={draft.body}
                 readOnly={!editable}
                 onChange={(body) => update((current) => current && { ...current, body })}

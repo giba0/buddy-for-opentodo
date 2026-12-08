@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { noteGroups, notesShown, plainPreview } from "../src/components/notesModel.ts";
+import { monthWeeks, noteGroups, notesShown, pictureIds, plainPreview } from "../src/components/notesModel.ts";
 
 test("shows the first words without Markdown", () => {
   assert.equal(plainPreview("# Plan\n\n- [ ] Send **the** ==summary==\n> [!note]\n> See [[Atlas|the map]] and [docs](https://example.com)"), "Plan Send the summary See the map and docs");
@@ -21,4 +21,15 @@ test("keeps the notes of the workspace shown", () => {
   assert.deepEqual(ids(null, true), ["a", "b", "c", "d"]);
   assert.deepEqual(ids("w1", true), ["a", "d"]);
   assert.deepEqual(ids("w2", false), ["a", "c"]);
+});
+
+test("finds the stored pictures of a text once", () => {
+  assert.deepEqual(pictureIds("![a](attachment:x-1) [b](attachment:y) ![c](https://example.com/c.png) ![d](attachment:x-1)"), ["x-1"]);
+});
+
+test("lays out the weeks of a month", () => {
+  const sunday = monthWeeks("2026-12-08", 0);
+  assert.equal(sunday[0].days[0], "2026-11-29");
+  assert.deepEqual(sunday.map((row) => row.week), [49, 50, 51, 52, 53]);
+  assert.equal(monthWeeks("2026-12-08", 1)[0].days[0], "2026-11-30");
 });

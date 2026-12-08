@@ -12,6 +12,8 @@ use crate::{account, desktop, opentodo_api, AppState};
 const MAX_NOTES: usize = 500;
 const EXCERPT_CHARS: usize = 300;
 const MAX_TITLE_CHARS: usize = 500;
+/// The account and text of the note last shown: only its links can be opened.
+static SHOWN: Mutex<Option<(String, String)>> = Mutex::new(None);
 
 /// The account and notes last listed: only those can be read.
 static LISTED: Mutex<Option<(String, Vec<String>)>> = Mutex::new(None);
@@ -27,6 +29,8 @@ pub struct Row {
     workspace_id: Option<String>,
     /// Milliseconds since 1970; the API gives no time of the last change.
     created_at: i64,
+    /// The day of a daily note, `YYYY-MM-DD`.
+    day: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -102,6 +106,7 @@ fn list(response: &Value) -> Result<List, String> {
                 project_id: string(note, "project_id"),
                 workspace_id: string(note, "workspace_id"),
                 created_at: created(note),
+                day: string(note, "day").filter(|day| desktop::is_day(day)),
             })
         })
         .collect();
@@ -142,11 +147,58 @@ pub async fn read_note(
     }
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     let note = opentodo_api::get_note(&account.server_origin, &token, &note_id).await?;
+    let body = text(&note);
+    *SHOWN.lock().map_err(|_| "Could not read the notes.")? = Some((account.key(), body.clone()));
     Ok(Note {
         title: title(&note),
-        text: text(&note),
+        text: body,
         id: note_id,
     })
+}
+
+/// Opens a link written in the note shown.
+#[tauri::command]
+pub async fn open_note_link(
+    app: AppHandle,
+    window: WebviewWindow,
+    link: String,
+) -> Result<(), String> {
+    desktop::require_capture_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    let written = SHOWN
+        .lock()
+        .map_err(|_| "Could not read the note.")?
+        .as_ref()
+        .is_some_and(|(owner, text)| *owner == account.key() && text.contains(&link));
+    if link.is_empty() || !written {
+        return Err("This link is not in the note shown.".into());
+    }
+    desktop::open_link(app, &link).await
+}
+
+fn is_picture(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"\x89PNG")
+        || bytes.starts_with(&[0xFF, 0xD8, 0xFF])
+        || bytes.starts_with(b"GIF8")
+        || (bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP".as_slice()))
+}
+
+/// The bytes of a picture written in a note or task description.
+#[tauri::command]
+pub async fn attachment_picture(
+    app: AppHandle,
+    window: WebviewWindow,
+    attachment_id: String,
+) -> Result<tauri::ipc::Response, String> {
+    desktop::require_capture_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let bytes =
+        opentodo_api::attachment_content(&account.server_origin, &token, &attachment_id).await?;
+    if !is_picture(&bytes) {
+        return Err("This attachment is not a picture Buddy can show.".into());
+    }
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[cfg(test)]
@@ -170,5 +222,24 @@ mod tests {
         assert_eq!(found.notes[0].excerpt, "Start\n\nMore");
         assert_eq!(found.more, 0);
         assert!(list(&json!({})).is_err());
+    }
+
+    #[test]
+    fn keeps_the_day_of_a_daily_note() {
+        let found = list(&json!({ "notes": [
+            { "id": "a", "day": "2026-12-03", "created_at": 2 },
+            { "id": "b", "day": "someday", "created_at": 1 },
+        ] }))
+        .unwrap();
+        assert_eq!(found.notes[0].day.as_deref(), Some("2026-12-03"));
+        assert_eq!(found.notes[1].day, None);
+    }
+
+    #[test]
+    fn shows_raster_pictures_only() {
+        assert!(is_picture(b"\x89PNG\r\n"));
+        assert!(is_picture(b"RIFF\0\0\0\0WEBPVP8 "));
+        assert!(!is_picture(b"%PDF-1.7"));
+        assert!(!is_picture(b"<svg></svg>"));
     }
 }
