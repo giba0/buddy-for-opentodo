@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { anyUnsaved, watchDrafts } from "./noteDrafts";
 import { Planner } from "./Planner";
 import type { PlannerEntry } from "./shortcuts";
+import { WhatsNew } from "./WhatsNew";
 
 type Handoff = "add" | "search" | "settings";
 
@@ -63,6 +64,7 @@ export function PlannerWindow() {
           onClose={() => undefined}
         />
       </section>
+      <WhatsNew />
       {closing && (
         <div className="close-question" role="alertdialog" aria-modal="true" aria-labelledby="close-question-title">
           <div>

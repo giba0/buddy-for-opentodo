@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
 import { Choice } from "./Choice";
+import { showWhatsNew } from "./WhatsNew";
 import { DAY_HOURS, readDayHours, readFirstDay, writeDayHours, writeFirstDay, type FirstDay } from "./calendarSettings";
 import { type UpdateStatus, useUpdateStatus } from "./useUpdateStatus";
 
@@ -446,6 +447,7 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
             <button type="button" onClick={() => openHelp("problem")}>Report a problem</button>
             <button type="button" onClick={() => openHelp("idea")}>Suggest a feature</button>
             <button type="button" onClick={() => openHelp("guide")}>User guide</button>
+            <button type="button" onClick={showWhatsNew}>What's new</button>
           </div>
         </section>
 

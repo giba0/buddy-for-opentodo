@@ -1098,3 +1098,20 @@ html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .
 .close-question .close-discard { border-color: var(--danger); color: var(--danger); }
 
 .help-actions { flex-wrap: wrap; justify-content: flex-end; }
+
+/* What changed in the version just installed. */
+.whats-new { position: absolute; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgb(15 23 42 / .55); border-radius: inherit; }
+.whats-new-card { display: flex; flex-direction: column; width: min(680px, 100%); max-height: 100%; overflow: hidden; border-radius: 16px; background: var(--surface); color: var(--text); box-shadow: 0 24px 60px rgb(0 0 0 / .35); text-align: center; }
+.whats-new picture { display: contents; }
+.whats-new img { display: block; width: 100%; height: auto; min-height: 0; flex: 0 1 auto; object-fit: contain; background: #334155; }
+.whats-new-words { padding: 14px 28px 4px; }
+.whats-new-words p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
+.whats-new-words p:first-child { color: var(--accent-strong); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.whats-new-words h2 { margin: 4px 0 6px; font-size: 19px; }
+.whats-new footer { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 14px 18px 18px; }
+.whats-new footer button { font: inherit; font-size: 13px; cursor: pointer; }
+.whats-new-skip { justify-self: start; border: 0; background: none; color: var(--muted); }
+.whats-new-next { justify-self: end; min-width: 92px; padding: 7px 16px; border: 0; border-radius: 9px; background: var(--accent-strong); color: var(--surface); font-weight: 650; }
+.whats-new-dots { display: flex; gap: 8px; }
+.whats-new-dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: var(--border); }
+.whats-new-dots button[aria-current] { background: var(--accent-strong); }
