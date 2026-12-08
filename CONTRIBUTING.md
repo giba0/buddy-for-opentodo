@@ -14,6 +14,27 @@ Before implementation, identify the requirement, dependencies, acceptance criter
 
 All authored artifacts, commit messages, PR titles, and descriptions must be in English. See `AGENTS.md` for the language boundary.
 
+## Issues and the roadmap
+
+Bugs and suggestions arrive through the issue forms; questions belong in [Discussions](https://github.com/giba0/buddy-for-opentodo/discussions). The maintainer reads each issue before it goes anywhere:
+
+| The issue is | What happens |
+| --- | --- |
+| A bug | It stays off the roadmap. It gets the milestone of the version that will fix it, or of a hotfix |
+| A question | Answered, then closed |
+| A duplicate | Closed as a duplicate, with a link to the original, where the thumbs-up belongs |
+| An idea that does not fit Buddy | Thanked, explained, and closed as not planned |
+| An idea that fits | It joins the [public roadmap](https://github.com/users/giba0/projects/2) |
+
+An idea on the roadmap moves like this:
+
+1. **Under consideration:** give it the `roadmap` label, add it to the project, and tell its author. This is not a promise.
+2. **Next:** it was chosen for a version; give it that milestone.
+3. **In progress:** work has started.
+4. **Released:** the version is published. Close the issue then, not before.
+
+A pull request for a roadmap item says `Refs #123`, not `Closes #123`, which would close the issue when the code reaches `main`, before anyone can use it. The maintainer's own items use the **Roadmap item** form.
+
 ## Local development
 
 You need Node.js 24 (the version CI uses), the Rust toolchain named in `rust-toolchain.toml`, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system.
