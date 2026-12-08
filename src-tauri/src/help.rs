@@ -1,5 +1,5 @@
-//! Reporting a problem, suggesting a feature, and the guide. The addresses are
-//! fixed: only the version and the system are added, and only to a report the
+//! Reporting a problem, suggesting a feature, the guide, and supporting the
+//! author. The addresses are fixed: only the version and the system are added, and only to a report the
 //! user reads and sends on GitHub.
 
 use serde::Deserialize;
@@ -15,6 +15,7 @@ pub enum Topic {
     Problem,
     Idea,
     Guide,
+    Support,
 }
 
 fn system() -> &'static str {
@@ -41,6 +42,8 @@ fn session() -> Option<&'static str> {
 fn address(topic: Topic, version: &str) -> String {
     match topic {
         Topic::Guide => format!("{REPOSITORY}/blob/main/guide/README.md"),
+        // The same address as `.github/FUNDING.yml`.
+        Topic::Support => "https://buymeacoffee.com/giba".to_owned(),
         Topic::Idea => format!("{REPOSITORY}/issues/new?template=feature_request.yml"),
         Topic::Problem => {
             let mut details = system().to_owned();
@@ -86,5 +89,10 @@ mod tests {
         assert!(url.query_pairs().any(|(_, value)| value == "1.2.3-alpha.1"));
         assert!(include_str!("../../.github/ISSUE_TEMPLATE/bug_report.yml").contains("id: details"));
         assert!(address(Topic::Idea, "1.0.0").ends_with("template=feature_request.yml"));
+        // Nothing about this computer goes with the support link.
+        assert_eq!(
+            address(Topic::Support, "1.0.0"),
+            "https://buymeacoffee.com/giba"
+        );
     }
 }
