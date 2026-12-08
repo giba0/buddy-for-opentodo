@@ -60,7 +60,7 @@ Quick Add cannot choose a workspace: a task added without a project goes to the 
 
 <img src="images/notes-split.png" alt="A note in Split view, the Markdown beside the result" width="860"> Notes are not offered under All workspaces.
 
-Headings, lists, check lists, quotes, rules, bold, italic, code, and attached pictures (PNG, JPEG, GIF, or WebP up to 10 MB) are drawn; tables and other blocks show as Markdown. Click a link to open it: a web address in the browser, a linked note, task, or project in Buddy. Other attachments, such as PDF files, are in OpenTodo.
+Headings, lists, check lists, quotes, rules, bold, italic, code, tables, and attached pictures (PNG, JPEG, GIF, or WebP up to 10 MB) are drawn. So are `==highlight==`, footnotes (`[^1]`), and callouts (a quote starting with `[!note]`, `[!info]`, `[!tip]`, `[!important]`, `[!warning]`, or `[!caution]`); the web app shows these three as plain Markdown. Math and diagrams show as written. Click a link to open it: a web address in the browser, a linked note, task, or project in Buddy. Other attachments, such as PDF files, are in OpenTodo.
 
 The calendar on the right marks the days that have a daily note: choose one to read it, or press **t** for today's. For a day without one, **Write it in OpenTodo** opens that day's page, because Buddy cannot create a daily note yet. Press **c** to hide or show the calendar.
 

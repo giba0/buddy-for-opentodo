@@ -18,8 +18,10 @@ export function plainPreview(markdown: string): string {
     .replace(/\[\[([^\]|]*\|)?([^\]]*)\]\]/g, "$2")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .split("\n")
-    .map((line) => line.replace(/^\s*(?:#{1,6}\s+|>\s*(?:\[![a-z]+\])?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+|```.*|---+\s*$)/, ""))
+    .map((line) => line.replace(/^\s*(?:#{1,6}\s+|>\s*(?:\\?\[![A-Za-z]+\])?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+|```.*|---+\s*$)/, ""))
     .join(" ")
+    .replace(/\[\^[^\]\s[]+\]:?/g, "")
+    .replace(/\\(?=[[\]*_`~|])/g, "")
     .replace(/[*`~]|==/g, "")
     .replace(/\s+/g, " ")
     .trim();

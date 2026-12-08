@@ -589,6 +589,18 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .notes-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
 .notes-source { padding-right: 16px; border-right: 1px solid var(--border); }
 .notes-source .cm-content { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px; }
+.cm-preview-highlight { border-radius: 3px; background: color-mix(in oklab, #f2c200 35%, var(--surface)); }
+.cm-preview-footnote { color: var(--accent); font-size: .78em; font-weight: 650; }
+.note-editor .cm-line.cm-callout { --tone: #2f6fed; padding: 0 12px; border-left: 3px solid var(--tone); background: color-mix(in oklab, var(--tone) 9%, var(--surface)); color: inherit; }
+.note-editor .cm-line.cm-callout-first { padding-top: 4px; border-top-right-radius: 8px; }
+.note-editor .cm-line.cm-callout-tip { --tone: var(--accent); }
+.note-editor .cm-line.cm-callout-important { --tone: #8b5cf6; }
+.note-editor .cm-line.cm-callout-warning { --tone: #d97706; }
+.note-editor .cm-line.cm-callout-caution { --tone: var(--danger); }
+.cm-callout-title { color: var(--tone); }
+.cm-preview-table { margin: 4px 0; border-collapse: collapse; font-size: .95em; }
+.cm-preview-table th, .cm-preview-table td { min-width: 64px; height: 1.6em; padding: 4px 10px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+.cm-preview-table th { background: color-mix(in oklab, var(--accent) 7%, var(--surface)); }
 .notes-reading .cm-preview-link { color: var(--accent); text-decoration: underline; cursor: pointer; }
 .notes-reading .cm-preview-image { max-width: 100%; }
 .notes-panes[data-calendar] { grid-template-columns: minmax(180px, 260px) 1fr 252px; }

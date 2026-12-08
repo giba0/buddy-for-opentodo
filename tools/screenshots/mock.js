@@ -211,7 +211,7 @@ function demoNotes() {
   const iso = (days) => new Date(ago(days) - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   const note = (id, title, days, text) => ({ id, title, text, projectId: null, workspaceId: null, createdAt: ago(days), day: id === "n1" || id === "n3" ? iso(days) : null });
   return [
-    note("n1", "Planning for the week", 0, "## This week\n\nReview the **scope** of the site and close the delivery date. Handy command: `ot task show`\n\n- [ ] Send the summary to the team\n- [ ] Update the service map\n- [x] Book Thursday's meeting\n\n> The attachment should open directly.\n\n---\n\n- Colour palette\n- Pricing table"),
+    note("n1", "Planning for the week", 0, "## This week\n\nReview the **scope** of the site and close the delivery date. Handy command: `ot task show`\n\n- [ ] Send the summary to the team\n- [ ] Update the service map\n- [x] Book Thursday's meeting\n\n> [!note]\n> The attachment should open ==directly==.[^1]\n\n| Page | Owner |\n| --- | --- |\n| Pricing | Ana |\n\n[^1]: Agreed on Thursday.\n\n---\n\n- Colour palette\n- Pricing table"),
     note("n2", "Meeting: landing page", 3, "Agreed on a shorter headline and one call to action."),
     note("n3", "Wi-Fi", 5, "- network: home\n- the password is on the fridge"),
     note("n4", "Books to read", 40, "A short list for the winter."),

@@ -6,6 +6,7 @@ import { EditorView, keymap, placeholder } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { useEffect, useLayoutEffect, useRef, type MutableRefObject } from "react";
 import { linkAt, livePreview, redraw, type ImageResolver } from "./livePreview";
+import { previewTables } from "./previewTables";
 
 const highlightStyle = HighlightStyle.define([
   { tag: tags.heading1, fontSize: "1.35em", fontWeight: "700" },
@@ -100,7 +101,7 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
           // The language alone leaves out the HTML, CSS and JavaScript grammars that markdown() bundles.
           new LanguageSupport(markdownLanguage),
           syntaxHighlighting(highlightStyle),
-          source ? [] : livePreview((id) => callbacks.current.resolveImage(id)),
+          source ? [] : [livePreview((id) => callbacks.current.resolveImage(id)), previewTables],
           EditorView.domEventHandlers({
             blur: () => {
               callbacks.current.onBlur?.();
