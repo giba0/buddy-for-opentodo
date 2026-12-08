@@ -27,7 +27,7 @@ Capture a task from any app, plan your day, and get back to work.
 | | |
 | --- | --- |
 | ⚡ **Capture from anywhere** | A global shortcut opens Quick Add over whatever you are doing. OpenTodo's own parser reads dates, projects, labels, and priorities. |
-| 🗓️ **Plan the day** | Today, Upcoming, Anytime, Inbox, Habits, a calendar, projects, labels, and workspaces in a floating window: complete, reschedule, prioritise, and time tasks. |
+| 🗓️ **Plan the day** | Today, Upcoming, Anytime, Inbox, Habits, a calendar, projects, labels, and workspaces, in a floating panel or its own window: complete, reschedule, prioritise, and time tasks. |
 | ⌨️ **Same keys as the web app** | `g t`, `j`, `k`, `c`, `1`–`4`, `s` and friends work here too. Press `?` to see them. The mouse works too: drag tasks across the calendar. |
 | 📝 **Notes and drawings** | Read and write your OpenTodo notes in Markdown, open the day's note from a small calendar, and draw with Excalidraw inside a note. |
 | 🌗 **Light or dark** | Follows your system's appearance, and shows times in 12 or 24 hours as your OpenTodo account does, when your server sends that choice. |
@@ -101,7 +101,7 @@ End-to-end encrypted accounts are not supported. Use the OpenTodo PWA for those.
 
 ## Project status
 
-`v0.8.0`. Still before 1.0, so details may change between versions.
+`v0.9.0`. Still before 1.0, so details may change between versions.
 
 | Platform | Status |
 | --- | --- |
