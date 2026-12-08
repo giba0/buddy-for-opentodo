@@ -15,6 +15,7 @@ Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. I
 | Inbox | `g i` | Tasks without a project |
 | Anytime | `g n` | [Tasks with no date](#anytime) |
 | Habits | `g h` | [Today's progress of your habits](#habits) |
+| Notes | `g e` | [Your notes, to read](#notes) |
 | Calendar | `g d`, `g w`, `g m`, `g q`, `g ⇧C` | A [day, week, month, quarter, or the coming days](#calendar) |
 
 <img src="images/upcoming.png" alt="The Upcoming view grouped by day" width="860">
@@ -50,6 +51,14 @@ Quick Add cannot choose a workspace: a task added without a project goes to the 
 **Habits** (**g h**) lists your habits with where each one stands today. Press **c**, or its circle, to check one in; a habit counted by amount adds its step. **Enter** opens a habit to add another amount to today and to correct the last 14 days: done, skipped, or cleared, or the total of an amount. A repeating date that moved on does not come back when you clear a day. Habits are made, changed, and reviewed in OpenTodo.
 
 <img src="images/habits.png" alt="The Habits screen with today's progress of four habits" width="860">
+
+## Notes
+
+**Notes** (**g e**, as in the web) lists your standalone notes, newest created first, with the first words of each, and shows the selected one to read. Move with **j** and **k**, scroll with **Space**, and press **⌘ O** to edit it in OpenTodo. Buddy reads a note when it is shown and keeps no copy. Notes are not offered under All workspaces.
+
+Headings, lists, check lists, quotes, rules, bold, italic, and code are drawn; tables, pictures, and other blocks show as Markdown, and links are not opened from here.
+
+<img src="images/notes.png" alt="The Notes screen with a list of notes and one open to read" width="860">
 
 ## Projects and labels
 

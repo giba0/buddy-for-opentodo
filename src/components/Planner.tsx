@@ -19,6 +19,7 @@ import { calendarShortcuts, isTyping, plannerShortcuts, type Destination, type P
 import { Sidebar } from "./Sidebar";
 import { ListForm } from "./ListForm";
 import { Habits, type HabitsHandle } from "./Habits";
+import { Notes, type NotesHandle } from "./Notes";
 import { SectionPicker } from "./SectionPicker";
 import { useSectionDrag } from "./useSectionDrag";
 import { editList, newLabel, newProject, newSection, renameSection, type ListForm as Form } from "./manageModel";
@@ -127,6 +128,7 @@ const VIEWS: { id: View; key: string; name: string; icon: string }[] = [
   { id: "upcoming", key: "u", name: "Upcoming", icon: "M3.500 10h12M11.500 6l4 4-4 4" },
   { id: "anytime", key: "n", name: "Anytime", icon: "M10 3.500 17 7l-7 3.500L3 7ZM3.500 10.500 10 14l6.500-3.500M3.500 13.500 10 17l6.500-3.500" },
   { id: "habits", key: "h", name: "Habits", icon: "M15.500 8A6 6 0 0 0 5 6M4.500 12A6 6 0 0 0 15 14M5 2.800V6h3.200M15 17.200V14h-3.200" },
+  { id: "notes", key: "e", name: "Notes", icon: "M5.500 3.500h7l3 3v10h-10ZM8 9h5M8 12h5" },
   { id: "week", key: "w", name: "Calendar", icon: "M4 5.500h12V16H4ZM4 8.500h12M7 3.500v3M13 3.500v3" },
   { id: "inbox", key: "i", name: "Inbox", icon: "M3.500 11.500 5.500 4h9l2 7.500V16h-13ZM3.500 11.500H7l1 2h4l1-2h3.500" },
 ];
@@ -162,8 +164,8 @@ const readList = (data: PlannerData | null, wanted: Wanted | null) =>
   (wanted && data?.list?.kind === wanted.kind && data.list.id === wanted.id ? data.list : null);
 
 function groupsFor(view: View, data: PlannerData, wanted: Wanted | null): Group[] {
-  // The calendar and the Habits screen read their own.
-  if (calendarMode(view) || view === "habits") return [];
+  // The calendar, Habits, and Notes read their own.
+  if (calendarMode(view) || view === "habits" || view === "notes") return [];
   if (view === "anytime") {
     const { projects } = data.suggestions;
     return (readList(data, wanted)?.groups ?? []).map((group) => ({
@@ -251,6 +253,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const [cursor, setCursor] = useState(() => isoDate(new Date()));
   const calendarRef = useRef<CalendarHandle>(null);
   const habitsRef = useRef<HabitsHandle>(null);
+  const notesRef = useRef<NotesHandle>(null);
   const [firstDay] = useState(readFirstDay);
   const [dayMinutes] = useState(() => readDayHours() * 60);
   const [choices, setChoices] = useState(readViewChoices);
@@ -722,6 +725,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         else if (key === "t" && row) toggleTimer(row);
         else if (key === "n") addTask();
         else if (key === "k") onFind();
+        else if (key === "o" && view === "notes") notesRef.current?.openInWeb();
         else if (key === "r") void load(true);
         else if (key === "z" && (toast?.undo || toast?.back || toast?.reopen || toast?.unplan || toast?.filed)) undo();
         else return;
@@ -733,11 +737,12 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       else if (mode) {
         if (event.key === "?") setHelp(true);
         else if (!calendar?.handle(event)) return;
-      } else if (view === "habits") {
+      } else if (view === "habits" || view === "notes") {
+        const page = view === "habits" ? habitsRef.current : notesRef.current;
         if (event.key === "?") setHelp(true);
         else if (event.key === "q") addTask();
         else if (event.key === "[") chooseSidebar({ ...sidebar, hidden: !sidebar.hidden });
-        else if (!habitsRef.current?.handle(event)) return;
+        else if (!page?.handle(event)) return;
       } else if (["ArrowDown", "ArrowUp", "j", "k"].includes(event.key)) {
         const down = event.key === "ArrowDown" || event.key === "j";
         const next = index < 0 ? 0 : index + (down ? 1 : -1);
@@ -768,6 +773,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     upcoming: data?.upcomingTotal ?? 0,
     anytime: 0,
     habits: 0,
+    notes: 0,
     inbox: data?.inboxTotal ?? 0,
     agenda: 0,
     day: 0,
@@ -1043,6 +1049,18 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
           dayMinutes={dayMinutes}
           onAdd={onQuickAdd}
           onMessage={(text) => setToast({ text })}
+        />
+      ) : view === "notes" ? (
+        <Notes
+          ref={notesRef}
+          stamp={data}
+          projects={new Set(data?.suggestions.projects.map((project) => project.id))}
+          projectName={(id) => data?.suggestions.projects.find((project) => project.id === id)?.name}
+          workspace={workspaces.length > 1 ? data?.workspace ?? null : null}
+          inDefault={otherWorkspace === undefined}
+          actions={actions}
+          alert={failure}
+          onMessage={(text, failed) => setToast({ text, failed })}
         />
       ) : view === "habits" ? (
         <Habits

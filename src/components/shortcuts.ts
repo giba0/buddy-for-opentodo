@@ -2,7 +2,7 @@
 
 import type { Finding } from "./sidebarModel";
 
-export type PlannerView = "today" | "upcoming" | "anytime" | "habits" | "inbox" | "agenda" | "day" | "week" | "month" | "quarter" | "plan";
+export type PlannerView = "today" | "upcoming" | "anytime" | "habits" | "notes" | "inbox" | "agenda" | "day" | "week" | "month" | "quarter" | "plan";
 
 /** A place the Planner can be opened on: a view, or its sidebar looking for a list. */
 export type PlannerEntry = PlannerView | Finding | "workspaces";
@@ -16,6 +16,7 @@ export const GO_TO: readonly { key: string; label?: string; to: Destination; nam
   { key: "u", to: "upcoming", name: "Upcoming" },
   { key: "n", to: "anytime", name: "Anytime" },
   { key: "h", to: "habits", name: "Habits" },
+  { key: "e", to: "notes", name: "Notes" },
   { key: "A", label: "⇧A", to: "agenda", name: "Agenda" },
   { key: "d", to: "day", name: "Day" },
   { key: "w", to: "week", name: "Week" },
@@ -120,6 +121,10 @@ export function plannerShortcuts(mod: string): ShortcutSection[] {
     {
       name: "Habits",
       keys: [["j / k", "Move down and up"], ["c", "Check in, or add the step of an amount"], ["Enter or a", "Another amount, and correct the last days"], ["Esc", "Close the habit"]],
+    },
+    {
+      name: "Notes",
+      keys: [["j / k", "Move down and up"], ["Space / ⇧ Space", "Scroll the note"], [`${mod} O`, "Open the note in OpenTodo"]],
     },
     GO_SECTION,
     {

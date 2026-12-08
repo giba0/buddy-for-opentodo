@@ -8,6 +8,7 @@ mod installed_app;
 mod lists;
 mod manage;
 mod name_cache;
+mod notes;
 mod opentodo_api;
 mod planner;
 mod pointer;
@@ -444,6 +445,8 @@ pub fn run() {
             task_view::file_task,
             habit_board::habit_board,
             habit_board::log_habit_day,
+            notes::list_notes,
+            notes::read_note,
             task_view::change_date,
             task_view::reopen_date,
             desktop::set_capture_page,

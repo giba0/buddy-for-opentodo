@@ -4,6 +4,10 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- A **Notes** screen (**g e**) that lists your notes and shows one to read.
+
 ## [0.8.0] - 2026-12-07
 
 The first version without the `-alpha` suffix. Buddy is still before 1.0.
