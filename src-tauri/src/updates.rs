@@ -130,7 +130,7 @@ fn require_notice_window(window: &WebviewWindow) -> Result<(), String> {
     if window.label() == tray_panel::LABEL {
         Ok(())
     } else {
-        desktop::require_capture_window(window)
+        desktop::require_task_window(window)
     }
 }
 

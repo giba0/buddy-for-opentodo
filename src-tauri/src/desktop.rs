@@ -9,7 +9,10 @@ use std::{
     },
 };
 
-use crate::{installed_app, planner, reminders, search, timer, tray_panel, tray_tasks, updates};
+use crate::{
+    installed_app, planner, planner_window, reminders, search, timer, tray_panel, tray_tasks,
+    updates,
+};
 use opentodo_core::ServerOrigin;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -155,7 +158,7 @@ pub fn get_saved_server_url(
 
 #[tauri::command]
 pub async fn open_configured_pwa(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
-    require_capture_window(&window)?;
+    require_task_window(&window)?;
     let url = current_server_origin(&app.state::<DesktopState>())?;
     open_server_url(app, url).await
 }
@@ -166,9 +169,7 @@ pub async fn open_task_in_pwa(
     window: WebviewWindow,
     task_id: String,
 ) -> Result<(), String> {
-    if window.label() != CAPTURE_WINDOW {
-        return Err("A task can be opened from Quick Add only.".into());
-    }
+    require_task_window(&window)?;
     if task_id.is_empty()
         || task_id.len() > 256
         || !task_id
@@ -188,9 +189,7 @@ pub async fn open_note_in_pwa(
     window: WebviewWindow,
     note_id: String,
 ) -> Result<(), String> {
-    if window.label() != CAPTURE_WINDOW {
-        return Err("A note can be opened from Quick Add only.".into());
-    }
+    require_task_window(&window)?;
     if note_id.is_empty()
         || note_id.len() > 256
         || !note_id
@@ -215,7 +214,7 @@ pub async fn open_daily_note(
     window: WebviewWindow,
     day: String,
 ) -> Result<(), String> {
-    require_capture_window(&window)?;
+    require_task_window(&window)?;
     if !is_day(&day) {
         return Err("That is not a valid date.".into());
     }
@@ -264,6 +263,9 @@ pub fn set_capture_pinned(
     state: State<'_, DesktopState>,
     pinned: bool,
 ) -> Result<(), String> {
+    if window.label() == planner_window::LABEL {
+        return Ok(());
+    }
     if window.label() != CAPTURE_WINDOW {
         return Err("Only Quick Add can keep its window open.".into());
     }
@@ -277,6 +279,9 @@ pub fn set_capture_dialog(
     state: State<'_, DesktopState>,
     open: bool,
 ) -> Result<(), String> {
+    if window.label() == planner_window::LABEL {
+        return Ok(());
+    }
     if window.label() != CAPTURE_WINDOW {
         return Err("Only Quick Add can keep its window open.".into());
     }
@@ -316,7 +321,7 @@ pub fn dismiss_capture_window(
     state.capture_pinned.store(false, Ordering::Release);
     state.capture_dialog.store(false, Ordering::Release);
     search::clear(window.app_handle());
-    planner::release(window.app_handle());
+    release_planner(window.app_handle());
     window
         .hide()
         .map_err(|_| "Could not dismiss Quick Add".to_owned())
@@ -333,10 +338,16 @@ pub fn dismiss_capture_window_from_native(
         .capture_requested
         .store(false, Ordering::Release);
     search::clear(app);
-    planner::release(app);
+    release_planner(app);
     window
         .hide()
         .map_err(|_| "Could not dismiss Quick Add".to_owned())
+}
+
+fn release_planner(app: &AppHandle) {
+    if !planner_window::exists(app) {
+        planner::release(app);
+    }
 }
 
 pub fn set_server_origin(
@@ -456,7 +467,11 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         "quick-capture" => show_capture_window(app),
         "open-pwa" => open_pwa_home_from_tray(app),
         "desktop-settings" => show_page(app, Page::Settings),
-        "quit" => app.exit(0),
+        "quit" => {
+            if !planner_window::hold_for_unsaved(app) {
+                app.exit(0);
+            }
+        }
         "tray-tasks" => tray_panel::show(app),
         "planner" => show_page(app, Page::Planner),
         updates::MENU_ID => {
@@ -535,6 +550,16 @@ fn current_page(state: &DesktopState) -> Page {
 
 /// Opens the floating window on one of its pages.
 pub(crate) fn show_page(app: &AppHandle, page: Page) {
+    if page == Page::Planner && planner_window::preferred(app) {
+        // Off the event handler: creating a window there can deadlock on Windows.
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) = planner_window::open(&app, None) {
+                eprintln!("{error}");
+            }
+        });
+        return;
+    }
     if let Ok(mut requested) = app.state::<DesktopState>().requested_page.lock() {
         *requested = Some(page);
     }
@@ -1024,6 +1049,19 @@ pub fn set_search_completed(
     let value = if show { "show" } else { "hide" };
     write_atomic(&path, value, "Could not save the search setting")?;
     Ok(show)
+}
+
+/// The floating window, or the Planner's own window.
+pub(crate) fn is_task_window(label: &str) -> bool {
+    label == CAPTURE_WINDOW || label == planner_window::LABEL
+}
+
+pub(crate) fn require_task_window(window: &WebviewWindow) -> Result<(), String> {
+    if is_task_window(window.label()) {
+        Ok(())
+    } else {
+        Err("This is available only in the OpenTodo window.".into())
+    }
 }
 
 /// Account and preferences are pages of the floating window.

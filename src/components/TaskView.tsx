@@ -27,13 +27,15 @@ type TaskViewProps = {
   onChanged: () => void;
   onOpenInWeb: (taskId: string) => void;
   onDismiss: () => void;
+  /** In the Planner's own window, which has the system's close button. */
+  windowed?: boolean;
 };
 
 function problem(reason: unknown, fallback: string): string {
   return typeof reason === "string" ? reason : fallback;
 }
 
-export function TaskView({ taskId, start, suggestions, pinned, onTogglePin, onUnsaved, onBack, onChanged, onOpenInWeb, onDismiss }: TaskViewProps) {
+export function TaskView({ taskId, start, suggestions, pinned, onTogglePin, onUnsaved, onBack, onChanged, onOpenInWeb, onDismiss, windowed = false }: TaskViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
@@ -335,9 +337,11 @@ export function TaskView({ taskId, start, suggestions, pinned, onTogglePin, onUn
             onBlur={() => { if (draftRef.current && titleChanged(draftRef.current)) void saveText(); }}
           />
         ) : <h1 className="task-view-title">{error ? "Task" : "Loading task…"}</h1>}
-        <button className="capture-icon-button" type="button" onClick={() => void leave(onDismiss)} aria-label="Close">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9m0-9-9 9" /></svg>
-        </button>
+        {!windowed && (
+          <button className="capture-icon-button" type="button" onClick={() => void leave(onDismiss)} aria-label="Close">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9m0-9-9 9" /></svg>
+          </button>
+        )}
       </div>
 
       {draft && task && (menu ? (

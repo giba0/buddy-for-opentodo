@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "planner-window",
+  "description": "Capability for the Planner as an ordinary window.",
+  "windows": ["planner"],
+  "permissions": [
+    "allow-planner-window",
+    "core:window:allow-start-dragging",
+    "allow-time-format",
+    "core:default"
+  ]
+}

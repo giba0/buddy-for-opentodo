@@ -55,7 +55,7 @@ pub async fn refresh(app: &AppHandle) {
 pub fn time_format(app: AppHandle, window: WebviewWindow) -> Result<&'static str, String> {
     if !matches!(
         window.label(),
-        "capture" | tray_panel::LABEL | reminders::LABEL
+        "capture" | crate::planner_window::LABEL | tray_panel::LABEL | reminders::LABEL
     ) {
         return Err("The time format is available to Buddy's windows only.".into());
     }

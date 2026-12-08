@@ -1078,3 +1078,14 @@ html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .
 .ws-menu small { color: var(--muted); font-size: 12px; }
 .ws-tag { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .plan-project .ws-face { width: var(--size); height: var(--size); flex: 0 0 var(--size); border-radius: calc(var(--size) * .32); background: var(--hue, #64748b); }
+
+/* The Planner as an ordinary window: the system draws the frame. */
+.planner-window { position: fixed; inset: 0; display: grid; background: var(--surface); }
+.planner-window .floating-page { width: 100%; height: 100%; border: 0; border-radius: 0; box-shadow: none; }
+.close-question { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; background: rgb(0 0 0 / .35); }
+.close-question > div { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; width: min(360px, calc(100% - 32px)); padding: 18px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); }
+.close-question h2, .close-question p { width: 100%; margin: 0; }
+.close-question h2 { font-size: 15px; }
+.close-question p { margin-bottom: 8px; color: var(--muted); font-size: 13px; }
+.close-question button { padding: 6px 12px; border: 1px solid var(--border); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 12.5px; cursor: pointer; }
+.close-question .close-discard { border-color: var(--danger); color: var(--danger); }

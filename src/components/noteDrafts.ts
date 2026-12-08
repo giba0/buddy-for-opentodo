@@ -16,8 +16,17 @@ export const CHANGED_ELSEWHERE = "This note changed elsewhere, so your text was 
 
 const drafts = new Map<string, NoteDraft>();
 
+let watcher: () => void = () => undefined;
+/** One listener, told when unsaved text may have appeared or gone. */
+export const watchDrafts = (listener: () => void): void => { watcher = listener; };
+/** Whether any note, shown or not, holds unsaved text. */
+export const anyUnsaved = (): boolean => [...drafts.keys()].some(isUnsaved);
+
 export const draftOf = (id: string): NoteDraft | undefined => drafts.get(id);
-export const dropDraft = (id: string): void => void drafts.delete(id);
+export const dropDraft = (id: string): void => {
+  drafts.delete(id);
+  watcher();
+};
 export const isUnsaved = (id: string): boolean => {
   const draft = drafts.get(id);
   return draft !== undefined && draft.body !== draft.base;
@@ -27,6 +36,7 @@ export function editDraft(id: string, note: { text: string; version: string }, b
   const draft = drafts.get(id);
   if (draft) draft.body = body;
   else if (body !== note.text) drafts.set(id, { body, base: note.text, version: note.version, problem: "", queue: Promise.resolve(null) });
+  watcher();
 }
 
 /** Writes what is unsaved, one write after another. Resolves to what was saved, if anything. */
@@ -56,6 +66,9 @@ export function saveDraft(id: string, save: Saver): Promise<Saved | null> {
       draft.problem = String(reason);
       return null;
     }
+  }).then((saved) => {
+    watcher();
+    return saved;
   });
   return draft.queue;
 }

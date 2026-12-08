@@ -49,39 +49,42 @@ struct DropPayload {
 }
 
 pub fn handle_drag_event(window: &Window, event: &DragDropEvent) {
-    if window.label() != CAPTURE_WINDOW {
+    if !desktop::is_task_window(window.label()) {
         return;
     }
+    let label = window.label();
     let app = window.app_handle();
     let state = app.state::<DropState>();
     match event {
         DragDropEvent::Enter { paths, .. } if !paths.is_empty() => {
             state.hovering.store(true, Ordering::Release);
-            dispatch(app, "buddy-for-opentodo-drag", "true");
+            dispatch(app, label, "buddy-for-opentodo-drag", "true");
         }
         DragDropEvent::Leave => {
             state.hovering.store(false, Ordering::Release);
-            dispatch(app, "buddy-for-opentodo-drag", "false");
+            dispatch(app, label, "buddy-for-opentodo-drag", "false");
         }
         DragDropEvent::Drop { paths, .. } => {
             state.hovering.store(false, Ordering::Release);
             state.drops.fetch_add(1, Ordering::AcqRel);
-            dispatch(app, "buddy-for-opentodo-drag", "false");
+            dispatch(app, label, "buddy-for-opentodo-drag", "false");
             if paths.is_empty() {
                 return;
             }
             let payload = register(&state, paths);
             if let Ok(detail) = serde_json::to_string(&payload) {
-                dispatch(app, "buddy-for-opentodo-files", &detail);
+                dispatch(app, label, "buddy-for-opentodo-files", &detail);
             }
-            desktop::focus_capture_window(app);
+            if label == CAPTURE_WINDOW {
+                desktop::focus_capture_window(app);
+            }
         }
         _ => {}
     }
 }
 
-fn dispatch(app: &AppHandle, event: &str, detail_json: &str) {
-    if let Some(window) = app.get_webview_window(CAPTURE_WINDOW) {
+fn dispatch(app: &AppHandle, label: &str, event: &str, detail_json: &str) {
+    if let Some(window) = app.get_webview_window(label) {
         let _ = window.eval(format!(
             "window.dispatchEvent(new CustomEvent('{event}', {{ detail: {detail_json} }}));"
         ));
@@ -168,9 +171,7 @@ pub async fn read_dropped_file(
     state: State<'_, DropState>,
     id: String,
 ) -> Result<Response, String> {
-    if window.label() != CAPTURE_WINDOW {
-        return Err("Dropped files can be read by Quick Add only.".into());
-    }
+    desktop::require_task_window(&window)?;
     let path = state
         .pending
         .lock()

@@ -157,6 +157,23 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
       .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the link setting."));
   }
 
+  const [plannerWindow, setPlannerWindow] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void invoke<boolean>("get_planner_window")
+      .then(setPlannerWindow)
+      .catch(() => setMessage("Could not load the Planner setting."));
+  }, []);
+
+  function changePlannerWindow(enabled: boolean) {
+    void invoke<boolean>("set_planner_window", { enabled })
+      .then((saved) => {
+        setPlannerWindow(saved);
+        setMessage("Planner setting saved.");
+      })
+      .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the Planner setting."));
+  }
+
   const [firstDay, setFirstDay] = useState(readFirstDay);
   const [dayHours, setDayHours] = useState(readDayHours);
 
@@ -293,6 +310,23 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
           >
             <option value="app">Installed app, if any</option>
             <option value="browser">Default browser</option>
+          </select>
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="planner-setting-title">
+          <div>
+            <h2 id="planner-setting-title">Open the Planner as</h2>
+            <p>{plannerWindow ? "A window you can minimise, maximise, and leave open beside other programs." : "A floating panel that closes when you move on."}</p>
+          </div>
+          <select
+            className="settings-select"
+            aria-labelledby="planner-setting-title"
+            value={plannerWindow ? "window" : "panel"}
+            disabled={plannerWindow === null}
+            onChange={(event) => changePlannerWindow(event.currentTarget.value === "window")}
+          >
+            <option value="panel">Floating panel</option>
+            <option value="window">Window</option>
           </select>
         </section>
 

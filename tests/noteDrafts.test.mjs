@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CHANGED_ELSEWHERE, draftOf, editDraft, isUnsaved, saveDraft } from "../src/components/noteDrafts.ts";
+import { anyUnsaved, CHANGED_ELSEWHERE, dropDraft, draftOf, editDraft, isUnsaved, saveDraft, watchDrafts } from "../src/components/noteDrafts.ts";
 
 const note = { text: "one", version: "1" };
 
@@ -39,4 +39,17 @@ test("keeps the text when saving fails", async () => {
   await saveDraft("d", async () => { throw "offline"; });
   assert.equal(isUnsaved("d"), true);
   assert.equal(draftOf("d").problem, "offline");
+});
+
+test("says whether any note still holds unsaved text", async () => {
+  for (const id of "abcdefghij") dropDraft(id);
+  let told = 0;
+  watchDrafts(() => { told += 1; });
+  assert.equal(anyUnsaved(), false);
+  editDraft("z", note, "left behind");
+  await saveDraft("z", async () => ({ applied: false, version: null }));
+  assert.equal(anyUnsaved(), true);
+  dropDraft("z");
+  assert.equal(anyUnsaved(), false);
+  assert.equal(told, 3);
 });
