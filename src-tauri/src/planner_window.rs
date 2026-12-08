@@ -8,7 +8,7 @@ use std::sync::{
 
 use serde::{Deserialize, Serialize};
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindow,
+    AppHandle, Manager, PhysicalPosition, PhysicalSize, RunEvent, State, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, Window, WindowEvent,
 };
 
@@ -262,6 +262,17 @@ pub fn hold_for_unsaved(app: &AppHandle) -> bool {
     let _ = window.set_focus();
     run_in(&window, "buddy-for-opentodo-confirm-close");
     true
+}
+
+/// A click on the icon of the running app, as in the Dock, opens the window for
+/// those who chose it. Only macOS reports that click.
+pub fn handle_run_event(app: &AppHandle, event: RunEvent) {
+    #[cfg(target_os = "macos")]
+    if matches!(event, RunEvent::Reopen { .. }) && preferred(app) {
+        desktop::show_page(app, Page::Planner);
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (app, event);
 }
 
 pub fn handle_window_event(window: &Window, event: &WindowEvent) {

@@ -432,6 +432,9 @@ pub fn run() {
             desktop::initialize(app)?;
             if !has_saved_account {
                 desktop::show_page(app.handle(), desktop::Page::Account);
+            } else if planner_window::preferred(app.handle()) {
+                // Whoever chose a window expects it when the app is opened.
+                desktop::show_page(app.handle(), desktop::Page::Planner);
             }
             Ok(())
         })
@@ -521,8 +524,9 @@ pub fn run() {
             desktop::get_link_target,
             desktop::set_link_target
         ])
-        .run(tauri::generate_context!())
-        .expect("Failed to run Buddy");
+        .build(tauri::generate_context!())
+        .expect("Failed to run Buddy")
+        .run(planner_window::handle_run_event);
 }
 
 #[cfg(test)]
