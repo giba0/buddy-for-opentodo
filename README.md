@@ -8,11 +8,12 @@
 Capture a task from any app, plan your day, and get back to work.
 
 [![CI](https://github.com/giba0/buddy-for-opentodo/actions/workflows/ci.yml/badge.svg)](https://github.com/giba0/buddy-for-opentodo/actions/workflows/ci.yml)
-[![Latest preview](https://img.shields.io/github/v/release/giba0/buddy-for-opentodo?include_prereleases&label=preview)](https://github.com/giba0/buddy-for-opentodo/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/giba0/buddy-for-opentodo?label=release)](https://github.com/giba0/buddy-for-opentodo/releases/latest)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-informational)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)](LICENSE)
+[![Buy me a coffee](https://img.shields.io/badge/buy%20me%20a-coffee-ffdd00)](https://buymeacoffee.com/giba)
 
-[Website](https://giba0.github.io/buddy-for-opentodo/) · [Download](https://github.com/giba0/buddy-for-opentodo/releases/latest) · [User guide](guide/README.md) · [Keyboard](guide/keyboard.md) · [Troubleshooting](guide/troubleshooting.md)
+[Website](https://giba0.github.io/buddy-for-opentodo/) · [Download](https://github.com/giba0/buddy-for-opentodo/releases/latest) · [User guide](guide/README.md) · [Keyboard](guide/keyboard.md) · [Troubleshooting](guide/troubleshooting.md) · [Discussions](https://github.com/giba0/buddy-for-opentodo/discussions)
 
 <img src="guide/images/today.png" alt="The Planner showing overdue and today's tasks with a running timer" width="860">
 
@@ -27,8 +28,9 @@ Capture a task from any app, plan your day, and get back to work.
 | | |
 | --- | --- |
 | ⚡ **Capture from anywhere** | A global shortcut opens Quick Add over whatever you are doing. OpenTodo's own parser reads dates, projects, labels, and priorities. |
-| 🗓️ **Plan the day** | Today, Upcoming, Anytime, Inbox, a calendar, projects, labels, and workspaces in a floating window: complete, reschedule, prioritise, and time tasks. |
+| 🗓️ **Plan the day** | Today, Upcoming, Anytime, Inbox, Habits, a calendar, projects, labels, and workspaces, in a floating panel or its own window: complete, reschedule, prioritise, and time tasks. |
 | ⌨️ **Same keys as the web app** | `g t`, `j`, `k`, `c`, `1`–`4`, `s` and friends work here too. Press `?` to see them. The mouse works too: drag tasks across the calendar. |
+| 📝 **Notes and drawings** | Read and write your OpenTodo notes in Markdown, open the day's note from a small calendar, and draw with Excalidraw inside a note. |
 | 🌗 **Light or dark** | Follows your system's appearance, and shows times in 12 or 24 hours as your OpenTodo account does, when your server sends that choice. |
 | 🔒 **Light and private** | No task database and no copy of your workspace. The API token stays in your operating system's credential store. |
 
@@ -90,15 +92,17 @@ End-to-end encrypted accounts are not supported. Use the OpenTodo PWA for those.
 | In the companion | In OpenTodo (browser or PWA) |
 | --- | --- |
 | Quick Add, notes, and attachments | Everything, including offline use and sync |
+| Notes: read, edit the text, draw; daily notes that exist | Creating daily notes, titles, and note history |
 | Today, Upcoming, Anytime, and Inbox | Custom views and the full filter |
-| Projects, labels, and workspaces to browse | Creating and managing them |
+| Projects, labels, and sections: browse, create, rename, colour, archive a project, move tasks | Deleting and reordering them; workspaces and members |
+| Habits: today's progress, checking in, correcting recent days | Creating habits and their statistics |
 | Calendar by day, week, month, quarter, and Plan; Agenda; moving and resizing with the keyboard or the mouse | Editing events and objectives |
 | Search and edit one task | Subtasks, comments, reminders and repetition rules, deletion, bulk editing |
 | Timers, and reminders while the companion runs | Notifications on your devices |
 
 ## Project status
 
-An early preview, `v0.7.0-alpha.1`.
+`v0.9.0`. Still before 1.0, so details may change between versions.
 
 | Platform | Status |
 | --- | --- |
@@ -107,6 +111,10 @@ An early preview, `v0.7.0-alpha.1`.
 | Linux | Built and checked by CI, not yet confirmed on real machines; behaviour may differ between X11 and Wayland |
 
 [Reports from Windows and Linux](https://github.com/giba0/buddy-for-opentodo/issues/new/choose) are especially welcome.
+
+## Support the project
+
+Buddy is free and open source. If it helps your day, you can [buy me a coffee](https://buymeacoffee.com/giba). This supports Buddy's author, not OpenTodo. To support OpenTodo itself, which Buddy depends on, [sponsor its author](https://github.com/sponsors/pixari) or [buy them a coffee](https://buymeacoffee.com/pixari).
 
 ## Documentation
 
@@ -133,6 +141,6 @@ Built with [Tauri 2](https://tauri.app), Rust, React, and TypeScript. See [Contr
 
 ## Licence and notices
 
-Buddy's own code and documentation are released under the [MIT licence](LICENSE).
+Buddy's own code and documentation are released under the [MIT licence](LICENSE). Drawings use [Excalidraw](https://github.com/excalidraw/excalidraw), under [its MIT licence](licenses/excalidraw.txt).
 
 The application and menu bar icons are modified versions of the OpenTodo mark and are **not** covered by it: they stay under AGPL-3.0, with [their own notice](src-tauri/icons/LICENSE-OpenTodo.txt). Earlier previews (`v0.1.0-alpha.9` and before) bundled the OpenTodo web client; that source, under AGPL-3.0-only with its notices, remains in the [`v0.1.0-alpha.9` tag](https://github.com/giba0/buddy-for-opentodo/tree/v0.1.0-alpha.9). Buddy does not contain it.

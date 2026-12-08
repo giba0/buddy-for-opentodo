@@ -30,7 +30,7 @@ struct Index {
     tasks: Vec<IndexedTask>,
 }
 
-struct IndexedTask {
+pub(crate) struct IndexedTask {
     result: SearchResult,
     title: String,
     description: String,
@@ -46,17 +46,18 @@ pub struct SearchResult {
     due: Option<String>,
     priority: u8,
     project_id: Option<String>,
+    workspace_id: Option<String>,
 }
 
 /// Lowercases and removes accents so that "resume" finds "Résumé".
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     text.nfd()
         .filter(|character| !is_combining_mark(*character))
         .flat_map(char::to_lowercase)
         .collect()
 }
 
-fn index_tasks(response: &Value) -> Result<Vec<IndexedTask>, String> {
+pub(crate) fn index_tasks(response: &Value) -> Result<Vec<IndexedTask>, String> {
     let tasks = response
         .get("tasks")
         .and_then(Value::as_array)
@@ -88,6 +89,7 @@ fn index_task(task: &Value) -> Option<IndexedTask> {
                 .filter(|priority| (1..=4).contains(priority))
                 .map_or(4, |priority| priority as u8),
             project_id: text("project_id").map(str::to_owned),
+            workspace_id: text("workspace_id").map(str::to_owned),
         },
         title: fold(title),
         description: fold(text("description").unwrap_or_default()),
@@ -98,6 +100,10 @@ fn index_task(task: &Value) -> Option<IndexedTask> {
 /// Every word must appear. Open tasks come first, then matches in the title, then
 /// the earliest due date.
 fn find(tasks: &[IndexedTask], query: &str) -> Vec<SearchResult> {
+    find_up_to(tasks, query, MAX_RESULTS)
+}
+
+fn find_up_to(tasks: &[IndexedTask], query: &str, limit: usize) -> Vec<SearchResult> {
     let query = fold(query.trim());
     let words: Vec<&str> = query.split_whitespace().collect();
     if words.is_empty() {
@@ -140,8 +146,33 @@ fn find(tasks: &[IndexedTask], query: &str) -> Vec<SearchResult> {
     });
     matches
         .into_iter()
-        .take(MAX_RESULTS)
+        .take(limit)
         .map(|entry| entry.4.result.clone())
+        .collect()
+}
+
+impl SearchResult {
+    pub(crate) fn completed(&self) -> bool {
+        self.completed
+    }
+}
+
+impl IndexedTask {
+    pub(crate) fn id(&self) -> &str {
+        &self.result.id
+    }
+}
+
+/// The matches of a query; before anything is typed, the open tasks due first.
+pub(crate) fn suggest(tasks: &[IndexedTask], query: &str, limit: usize) -> Vec<SearchResult> {
+    if !query.trim().is_empty() {
+        return find_up_to(tasks, query, limit);
+    }
+    let mut open: Vec<&IndexedTask> = tasks.iter().filter(|task| !task.result.completed).collect();
+    open.sort_by_key(|task| (task.result.due.is_none(), task.result.due.clone()));
+    open.into_iter()
+        .take(limit)
+        .map(|task| task.result.clone())
         .collect()
 }
 
@@ -188,6 +219,7 @@ pub fn refresh(app: &AppHandle, task: &TaskDetail, show_completed: bool) {
 pub fn clear(app: &AppHandle) {
     let state = app.state::<SearchState>();
     state.generation.fetch_add(1, Ordering::AcqRel);
+    crate::lookup::release();
     if let Ok(mut index) = state.index.lock() {
         *index = None;
     };

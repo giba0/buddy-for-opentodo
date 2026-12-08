@@ -323,6 +323,7 @@ pub fn require_listed(app: &AppHandle, account_key: &str, task_id: &str) -> Resu
 }
 
 pub fn release(app: &AppHandle) {
+    crate::lookup::release();
     if let Ok(mut listed) = app.state::<Planner>().0.lock() {
         *listed = None;
     };
@@ -330,9 +331,12 @@ pub fn release(app: &AppHandle) {
 
 /// Tells a Planner in view that tasks or the timer may have changed.
 pub fn notify(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("capture") {
-        if window.is_visible().unwrap_or(false) {
-            let _ = window.eval("window.dispatchEvent(new Event('buddy-for-opentodo-planner'));");
+    for label in ["capture", crate::planner_window::LABEL] {
+        if let Some(window) = app.get_webview_window(label) {
+            if window.is_visible().unwrap_or(false) {
+                let _ =
+                    window.eval("window.dispatchEvent(new Event('buddy-for-opentodo-planner'));");
+            }
         }
     }
 }
@@ -347,7 +351,7 @@ pub async fn planner_load(
     workspace: Option<String>,
     fresh: Option<bool>,
 ) -> Result<PlannerData, String> {
-    desktop::require_capture_window(&window)?;
+    desktop::require_task_window(&window)?;
     if fresh == Some(true) {
         name_cache::forget();
     }

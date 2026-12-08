@@ -1,6 +1,6 @@
 {
   "name": "buddy-for-opentodo",
-  "version": "0.7.0-alpha.1",
+  "version": "0.9.0",
   "description": "Buddy, an unofficial desktop companion for OpenTodo",
   "license": "MIT",
   "type": "module",
@@ -13,11 +13,14 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/language": "^6.13.1",
     "@codemirror/state": "^6.7.6",
     "@codemirror/view": "^6.44.2",
+    "@excalidraw/excalidraw": "0.18.1",
+    "@excalidraw/mermaid-to-excalidraw": "file:stubs/mermaid-to-excalidraw",
     "@lezer/highlight": "^1.2.5",
     "@tauri-apps/api": "^2",
     "react": "^19.2.0",
@@ -30,5 +33,11 @@
     "@vitejs/plugin-react": "^6.3.1",
     "typescript": "~6.0.3",
     "vite": "^8.0.16"
+  },
+  "overrides": {
+    "@excalidraw/mermaid-to-excalidraw": "$@excalidraw/mermaid-to-excalidraw",
+    "@excalidraw/excalidraw": {
+      "nanoid": "3.3.20"
+    }
   }
 }

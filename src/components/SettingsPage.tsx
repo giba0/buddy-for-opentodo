@@ -4,6 +4,7 @@ import { PageButtons } from "./PageBar";
 import { ServerConnection } from "./ServerConnection";
 import { GoCard, useGoChord } from "./ShortcutHelp";
 import { isTyping, type Destination } from "./shortcuts";
+import { WhatsNew } from "./WhatsNew";
 
 export function SettingsPage({ account, connected, pinned, onTogglePin, onChangeAccount, onSignedOut, onConnected, onGo, onBack, onClose }: {
   /** Whether the account form is shown instead of the preferences. */
@@ -49,6 +50,7 @@ export function SettingsPage({ account, connected, pinned, onTogglePin, onChange
         {account ? <ServerConnection onConnected={onConnected} /> : <DesktopPreferences onChangeAccount={onChangeAccount} onSignedOut={onSignedOut} />}
       </div>
       {chord.pending && <GoCard onChoose={go} />}
+      {!account && <WhatsNew />}
     </div>
   );
 }

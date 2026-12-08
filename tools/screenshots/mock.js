@@ -205,6 +205,20 @@ const update = (id, change) => {
   }
   return taskFor(id);
 };
+// Notes with invented data.
+  const written = new Map();
+function demoNotes() {
+  const ago = (days) => Date.now() - days * 86400000;
+  const iso = (days) => new Date(ago(days) - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const note = (id, title, days, text) => ({ id, title, text, projectId: id === "n2" ? "p1" : null, labels: id === "n2" ? ["l1", "l2"] : [], workspaceId: null, createdAt: ago(days), day: id === "n1" || id === "n3" ? iso(days) : null });
+  return [
+    note("n1", "Planning for the week", 0, "## This week\n\nReview the **scope** of the site and close the delivery date. Handy command: `ot task show`\n\n- [ ] Send the summary to the team\n- [ ] Update the service map\n- [x] Book Thursday's meeting\n\n> [!note]\n> The attachment should open ==directly==.[^1]\n\n| Page | Owner |\n| --- | --- |\n| Pricing | Ana |\n\n[^1]: Agreed on Thursday.\n\n---\n\n- Colour palette\n- Pricing table"),
+    note("n2", "Meeting: landing page", 3, "Agreed on a shorter headline and one call to action."),
+    scene.startsWith("clip-") ? note("n3", "Thursday", 5, "## Thursday\n\n- Called the printer: proofs on Monday\n- Pricing table ==approved==\n\n- [x] Send the minutes") : note("n3", "Wi-Fi", 5, "- network: home\n- the password is on the fridge"),
+    note("n4", "Books to read", 40, "A short list for the winter."),
+  ];
+}
+
 // Habits with invented data, on the pictures' own date.
 function habitBoard() {
   const iso = (back) => { const day = new Date(); day.setDate(day.getDate() - back); return `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`; };
@@ -218,7 +232,19 @@ function habitBoard() {
   ] };
 }
 
-const page = { habits: "planner", workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
+const page = { "clip-notes": "planner", "clip-days": "planner", "clip-drawing": "planner", "clip-window": "settings", notes: "planner", drawing: "planner", "notes-split": "planner", habits: "planner", workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", whatsnew: "settings", connect: "account" }[scene] ?? null;
+
+// A clip keeps showing as completed what it completed.
+const completed = new Set();
+const keepCompleted = (data) => {
+  const visit = (value) => {
+    if (!value || typeof value !== "object") return;
+    if (completed.has(value.id)) value.completed = true;
+    Object.values(value).forEach(visit);
+  };
+  visit(data);
+  return data;
+};
 
 window.__TAURI_INTERNALS__ = {
   invoke: async (command, args) => {
@@ -228,18 +254,31 @@ window.__TAURI_INTERNALS__ = {
       // Pictures keep a 24-hour clock whatever the capturing machine's locale.
       case "time_format": return "24h";
       case "habit_board": return habitBoard();
+      case "list_notes": return { more: 0, notes: demoNotes().map(({ text, ...note }) => ({ ...note, excerpt: text })) };
+      case "look_up": return { tasks: [{ id: "t-review", title: "Review the release notes and compare every option for the new database host", completed: false, priority: 1, projectId: "work" }, { id: "t-bank", title: "Call the bank about the card", completed: false, priority: 4, projectId: null }], notes: [{ id: "n2", title: "Meeting: landing page", snippet: null }, { id: "n3", title: "Thursday", snippet: "Called the printer: proofs on Monday" }] };
+      case "linked_notes": return [{ id: "n2", title: "Meeting: landing page" }];
+      case "reach_task": return null;
+      case "peek_note": return { title: "Thursday", text: "## Calls\n- [x] Printer: proofs on Monday\n- [ ] Send the **final** file\n- Ask about paper\n\nSecond page of notes\nA seventh line\nAn eighth line" };
+      case "note_to_task": case "undo_note_to_task": case "file_note": case "rename_note": case "trash_note": case "restore_note": return null;
+      case "add_note": return "n1";
+      case "read_note": return { ...demoNotes().find((note) => note.id === args.noteId), ...written.get(args.noteId), version: "1:demo", locked: null };
+      case "save_note": written.set(args.noteId, { text: args.text }); return { applied: true, version: "2:demo" };
+      case "note_attachments": return args.noteId === "n1" ? [{ id: "a1", name: "Site map.excalidraw.png", size: 24576, drawing: true }, { id: "a2", name: "Brief.pdf", size: 183000, drawing: false }] : [];
       case "capture_account_connected": return scene !== "connect";
       case "capture_suggestions": return structuredClone(suggestions);
       case "capture_timer": return null;
       case "preview_quick_add": return { title: "Prepare the demo", chips: chips(args.line), fields: {}, unmatched: [] };
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
-      case "planner_load": return structuredClone(inSpaces({ ...planner, counts, schedule: calendarData(day(0), day(0)), list: args?.list ? (args.list.kind === "anytime" ? anytimeList() : designList()) : null, calendar: args?.from ? calendarData(args.from, args.to) : null }, args?.workspace));
+      case "get_planner_window": return false;
+      case "whats_new_due": return scene === "whatsnew";
+      case "set_planner_window": return args.enabled;
+      case "planner_load": return keepCompleted(structuredClone(inSpaces({ ...planner, counts, schedule: calendarData(day(0), day(0)), list: args?.list ? (args.list.kind === "anytime" ? anytimeList() : designList()) : null, calendar: args?.from ? calendarData(args.from, args.to) : null }, args?.workspace)));
       case "move_task": return { applied: true, task: { ...taskFor(args.taskId), due: args.date ?? args.expectedDue } };
       case "change_date": return { applied: true, record: { id: "record", due: args.date }, seriesDue: null };
       case "reopen_date": return null;
       case "get_task": return taskFor(args.taskId);
       case "create_quick_add": return { id: "z", title: "Prepare the demo", warnings: [] };
-      case "set_task_completed": return { applied: true, task: complete(args.taskId, args.completed ?? true) };
+      case "set_task_completed": if (scene.startsWith("clip-")) completed.add(args.taskId); return { applied: true, task: complete(args.taskId, args.completed ?? true) };
       case "update_task": return update(args.taskId, args.change ?? args.edit);
       case "task_timer": return true;
       case "load_search_index": return 42;
@@ -366,6 +405,12 @@ const steps = {
   keys: [() => press("?")],
   anytime: [() => press("g"), () => press("n")],
     habits: [() => press("g"), () => press("h")],
+    notes: [() => press("g"), () => press("e")],
+    drawing: [() => press("g"), () => press("e"), function open() {
+      const button = document.querySelector(".notes-draw:not(:disabled)");
+      if (button) button.click(); else setTimeout(open, 100);
+    }],
+    "notes-split": [() => press("g"), () => press("e"), () => press("c"), () => press("s")],
   workspaces: [() => press("g"), () => chord("W", { shiftKey: true })],
   agenda: [() => press("g"), () => chord("A", { shiftKey: true })],
   week: [() => press("g"), () => press("w")],

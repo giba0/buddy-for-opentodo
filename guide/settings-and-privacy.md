@@ -52,6 +52,12 @@ The request carries no token, server address, or task data. As with any web requ
 
 **Sign out…** under **OpenTodo account** removes the token and the account from this computer, after a confirmation. It also forgets the server address, your Favourites, the workspace shown, and the folded and hidden items; preferences such as shortcuts and the week start stay. The token itself keeps working until you revoke it in OpenTodo under **Settings → Integrations → API tokens**.
 
+## What's new
+
+After an update, Buddy shows once what changed, with a short silent clip for each item. It comes with the app, so nothing is downloaded to show it. **Skip** or **Escape** closes it, and **Settings → Help and feedback → What's new** shows it again. A new installation does not show it.
+
+![The What's new screen](images/whatsnew.png)
+
 ## What is stored on your computer
 
 | Item | Where |

@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager, State, WebviewWindow};
 
 use crate::{
-    account, calendar, desktop, habits, opentodo_api, opentodo_api::OccurrenceWrite,
+    account, calendar, desktop, habits, lookup, opentodo_api, opentodo_api::OccurrenceWrite,
     opentodo_api::Owner, planner, search, tray_tasks, ActiveAccount, AppState,
 };
 
@@ -284,8 +284,8 @@ fn edit_fields(edit: &TaskEdit, task: &Value, parsed_due: Option<&Value>) -> Res
 /// Only the floating window, and only for a task it has opened, or search or the
 /// Planner lists.
 pub fn require_open(window: &WebviewWindow, state: &AppState, task_id: &str) -> Result<(), String> {
-    if window.label() != "capture" {
-        return Err("Tasks can be viewed from Quick Add only.".into());
+    if !desktop::is_task_window(window.label()) {
+        return Err("Tasks can be viewed from the OpenTodo window only.".into());
     }
     let account = state.require_active_account()?;
     // A task already opened stays reachable after the search list is released.
@@ -295,7 +295,9 @@ pub fn require_open(window: &WebviewWindow, state: &AppState, task_id: &str) -> 
     {
         let app = window.app_handle();
         search::require_listed(app, &account.key(), task_id).or_else(|problem| {
-            planner::require_listed(app, &account.key(), task_id).map_err(|_| problem)
+            planner::require_listed(app, &account.key(), task_id)
+                .or_else(|_| lookup::require_listed(&account.key(), task_id))
+                .map_err(|_| problem)
         })?;
     }
     Ok(())

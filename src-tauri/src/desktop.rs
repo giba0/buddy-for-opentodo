@@ -9,7 +9,10 @@ use std::{
     },
 };
 
-use crate::{installed_app, planner, reminders, search, timer, tray_panel, tray_tasks, updates};
+use crate::{
+    help, installed_app, planner, planner_window, reminders, search, timer, tray_panel, tray_tasks,
+    updates,
+};
 use opentodo_core::ServerOrigin;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
@@ -155,7 +158,7 @@ pub fn get_saved_server_url(
 
 #[tauri::command]
 pub async fn open_configured_pwa(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
-    require_capture_window(&window)?;
+    require_task_window(&window)?;
     let url = current_server_origin(&app.state::<DesktopState>())?;
     open_server_url(app, url).await
 }
@@ -166,9 +169,7 @@ pub async fn open_task_in_pwa(
     window: WebviewWindow,
     task_id: String,
 ) -> Result<(), String> {
-    if window.label() != CAPTURE_WINDOW {
-        return Err("A task can be opened from Quick Add only.".into());
-    }
+    require_task_window(&window)?;
     if task_id.is_empty()
         || task_id.len() > 256
         || !task_id
@@ -188,9 +189,7 @@ pub async fn open_note_in_pwa(
     window: WebviewWindow,
     note_id: String,
 ) -> Result<(), String> {
-    if window.label() != CAPTURE_WINDOW {
-        return Err("A note can be opened from Quick Add only.".into());
-    }
+    require_task_window(&window)?;
     if note_id.is_empty()
         || note_id.len() > 256
         || !note_id
@@ -202,6 +201,44 @@ pub async fn open_note_in_pwa(
     let mut url = current_server_origin(&app.state::<DesktopState>())?;
     url.set_path(&format!("/notes/{note_id}"));
     open_server_url(app, url).await
+}
+
+pub(crate) fn is_day(day: &str) -> bool {
+    day.len() == 10 && chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").is_ok()
+}
+
+/// The web app's page of a day's note, which writes it on the first change.
+#[tauri::command]
+pub async fn open_daily_note(
+    app: AppHandle,
+    window: WebviewWindow,
+    day: String,
+) -> Result<(), String> {
+    require_task_window(&window)?;
+    if !is_day(&day) {
+        return Err("That is not a valid date.".into());
+    }
+    let mut url = current_server_origin(&app.state::<DesktopState>())?;
+    url.set_path(&format!("/notes/day/{day}"));
+    open_server_url(app, url).await
+}
+
+/// A link written by the user: this server's pages open as OpenTodo does, any
+/// other web address in the default browser.
+pub(crate) async fn open_link(app: AppHandle, link: &str) -> Result<(), String> {
+    let address = if link.starts_with("www.") {
+        format!("https://{link}")
+    } else {
+        link.to_owned()
+    };
+    let url = Url::parse(&address).map_err(|_| "Only web addresses can be opened.")?;
+    require_web_address(&url).map_err(|_| "Only web addresses can be opened.")?;
+    let server = current_server_origin(&app.state::<DesktopState>())?;
+    if url.origin() == server.origin() {
+        open_server_url(app, url).await
+    } else {
+        open_external_url(&url)
+    }
 }
 
 #[tauri::command]
@@ -226,6 +263,9 @@ pub fn set_capture_pinned(
     state: State<'_, DesktopState>,
     pinned: bool,
 ) -> Result<(), String> {
+    if window.label() == planner_window::LABEL {
+        return Ok(());
+    }
     if window.label() != CAPTURE_WINDOW {
         return Err("Only Quick Add can keep its window open.".into());
     }
@@ -239,6 +279,9 @@ pub fn set_capture_dialog(
     state: State<'_, DesktopState>,
     open: bool,
 ) -> Result<(), String> {
+    if window.label() == planner_window::LABEL {
+        return Ok(());
+    }
     if window.label() != CAPTURE_WINDOW {
         return Err("Only Quick Add can keep its window open.".into());
     }
@@ -278,7 +321,7 @@ pub fn dismiss_capture_window(
     state.capture_pinned.store(false, Ordering::Release);
     state.capture_dialog.store(false, Ordering::Release);
     search::clear(window.app_handle());
-    planner::release(window.app_handle());
+    release_planner(window.app_handle());
     window
         .hide()
         .map_err(|_| "Could not dismiss Quick Add".to_owned())
@@ -295,10 +338,16 @@ pub fn dismiss_capture_window_from_native(
         .capture_requested
         .store(false, Ordering::Release);
     search::clear(app);
-    planner::release(app);
+    release_planner(app);
     window
         .hide()
         .map_err(|_| "Could not dismiss Quick Add".to_owned())
+}
+
+fn release_planner(app: &AppHandle) {
+    if !planner_window::exists(app) {
+        planner::release(app);
+    }
 }
 
 pub fn set_server_origin(
@@ -378,6 +427,13 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     let open_item = MenuItem::with_id(app, "open-pwa", "Open OpenTodo", true, None::<&str>)?;
     let settings_item =
         MenuItem::with_id(app, "desktop-settings", "Settings…", true, None::<&str>)?;
+    let report_item = MenuItem::with_id(
+        app,
+        "report-problem",
+        "Report a Problem…",
+        true,
+        None::<&str>,
+    )?;
     let quit_item = MenuItem::with_id(app, "quit", "Quit Buddy", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
@@ -389,6 +445,7 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
             &open_item,
             &before_settings,
             &settings_item,
+            &report_item,
             &before_quit,
             &quit_item,
         ],
@@ -431,7 +488,12 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         "quick-capture" => show_capture_window(app),
         "open-pwa" => open_pwa_home_from_tray(app),
         "desktop-settings" => show_page(app, Page::Settings),
-        "quit" => app.exit(0),
+        "quit" => planner_window::quit(app),
+        "report-problem" => {
+            if let Err(error) = help::open(help::Topic::Problem) {
+                eprintln!("{error}");
+            }
+        }
         "tray-tasks" => tray_panel::show(app),
         "planner" => show_page(app, Page::Planner),
         updates::MENU_ID => {
@@ -510,6 +572,16 @@ fn current_page(state: &DesktopState) -> Page {
 
 /// Opens the floating window on one of its pages.
 pub(crate) fn show_page(app: &AppHandle, page: Page) {
+    if page == Page::Planner && planner_window::preferred(app) {
+        // Off the event handler: creating a window there can deadlock on Windows.
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) = planner_window::open(&app, None) {
+                eprintln!("{error}");
+            }
+        });
+        return;
+    }
     if let Ok(mut requested) = app.state::<DesktopState>().requested_page.lock() {
         *requested = Some(page);
     }
@@ -999,6 +1071,19 @@ pub fn set_search_completed(
     let value = if show { "show" } else { "hide" };
     write_atomic(&path, value, "Could not save the search setting")?;
     Ok(show)
+}
+
+/// The floating window, or the Planner's own window.
+pub(crate) fn is_task_window(label: &str) -> bool {
+    label == CAPTURE_WINDOW || label == planner_window::LABEL
+}
+
+pub(crate) fn require_task_window(window: &WebviewWindow) -> Result<(), String> {
+    if is_task_window(window.label()) {
+        Ok(())
+    } else {
+        Err("This is available only in the OpenTodo window.".into())
+    }
 }
 
 /// Account and preferences are pages of the floating window.

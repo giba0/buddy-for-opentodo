@@ -10,12 +10,14 @@ export type DueChange = { date?: string | null; time?: string | null };
 type Props = {
   open: ToolbarMenu | null;
   disabled: boolean;
+  /** The menus offered; all of them by default. */
+  only?: readonly ToolbarMenu[];
   projects: CaptureSuggestion[];
   labels: CaptureSuggestion[];
   isLabelSelected: (label: CaptureSuggestion) => boolean;
   onOpen: (menu: ToolbarMenu | null) => void;
-  onDue: (change: DueChange, close: boolean) => void;
-  onPriority: (priority: string) => void;
+  onDue?: (change: DueChange, close: boolean) => void;
+  onPriority?: (priority: string) => void;
   onProject: (project: CaptureSuggestion) => void;
   onLabel: (label: CaptureSuggestion) => void;
 };
@@ -45,7 +47,7 @@ const TIMES = ["09:00", "12:00", "17:00", "20:00"];
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function DateMenu({ onDue, selected, withTime = true, clearLabel = "Clear date", autoFocus = false }: {
-  onDue: Props["onDue"];
+  onDue: NonNullable<Props["onDue"]>;
   /** Starts in the typed date field, for use without a pointer. */
   autoFocus?: boolean;
   /** The value already saved, which the calendar opens on and marks. */
@@ -211,7 +213,7 @@ export function QuickToolbar(props: Props) {
   const { open, disabled, onOpen } = props;
   return (
     <div className="quick-toolbar">
-      {BUTTONS.map((button) => (
+      {BUTTONS.filter((button) => !props.only || props.only.includes(button.menu)).map((button) => (
         <button
           className="capture-icon-button"
           type="button"
@@ -228,9 +230,9 @@ export function QuickToolbar(props: Props) {
       ))}
       {open && !disabled && (
         <div className="toolbar-popover" data-menu={open}>
-          {open === "date" && <DateMenu onDue={props.onDue} />}
+          {open === "date" && props.onDue && <DateMenu onDue={props.onDue} />}
           {open === "priority" && PRIORITIES.map((priority) => (
-            <button type="button" className="toolbar-item" key={priority.token} onClick={() => props.onPriority(priority.token)}>
+            <button type="button" className="toolbar-item" key={priority.token} onClick={() => props.onPriority?.(priority.token)}>
               <i aria-hidden="true" data-hue={priority.hue} />
               <span>{priority.token} · {priority.name}</span>
             </button>

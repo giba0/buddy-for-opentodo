@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { forgetAccountChoices } from "./signOut";
 import { useEffect, useState } from "react";
+import { Choice } from "./Choice";
+import { showWhatsNew } from "./WhatsNew";
+import { readNoteView, writeNoteView, type NoteView } from "./noteSettings";
 import { DAY_HOURS, readDayHours, readFirstDay, writeDayHours, writeFirstDay, type FirstDay } from "./calendarSettings";
 import { type UpdateStatus, useUpdateStatus } from "./useUpdateStatus";
 
@@ -170,7 +173,29 @@ export function DesktopPreferences({ onChangeAccount, onSignedOut }: { onChangeA
       .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the link setting."));
   }
 
+  const [plannerWindow, setPlannerWindow] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void invoke<boolean>("get_planner_window")
+      .then(setPlannerWindow)
+      .catch(() => setMessage("Could not load the Planner setting."));
+  }, []);
+
+  function changePlannerWindow(enabled: boolean) {
+    void invoke<boolean>("set_planner_window", { enabled })
+      .then((saved) => {
+        setPlannerWindow(saved);
+        setMessage("Planner setting saved.");
+      })
+      .catch((error: unknown) => setMessage(typeof error === "string" ? error : "Could not save the Planner setting."));
+  }
+
   const [firstDay, setFirstDay] = useState(readFirstDay);
+  const [noteView, setNoteView] = useState(readNoteView);
+  const changeNoteView = (view: NoteView) => {
+    writeNoteView(view);
+    setNoteView(view);
+  };
   const [dayHours, setDayHours] = useState(readDayHours);
 
   function changeFirstDay(day: FirstDay) {
@@ -197,6 +222,10 @@ export function DesktopPreferences({ onChangeAccount, onSignedOut }: { onChangeA
       setInstalling(false);
       setMessage(typeof error === "string" ? error : "The update could not be installed. Use the download page.");
     });
+  }
+
+  function openHelp(topic: "problem" | "idea" | "guide" | "support") {
+    void invoke("open_help", { topic }).catch(() => setMessage("Could not open the browser."));
   }
 
   function askForUpdate(command: "set_update_check" | "check_for_update", args?: { enabled: boolean }) {
@@ -306,16 +335,35 @@ export function DesktopPreferences({ onChangeAccount, onSignedOut }: { onChangeA
             <h2 id="link-setting-title">Open OpenTodo in</h2>
             <p>{linkTarget === null ? "Looking for an installed app…" : linkTarget.appFound ? "An installed app for your server was found." : "No installed app for your server was found, so the browser is used."}</p>
           </div>
-          <select
-            className="settings-select"
-            aria-labelledby="link-setting-title"
+          <Choice
+            labelledBy="link-setting-title"
             value={linkTarget?.prefersApp === false ? "browser" : "app"}
+            options={[["app", "Installed app, if any"], ["browser", "Default browser"]]}
             disabled={linkTarget === null}
-            onChange={(event) => changeLinkTarget(event.currentTarget.value === "app")}
-          >
-            <option value="app">Installed app, if any</option>
-            <option value="browser">Default browser</option>
-          </select>
+            onChange={(value) => changeLinkTarget(value === "app")}
+          />
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="planner-setting-title">
+          <div>
+            <h2 id="planner-setting-title">Open the Planner as</h2>
+            <p>{plannerWindow ? "A window you can minimise, maximise, and leave open beside other programs." : "A floating panel that closes when you move on."}</p>
+          </div>
+          <Choice
+            labelledBy="planner-setting-title"
+            value={plannerWindow ? "window" : "panel"}
+            options={[["panel", "Floating panel"], ["window", "Window"]]}
+            disabled={plannerWindow === null}
+            onChange={(value) => changePlannerWindow(value === "window")}
+          />
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="note-view-setting-title">
+          <div>
+            <h2 id="note-view-setting-title">Notes open in</h2>
+            <p>How a note is shown when you open it on this computer.</p>
+          </div>
+          <Choice labelledBy="note-view-setting-title" value={noteView} options={[["last", "As last used"], ["edit", "Edit"], ["split", "Split"], ["preview", "Preview"]]} onChange={changeNoteView} />
         </section>
 
         <section className="shortcut-setting" aria-labelledby="week-setting-title">
@@ -323,10 +371,7 @@ export function DesktopPreferences({ onChangeAccount, onSignedOut }: { onChangeA
             <h2 id="week-setting-title">Week starts on</h2>
             <p>The first day of the Week calendar on this computer.</p>
           </div>
-          <select className="settings-select" aria-labelledby="week-setting-title" value={firstDay} onChange={(event) => changeFirstDay(event.currentTarget.value === "0" ? 0 : 1)}>
-            <option value={1}>Monday</option>
-            <option value={0}>Sunday</option>
-          </select>
+          <Choice labelledBy="week-setting-title" value={firstDay} options={[[1, "Monday"], [0, "Sunday"]]} onChange={changeFirstDay} />
         </section>
 
         <section className="shortcut-setting" aria-labelledby="day-setting-title">
@@ -334,9 +379,7 @@ export function DesktopPreferences({ onChangeAccount, onSignedOut }: { onChangeA
             <h2 id="day-setting-title">Length of a day</h2>
             <p>The calendar shows planned time against it.</p>
           </div>
-          <select className="settings-select" aria-labelledby="day-setting-title" value={dayHours} onChange={(event) => changeDayHours(Number(event.currentTarget.value))}>
-            {DAY_HOURS.map((hours) => <option key={hours} value={hours}>{hours} hours</option>)}
-          </select>
+          <Choice labelledBy="day-setting-title" value={dayHours} options={DAY_HOURS.map((hours) => [hours, `${hours} hours`] as const)} onChange={changeDayHours} />
         </section>
 
         <section className="shortcut-setting" aria-labelledby="tray-setting-title">
@@ -344,19 +387,13 @@ export function DesktopPreferences({ onChangeAccount, onSignedOut }: { onChangeA
             <h2 id="tray-setting-title">Tasks in the tray menu</h2>
             <p>Shows overdue and today's tasks. Choose how often they are updated.</p>
           </div>
-          <select
-            className="settings-select"
-            aria-labelledby="tray-setting-title"
+          <Choice
+            labelledBy="tray-setting-title"
             value={trayRefresh ?? 5}
+            options={[[0, "Do not show"], [1, "Update every minute"], [5, "Update every 5 minutes"], [15, "Update every 15 minutes"], [30, "Update every 30 minutes"]]}
             disabled={trayRefresh === null}
-            onChange={(event) => changeTrayRefresh(Number(event.currentTarget.value))}
-          >
-            <option value={0}>Do not show</option>
-            <option value={1}>Update every minute</option>
-            <option value={5}>Update every 5 minutes</option>
-            <option value={15}>Update every 15 minutes</option>
-            <option value={30}>Update every 30 minutes</option>
-          </select>
+            onChange={changeTrayRefresh}
+          />
         </section>
 
         <section className="shortcut-setting" aria-labelledby="reminder-setting-title">
@@ -434,6 +471,29 @@ export function DesktopPreferences({ onChangeAccount, onSignedOut }: { onChangeA
                 <button type="button" disabled={!update?.enabled || checking} onClick={() => askForUpdate("check_for_update")}>Check now</button>
               )}
             </div>
+          </div>
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="help-setting-title">
+          <div>
+            <h2 id="help-setting-title">Help and feedback</h2>
+            <p>Opens GitHub in your browser. A report starts with the Buddy version and your system filled in; you see everything before sending it.</p>
+          </div>
+          <div className="settings-actions help-actions">
+            <button type="button" onClick={() => openHelp("problem")}>Report a problem</button>
+            <button type="button" onClick={() => openHelp("idea")}>Suggest a feature</button>
+            <button type="button" onClick={() => openHelp("guide")}>User guide</button>
+            <button type="button" onClick={showWhatsNew}>What's new</button>
+          </div>
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="support-setting-title">
+          <div>
+            <h2 id="support-setting-title">Support Buddy</h2>
+            <p>Buddy is free and open source. If it helps your day, you can buy me a coffee. This supports Buddy's author, not OpenTodo.</p>
+          </div>
+          <div className="settings-actions">
+            <button type="button" onClick={() => openHelp("support")}>Buy me a coffee</button>
           </div>
         </section>
 

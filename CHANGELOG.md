@@ -4,14 +4,69 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Changed
+
+- The Planner's sidebar follows the web's order: Inbox, Today, Upcoming, Calendar, Anytime, then Habits and Notes.
+
 ### Added
 
 - **Sign out** in Settings removes the account and its token from this computer. Connecting another account now also removes the earlier one's token.
+- **Settings** has a **Buy me a coffee** button that opens the author's page in your browser.
+- A note can be created, renamed, given a project and labels, and moved to the Trash (with Undo) on the Notes page, and the list filtered by project or label.
+- **⌘ K** in the Planner searches tasks, note titles and text, projects, and labels in one place.
+- **[[** in a note links tasks, notes, and projects, and a task lists the notes that link to it.
+- A note can be turned into a task, with Undo, and **Settings** chooses how notes open.
+- A linked note can be shown as a card inside another note.
+- A formatting bar and a **/** menu in notes, and **⌘ B**, **⌘ I**, and **⌘ K** for bold, italic, and links.
+
+### Fixed
+
+- Tables are drawn while you edit a note, not only in Preview, with the formatting and links of their cells.
+- A note is no longer reported as changed elsewhere when only its version changed and its text did not.
+
+## [0.9.0] - 2026-12-08
+
+Notes come to Buddy, and the Planner can have a window of its own.
+
+### Added
+
+- A **Notes** screen (**g e**) that lists your notes, with their pictures and links, and a calendar of daily notes with the week's tasks and events.
+- Notes can be edited, with **Edit**, **Split**, and **Preview** views. A note changed elsewhere is never overwritten.
+- Drawings with Excalidraw: create one in a note, saved as an attached picture, and edit it again.
+- Tables, `==highlight==`, footnotes, and callouts are drawn in notes and task descriptions, and attached pictures are shown in a task's description.
+- The Planner can open as an ordinary window that you can minimise, maximise, and leave open (**Settings → Open the Planner as**). It remembers its size and place, and opens when Buddy starts or is opened again.
+- A **What's new** screen after an update, with a short clip for each highlight.
+- **Report a problem** and **Suggest a feature** in Settings and the tray menu, opening GitHub with the version and system filled in.
+
+### Fixed
+
+- On Windows and Linux, opening Buddy while it is running no longer starts a second copy.
+- The lists in Settings can be chosen from when the floating window is over a full-screen app.
+
+### Known limits
+
+- Linux packages have not been runtime-validated.
+- A daily note can be opened and edited but not created in Buddy: an empty day opens OpenTodo.
+- End-to-end encrypted accounts are not supported.
+
+## [0.8.0] - 2026-12-07
+
+The first version without the `-alpha` suffix. Buddy is still before 1.0.
+
+### Added
+
 - A **Habits** screen (**g h**): today's progress, checking in, logging another amount, and correcting the last 14 days.
 - Connect over plain HTTP to a server on your own network (`localhost`, a private address, or a `.local` name), after a warning, as the OpenTodo Android app does. Public addresses still need HTTPS. ([#43](https://github.com/giba0/buddy-for-opentodo/issues/43))
 - Move a task between the sections of a project or of the Inbox: **⇧ M**, or drag it by its title; **⌘ Z** moves it back. Empty Inbox sections are now listed.
 - Create projects and labels, rename them and change their colour, archive a project, and add or rename sections, from the Planner. Deleting and reordering stay in OpenTodo.
 - **Favourites** in the Planner's sidebar: open a project or a label and press `f`, or choose the star beside its name. They are kept on this computer and are separate from the favourites of the OpenTodo web app.
+
+### Known limits
+
+- The new features were tried on macOS. They have not been tried on Windows or Linux.
+- The in-app update has not yet been tried on a real installation: updating from `0.7.0-alpha.1` to this version is its first use. If it fails, use the download page.
+- Habits: up to 40 are listed; clearing a day does not bring back a repeating date that moved on; the screen is not offered under All workspaces.
+- There is no sign out yet. To remove the token, delete the credential store entries named in the installation guide, and revoke it in OpenTodo.
 
 ## [0.7.0-alpha.1] - 2026-12-07
 

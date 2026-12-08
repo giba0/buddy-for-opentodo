@@ -1,0 +1,15 @@
+body:
+  - type: markdown
+    attributes:
+      value: Remove API tokens, server addresses, and personal task text from everything you paste.
+  - type: textarea
+    id: question
+    attributes:
+      label: What would you like to know?
+    validations:
+      required: true
+  - type: input
+    id: details
+    attributes:
+      label: Buddy version and system
+      placeholder: 0.9.0 on Windows 11

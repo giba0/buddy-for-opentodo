@@ -682,8 +682,16 @@ export function QuickAddPalette() {
   const workspaceNote = preview && line.trim() && !fields?.project_id ? inboxNotice() : null;
 
   function openPlanner(view: PlannerEntry) {
-    plannerView.current = view;
-    goPage("planner");
+    void invoke<boolean>("open_planner_window", { view })
+      .catch(() => false)
+      .then((inItsWindow) => {
+        if (inItsWindow) {
+          void dismiss();
+          return;
+        }
+        plannerView.current = view;
+        goPage("planner");
+      });
   }
 
   /** Back to the bar, with a day or a list already on an empty line. */
@@ -735,11 +743,30 @@ export function QuickAddPalette() {
     };
   }, [page]);
 
+  const handoffRef = useRef<(handoff: { to: "add" | "search"; context: string | null }) => void>(() => undefined);
+  handoffRef.current = ({ to, context }) => {
+    // Unsaved text and a note being written stay in front.
+    if (unsavedTaskRef.current || noteOpenRef.current) {
+      showPage(pageRef.current);
+      return;
+    }
+    setTrayTask(null);
+    showPage(null);
+    refocusAfterNote.current = true;
+    setSearchStart(to === "search" ? "" : null);
+    if (to === "add") addOn(context ?? undefined);
+  };
+
   // The window reopens ready for a new task, or on the page or task chosen in
   // the tray. Unsaved text and a note being written are left in place.
   useEffect(() => {
     const open = () => {
       void (async () => {
+        const handoff = await invoke<{ to: "add" | "search"; context: string | null } | null>("take_handoff");
+        if (handoff) {
+          handoffRef.current(handoff);
+          return;
+        }
         const requested = await invoke<Page | "capture" | null>("take_requested_page");
         const taskId = await invoke<string | null>("take_requested_task");
         if (unsavedTaskRef.current || (noteOpenRef.current && requested === null)) {
@@ -920,18 +947,14 @@ export function QuickAddPalette() {
         className="capture-root"
         data-page={page}
         onMouseDown={(event) => {
-          if (event.target === event.currentTarget) void dismiss();
+          // A stray click beside the card must not throw away a drawing or unsaved text.
+          if (event.target === event.currentTarget && !unsavedTaskRef.current) void dismiss();
         }}
       >
         <section className="floating-page" key="page" ref={cardRef} aria-label="Buddy for OpenTodo">
           {page === "planner" ? (
             <Planner
               initialView={plannerView.current}
-              onFind={() => {
-                // A kept note stays in front.
-                if (noteTitle === null) setSearchStart("");
-                goPage(null);
-              }}
               pinned={pinned}
               onTogglePin={() => changePin(!pinned)}
               onUnsaved={reportUnsaved}

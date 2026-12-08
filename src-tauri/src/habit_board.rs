@@ -140,7 +140,7 @@ fn body(day: &str, entry: &Entry) -> Result<Value, String> {
 
 #[tauri::command]
 pub async fn habit_board(app: AppHandle, window: WebviewWindow) -> Result<Board, String> {
-    desktop::require_capture_window(&window)?;
+    desktop::require_task_window(&window)?;
     let account = app.state::<AppState>().require_active_account()?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     // Without a zone the server may count another day as today.
@@ -201,7 +201,7 @@ pub async fn log_habit_day(
     day: String,
     entry: Entry,
 ) -> Result<(), String> {
-    desktop::require_capture_window(&window)?;
+    desktop::require_task_window(&window)?;
     let mut body = body(&day, &entry)?;
     let account = app.state::<AppState>().require_active_account()?;
     let listed = LISTED

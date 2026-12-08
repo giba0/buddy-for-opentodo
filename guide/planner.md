@@ -4,7 +4,15 @@
 
 Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. It grows out of the Quick Add window; drag it where you like. **Esc** returns to Quick Add.
 
+### As its own window
+
+In **Settings**, **Open the Planner as → Window** gives the Planner an ordinary window: minimise it, maximise it, resize it, and leave it open beside other programs, which is the better choice for writing notes and drawing. It does not stay on top or close when you click elsewhere. **q**, search, and Settings still open the floating window over it, and **Esc** does not leave the Planner. With this choice, the window also opens when Buddy starts and when you open Buddy again while it is running, for example from its icon in the Dock, the Start menu, or the applications list.
+
+Buddy remembers the window's size and place. Closing it with a drawing or text not yet saved asks first, and so do **Quit** in the tray menu and **⌘Q**; logging out or shutting down the computer does not wait for the question.
+
 <img src="images/today.png" alt="The Today view" width="860">
+
+**Search** in the sidebar, or **⌘ K** (**Ctrl + K** on Windows and Linux), finds tasks, notes by their title and text, projects, and labels. Move with the arrows, **Enter** opens, and **Esc** closes. Completed tasks appear only if **Settings** shows them in search. It searches the chosen workspace; **All workspaces** searches tasks. While you write in a note, **⌘ K** adds a link instead.
 
 ## Views
 
@@ -13,6 +21,9 @@ Open the Planner with `>p` in Quick Add, or **Open Planner** in the tray menu. I
 | Today | `g t` | Overdue tasks, today's tasks, and what you finished today |
 | Upcoming | `g u` | What is ahead, grouped by day |
 | Inbox | `g i` | Tasks without a project |
+| Anytime | `g n` | [Tasks with no date](#anytime) |
+| Habits | `g h` | [Today's progress of your habits](#habits) |
+| Notes | `g e` | [Your notes, to read and edit](#notes) |
 | Calendar | `g d`, `g w`, `g m`, `g q`, `g ⇧C` | A [day, week, month, quarter, or the coming days](#calendar) |
 
 <img src="images/upcoming.png" alt="The Upcoming view grouped by day" width="860">
@@ -23,7 +34,7 @@ With sections in your Inbox (OpenTodo 1.17), **Inbox** groups its tasks by them,
 
 The list is read when you open it, kept in memory, and released when you close it. Very large lists are cut to keep the window light; the full list is always in OpenTodo.
 
-Completing a habit that counts an amount, such as 8 glasses a day, adds its step to today, as OpenTodo does, and says how far you are. Buddy has no Undo for that; correct it in OpenTodo.
+Completing a habit that counts an amount, such as 8 glasses a day, adds its step to today, as OpenTodo does, and says how far you are. Buddy has no Undo for that; correct it under [Habits](#habits).
 
 ## Workspaces
 
@@ -42,6 +53,42 @@ Quick Add cannot choose a workspace: a task added without a project goes to the 
 `g` `n`, or `>gn` in Quick Add, lists the open tasks with no do date, deadline, start date, or time sector, by project, the Inbox first. Tasks assigned to someone else, and subtasks of a parked or deferred task, stay out. A long project shows its first five; **Show more**, or `+` on one of its rows, shows the rest. `s` gives a task a date and it leaves the list.
 
 <img src="images/anytime.png" alt="Anytime: tasks without a date, grouped by project" width="860">
+
+## Habits
+
+**Habits** (**g h**) lists your habits with where each one stands today. Press **c**, or its circle, to check one in; a habit counted by amount adds its step. **Enter** opens a habit to add another amount to today and to correct the last 14 days: done, skipped, or cleared, or the total of an amount. A repeating date that moved on does not come back when you clear a day. Habits are made, changed, and reviewed in OpenTodo.
+
+<img src="images/habits.png" alt="The Habits screen with today's progress of four habits" width="860">
+
+## Notes
+
+**Notes** (**g e**, as in the web) lists your standalone notes, newest created first, with the first words of each, and shows the selected one. Move with **j** and **k**, scroll with **Space**, and press **⌘ O** to open it in OpenTodo. Buddy reads a note when it is shown and keeps no copy.
+
+**Edit** (**e**), **Split** (**s**), and **Preview** (**p**) choose how the note is shown, and Buddy remembers the choice. Split shows the Markdown beside the result. **⌘ S**, **Esc**, or leaving the text saves it. If the note changed elsewhere in the meantime, nothing is overwritten: Buddy keeps your text and offers to copy or discard it. The title, project, and labels are changed in OpenTodo, and a note longer than 20,000 characters, or with text added to it that OpenTodo has not merged yet, can only be read here. Text not saved is kept in memory only.
+
+<img src="images/notes-split.png" alt="A note in Split view, the Markdown beside the result" width="860"> Notes are not offered under All workspaces.
+
+Headings, lists, check lists, quotes, rules, bold, italic, code, tables, and attached pictures (PNG, JPEG, GIF, or WebP up to 10 MB) are drawn. So are `==highlight==`, footnotes (`[^1]`), and callouts (a quote starting with `[!note]`, `[!info]`, `[!tip]`, `[!important]`, `[!warning]`, or `[!caution]`); the web app shows these three as plain Markdown. Formulas and text diagrams show as written. While you write, a table turns back into text when the cursor is in it, or when you click it. Click a link to open it: a web address in the browser, a linked note, task, or project in Buddy. Other attachments, such as PDF files, are listed under the note and open in OpenTodo.
+
+While writing, the bar above the text holds as many choices as fit, with the others under **More**, and the **/** menu offers them all: lists, a check list, headings, a table, a quote, a callout, a code block, a divider, a link, bold, italic, strikethrough, highlight, code, a footnote, today's date, and a drawing. Type **/** at the start of a line or after a space and keep typing to narrow the menu. **⌘ B**, **⌘ I**, and **⌘ K** (**Ctrl** on Windows and Linux) make bold, italic, and a link.
+
+Above the list, **New note** opens a blank note with the cursor in its title; **Enter** creates it and moves to the text. The filter beside the button shows the notes of one project or label. A title is changed by writing in it, and under it you choose the project and add or remove labels; OpenTodo does not move a note between projects shared differently. The **⋯** menu under the title holds **Turn into task**, which makes a task with the note's title, text, project, and labels and moves the note to the Trash (attachments stay with the note), and **Delete**, which asks and then moves it there; **Undo** takes either back. **Settings → Notes open in** chooses Edit, Split, Preview, or the one you used last.
+
+Type **[[** in a note to link a task, another note, or a project, and keep typing to narrow the list, which groups them. The link is written as the web app writes it, and clicking it in Preview opens what it names. A task's screen lists the **Linked notes** that point to it.
+
+While writing, the small button beside a link to a note switches between **link** and **card**. A card shows the start of that note under the line, with **Show all** for the rest. It is written as `![title](?note=…)`, which the web app shows as an ordinary link.
+
+### Drawings
+
+**New drawing** opens [Excalidraw](https://excalidraw.com) inside Buddy. **Save to note** attaches the drawing as an `.excalidraw.png` picture and puts it at the end of the text, so the web app shows it too. Choose it under **Attachments**, or click it in Preview, to draw on it again: Buddy attaches the new version, puts it where the old one was, and only then removes the old one (which needs you to be its author, or an owner or admin of the project). A drawing is stored only when you save, needs attachments turned on at your server, and can be up to 10 MB. Excalidraw loads when first used and fetches nothing from other sites; the Chinese and Japanese handwriting font is not included, and Mermaid import is not available.
+
+<img src="images/drawing.png" alt="The drawing editor opened from a note" width="860">
+
+The calendar on the right marks the days that have a daily note: choose one to read it, or press **t** for today's. For a day without one, **Write it in OpenTodo** opens that day's page, because Buddy cannot create a daily note yet. Press **c** to hide or show the calendar.
+
+Under it, the week of the chosen day lists its tasks and events: check a task off, open it, add one for that day through Quick Add, or go to that **Day** or **Week** in the calendar. It is not shown in a workspace with the calendar turned off.
+
+<img src="images/notes.png" alt="The Notes screen with a list of notes and one open to read" width="860">
 
 ## Projects and labels
 
@@ -62,12 +109,6 @@ To keep a project or a label at the top of the sidebar, open it and press `f`, o
 | **⇧ S** | Add a section to the open project |
 
 Numbers show on a project while you point at it, on a folded one, which counts its sub-projects, and on the open label. Projects count open tasks that are not deferred or in Someday. What is folded or hidden is remembered on this computer. Reordering and deleting them stays in OpenTodo, as do saved views.
-
-### Habits
-
-**Habits** (**g h**) lists your habits with where each one stands today. Press **c**, or its circle, to check one in; a habit counted by amount adds its step. **Enter** opens a habit to add another amount to today and to correct the last 14 days: done, skipped, or cleared, or the total of an amount. A repeating date that moved on does not come back when you clear a day. Habits are made, changed, and reviewed in OpenTodo.
-
-<img src="images/habits.png" alt="The Habits screen with today's progress of four habits" width="860">
 
 ### Move between sections
 

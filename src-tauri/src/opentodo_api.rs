@@ -18,6 +18,9 @@ use crate::name_cache;
 
 const MAX_RESPONSE_BYTES: usize = 512 * 1024;
 const MAX_SUGGESTION_RESPONSE_BYTES: usize = 4 * 1024 * 1024;
+/// Every note comes with its whole text.
+const MAX_NOTES_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
+const MAX_PICTURE_BYTES: usize = 10 * 1024 * 1024;
 const TASK_FIELDS: &[&str] = &[
     "due",
     "deadline",
@@ -346,6 +349,227 @@ pub async fn stop_timer(server_origin: &str, token: &str) -> Result<(), String> 
     )
     .await?;
     Ok(())
+}
+
+/// Every standalone note.
+pub async fn list_notes(server_origin: &str, token: &str) -> Result<Value, String> {
+    let client = shared_client(server_origin)?;
+    let request = client
+        .get(endpoint(server_origin, "/notes")?)
+        .bearer_auth(token);
+    let (notes, _) = send_json_with_limit(request, token, MAX_NOTES_RESPONSE_BYTES).await?;
+    Ok(notes)
+}
+
+/// One standalone note.
+pub async fn get_note(server_origin: &str, token: &str, note_id: &str) -> Result<Value, String> {
+    if !valid_path_id(note_id) {
+        return Err("The note identifier is invalid.".into());
+    }
+    let client = shared_client(server_origin)?;
+    let request = client
+        .get(endpoint(server_origin, &format!("/notes/{note_id}"))?)
+        .bearer_auth(token);
+    let (note, _) = send_json_with_limit(request, token, MAX_SUGGESTION_RESPONSE_BYTES).await?;
+    Ok(note)
+}
+
+/// Replaces a note's text with `If-Match`. `None` means the note changed since
+/// that version and nothing was written.
+pub async fn write_note_text(
+    server_origin: &str,
+    token: &str,
+    note_id: &str,
+    text: &str,
+    version: &str,
+) -> Result<Option<Value>, String> {
+    if !valid_path_id(note_id) {
+        return Err("The note identifier is invalid.".into());
+    }
+    if !valid_body_version(version) {
+        return Err("The text version is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .patch(endpoint(server_origin, &format!("/notes/{note_id}"))?)
+        .bearer_auth(token)
+        .header("If-Match", format!("\"{version}\""))
+        .json(&json!({ "description": text }))
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    let body = read_response_with_limit(response, MAX_SUGGESTION_RESPONSE_BYTES).await?;
+    if status.is_success() {
+        return serde_json::from_slice(&body)
+            .map(Some)
+            .map_err(|_| "OpenTodo sent an answer that could not be read.".into());
+    }
+    let code = serde_json::from_slice::<Value>(&body)
+        .ok()
+        .and_then(|value| value.get("error")?.get("code")?.as_str().map(str::to_owned));
+    match code.as_deref() {
+        Some("body_changed") => Ok(None),
+        Some("note_ahead") => {
+            Err("This note holds newer text than the API shows. Edit it in OpenTodo.".into())
+        }
+        _ => Err(describe_api_error(status, &body, token)),
+    }
+}
+
+/// Changes where a note is filed: its project and labels, or whether it is in
+/// the Trash. The text is never part of this write.
+pub async fn patch_note(
+    server_origin: &str,
+    token: &str,
+    note_id: &str,
+    change: &Value,
+) -> Result<(), String> {
+    if !valid_path_id(note_id) {
+        return Err("The note identifier is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .patch(endpoint(server_origin, &format!("/notes/{note_id}"))?)
+        .bearer_auth(token)
+        .json(change)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    let body = read_response_with_limit(response, MAX_RESPONSE_BYTES).await?;
+    let code = serde_json::from_slice::<Value>(&body)
+        .ok()
+        .and_then(|value| value.get("error")?.get("code")?.as_str().map(str::to_owned));
+    if code.as_deref() == Some("scope_change") {
+        return Err("OpenTodo does not move a note between projects shared differently.".into());
+    }
+    Err(describe_api_error(status, &body, token))
+}
+
+/// Moves a note to the Trash.
+pub async fn note_to_task(
+    server_origin: &str,
+    token: &str,
+    note_id: &str,
+    task_id: &str,
+) -> Result<(), String> {
+    if !valid_path_id(note_id) || !valid_path_id(task_id) {
+        return Err("The note identifier is invalid.".into());
+    }
+    let client = shared_client(server_origin)?;
+    let request = client
+        .post(endpoint(
+            server_origin,
+            &format!("/notes/{note_id}/to-task"),
+        )?)
+        .bearer_auth(token)
+        .json(&serde_json::json!({ "task_id": task_id }));
+    send_json_with_limit(request, token, MAX_SUGGESTION_RESPONSE_BYTES).await?;
+    Ok(())
+}
+
+pub async fn delete_task(server_origin: &str, token: &str, task_id: &str) -> Result<(), String> {
+    if !valid_path_id(task_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .delete(endpoint(server_origin, &format!("/tasks/{task_id}"))?)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    let body = read_response_with_limit(response, MAX_RESPONSE_BYTES).await?;
+    Err(describe_api_error(status, &body, token))
+}
+
+pub async fn delete_note(server_origin: &str, token: &str, note_id: &str) -> Result<(), String> {
+    if !valid_path_id(note_id) {
+        return Err("The note identifier is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .delete(endpoint(server_origin, &format!("/notes/{note_id}"))?)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    let body = read_response_with_limit(response, MAX_RESPONSE_BYTES).await?;
+    Err(describe_api_error(status, &body, token))
+}
+
+/// The attachments of a standalone note.
+pub async fn note_attachments(
+    server_origin: &str,
+    token: &str,
+    note_id: &str,
+) -> Result<Value, String> {
+    if !valid_path_id(note_id) {
+        return Err("The note identifier is invalid.".into());
+    }
+    let path = format!("/notes/{note_id}/attachments");
+    let request = shared_client(server_origin)?
+        .get(endpoint(server_origin, &path)?)
+        .bearer_auth(token);
+    let (found, _) = send_json(request, token).await?;
+    Ok(found)
+}
+
+pub async fn delete_attachment(
+    server_origin: &str,
+    token: &str,
+    attachment_id: &str,
+) -> Result<(), String> {
+    if !valid_path_id(attachment_id) {
+        return Err("The attachment identifier is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .delete(endpoint(
+            server_origin,
+            &format!("/attachments/{attachment_id}"),
+        )?)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    let body = read_response_with_limit(response, MAX_RESPONSE_BYTES).await?;
+    Err(describe_api_error(status, &body, token))
+}
+
+/// The file of one attachment.
+pub async fn attachment_content(
+    server_origin: &str,
+    token: &str,
+    attachment_id: &str,
+) -> Result<Vec<u8>, String> {
+    if !valid_path_id(attachment_id) {
+        return Err("The attachment identifier is invalid.".into());
+    }
+    let path = format!("/attachments/{attachment_id}/content");
+    let response = shared_client(server_origin)?
+        .get(endpoint(server_origin, &path)?)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    let body = read_response_with_limit(response, MAX_PICTURE_BYTES).await?;
+    if !status.is_success() {
+        return Err(describe_api_error(status, &body, token));
+    }
+    Ok(body)
 }
 
 /// The open habits with their numbers.

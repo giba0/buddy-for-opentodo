@@ -165,7 +165,7 @@ pub async fn manage_list(
     change: Change,
     request_key: String,
 ) -> Result<String, String> {
-    desktop::require_capture_window(&window)?;
+    desktop::require_task_window(&window)?;
     let write = change.write()?;
     let key = id(&request_key)?;
     let account = app.state::<AppState>().require_active_account()?;
