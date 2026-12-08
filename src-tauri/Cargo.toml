@@ -35,3 +35,6 @@ windows = { version = "0.62", features = ["ApplicationModel", "Foundation_Collec
 plist = "1"
 security-framework = "3"
 tauri-nspanel = "2.1.1"
+
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = "2"

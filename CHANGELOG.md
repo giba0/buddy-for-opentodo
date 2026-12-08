@@ -13,10 +13,11 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 - Notes can be edited, with **Edit**, **Split**, and **Preview** views. A note changed elsewhere is never overwritten.
 - Tables, `==highlight==`, footnotes, and callouts are drawn in notes and task descriptions.
 - Drawings with Excalidraw: create one in a note, saved as an attached picture, and edit it again.
-- The Planner can open as an ordinary window that you can minimise, maximise, and leave open (**Settings → Open the Planner as**). It remembers its size and place, and opens when Buddy starts or, on macOS, when its Dock icon is clicked.
+- The Planner can open as an ordinary window that you can minimise, maximise, and leave open (**Settings → Open the Planner as**). It remembers its size and place, and opens when Buddy starts or is opened again.
 
 ### Fixed
 
+- On Windows and Linux, opening Buddy while it is running no longer starts a second copy.
 - The lists in Settings can be chosen from when the floating window is over a full-screen app.
 
 ## [0.8.0] - 2026-12-07

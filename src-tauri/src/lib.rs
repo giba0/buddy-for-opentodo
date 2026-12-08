@@ -360,8 +360,36 @@ pub(crate) fn percent_decode(value: &str) -> Result<String, String> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// The app was started while it was already running.
+#[cfg(any(windows, target_os = "linux"))]
+fn opened_again(app: &tauri::AppHandle) {
+    let app = app.clone();
+    // Off the plugin's handler: creating a window there can deadlock on Windows.
+    tauri::async_runtime::spawn(async move {
+        let connected = app
+            .state::<AppState>()
+            .active_account
+            .lock()
+            .is_ok_and(|account| account.is_some());
+        if !connected {
+            desktop::show_page(&app, desktop::Page::Account);
+        } else if planner_window::preferred(&app) {
+            desktop::show_page(&app, desktop::Page::Planner);
+        }
+    });
+}
+
 pub fn run() {
-    let builder = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+
+    // First, so that a second copy leaves before it sets anything up. macOS
+    // already keeps one copy and reports the click as a reopen.
+    #[cfg(any(windows, target_os = "linux"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        opened_again(app);
+    }));
+
+    let builder = builder
         .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
         .manage(desktop::DesktopState::default())
