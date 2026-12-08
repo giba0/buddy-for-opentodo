@@ -6,6 +6,7 @@ mod desktop;
 mod file_drop;
 mod habit_board;
 mod habits;
+mod help;
 mod installed_app;
 mod lists;
 mod manage;
@@ -548,6 +549,7 @@ pub fn run() {
             updates::set_update_check,
             updates::check_for_update,
             updates::open_update_page,
+            help::open_help,
             updates::install_update,
             desktop::get_link_target,
             desktop::set_link_target

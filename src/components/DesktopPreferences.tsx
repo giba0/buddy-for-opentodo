@@ -204,6 +204,10 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
     });
   }
 
+  function openHelp(topic: "problem" | "idea" | "guide") {
+    void invoke("open_help", { topic }).catch(() => setMessage("Could not open the browser."));
+  }
+
   function askForUpdate(command: "set_update_check" | "check_for_update", args?: { enabled: boolean }) {
     setChecking(true);
     setMessage("Checking for a new version…");
@@ -430,6 +434,18 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
                 <button type="button" disabled={!update?.enabled || checking} onClick={() => askForUpdate("check_for_update")}>Check now</button>
               )}
             </div>
+          </div>
+        </section>
+
+        <section className="shortcut-setting" aria-labelledby="help-setting-title">
+          <div>
+            <h2 id="help-setting-title">Help and feedback</h2>
+            <p>Opens GitHub in your browser. A report starts with the Buddy version and your system filled in; you see everything before sending it.</p>
+          </div>
+          <div className="settings-actions help-actions">
+            <button type="button" onClick={() => openHelp("problem")}>Report a problem</button>
+            <button type="button" onClick={() => openHelp("idea")}>Suggest a feature</button>
+            <button type="button" onClick={() => openHelp("guide")}>User guide</button>
           </div>
         </section>
 
