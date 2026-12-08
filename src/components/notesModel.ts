@@ -6,6 +6,7 @@ export type NoteRow = {
   excerpt: string;
   projectId: string | null;
   workspaceId: string | null;
+  labels: string[];
   createdAt: number;
   /** Set for a daily note. */
   day: string | null;
@@ -50,6 +51,24 @@ export function noteGroups(notes: readonly NoteRow[], now: Date): { name: string
 export function notesShown(notes: readonly NoteRow[], projects: ReadonlySet<string>, workspace: string | null, inDefault: boolean): NoteRow[] {
   if (workspace === null) return [...notes];
   return notes.filter((note) => (note.projectId ? projects.has(note.projectId) : note.workspaceId ? note.workspaceId === workspace : inDefault));
+}
+
+/** `all`, `p:` and a project, or `l:` and a label. */
+export function filterNotes(notes: readonly NoteRow[], filter: string): NoteRow[] {
+  const id = filter.slice(2);
+  if (filter.startsWith("p:")) return notes.filter((note) => note.projectId === id);
+  if (filter.startsWith("l:")) return notes.filter((note) => note.labels.includes(id));
+  return [...notes];
+}
+
+/** The choices of the filter: the projects and labels that have notes, and the one chosen. */
+export function noteFilters(notes: readonly NoteRow[], projects: readonly { id: string; name: string }[], labels: readonly { id: string; name: string }[], chosen: string): [string, string][] {
+  const used = (filter: string) => filter === chosen || filterNotes(notes, filter).length > 0;
+  return [
+    ["all", "All notes"],
+    ...projects.filter((project) => used(`p:${project.id}`)).map((project): [string, string] => [`p:${project.id}`, `# ${project.name}`]),
+    ...labels.filter((label) => used(`l:${label.id}`)).map((label): [string, string] => [`l:${label.id}`, `@ ${label.name}`]),
+  ];
 }
 
 /** The stored pictures a text shows, at most 20. */

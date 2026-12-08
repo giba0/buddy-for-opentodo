@@ -576,7 +576,8 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .notes-main { display: flex; flex-direction: column; overflow: hidden; }
 .notes-main > .planner-header, .notes-main > .planner-error, .notes-main > .planner-loading { margin-inline: 24px; }
 .notes-panes { display: grid; grid-template-columns: minmax(200px, 300px) 1fr; flex: 1; min-height: 0; border-top: 1px solid var(--border); }
-.notes-list { overflow: auto; padding: 6px; border-right: 1px solid var(--border); }
+.notes-column { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); }
+.notes-list { flex: 1; min-height: 0; overflow: auto; padding: 0 6px 6px; }
 .notes-list h2 { margin: 10px 8px 4px; color: var(--muted); font-size: 11px; font-weight: 650; }
 .notes-list button { display: grid; gap: 2px; width: 100%; padding: 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .notes-list button[aria-current] { background: color-mix(in oklab, var(--accent) 12%, var(--surface)); }
@@ -1144,3 +1145,28 @@ html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .
 .slash-menu .cm-completionMatchedText { text-decoration: none; color: var(--accent); }
 .slash-menu li[aria-selected] .command-tile { background: var(--surface); }
 .cm-preview-table-block { overflow-x: auto; padding: 4px 0; }
+
+/* Notes: the tools above the list, and where a note is filed. */
+.note-tools { display: flex; justify-content: space-between; gap: 6px; padding: 8px 8px 4px; }
+.note-filter { position: relative; min-width: 0; }
+.note-filter-button { display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.note-filter-button > span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.note-filter .toolbar-popover, .note-filing .toolbar-popover { right: auto; left: 0; width: 260px; max-height: 300px; }
+.note-new { min-height: 28px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-size: 12px; font-weight: 650; white-space: nowrap; cursor: pointer; }
+/* The title reads as a heading and is written in place. */
+.note-title { box-sizing: border-box; width: 100%; margin: 12px 0 8px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 21px; font-weight: 700; line-height: 1.3; outline: none; }
+.note-title::placeholder { color: var(--faint); }
+.note-fresh-body { margin: 4px 0 0; padding: 14px 0; border-top: 1px solid var(--border); color: var(--faint); font-size: 14px; cursor: text; outline: none; }
+.note-trashed { display: flex; align-items: center; gap: 8px; margin: 4px 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; font-size: 12px; }
+.note-trashed span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.note-trashed button { margin-left: auto; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; }
+.notes-meta { align-items: center; }
+.note-filing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+.note-filing .quick-toolbar { margin-left: -7px; }
+.notes-meta .note-filing .capture-icon-button { padding: 0; color: var(--faint); }
+.notes-meta .note-filing .capture-icon-button:hover, .notes-meta .note-filing .capture-icon-button[aria-expanded="true"] { color: var(--text); }
+.notes-meta .note-filing .toolbar-popover button { padding: 0 9px; color: var(--text); font-size: 12px; }
+.note-filing .capture-chip { display: inline-flex; align-items: center; gap: 4px; padding-right: 4px; }
+.notes-meta .note-filing .capture-chip button { padding: 0 4px; color: inherit; font-size: 14px; line-height: 1; opacity: .6; }
+.notes-meta .note-filing .capture-chip button:hover { opacity: 1; }
+.notes-meta button.note-delete { margin-left: auto; color: var(--danger); }

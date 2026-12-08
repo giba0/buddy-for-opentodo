@@ -5,7 +5,7 @@
 use std::sync::Mutex;
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 use tauri::{
     ipc::{InvokeBody, Request},
     AppHandle, Manager, WebviewWindow,
@@ -17,6 +17,8 @@ const MAX_NOTES: usize = 500;
 const EXCERPT_CHARS: usize = 300;
 const MAX_TITLE_CHARS: usize = 500;
 const MAX_ATTACHMENTS: usize = 100;
+/// More than anyone puts on one note; a longer list is not rewritten here.
+const MAX_LABELS: usize = 50;
 /// A drawing is a PNG that keeps its editable scene.
 const DRAWING_SUFFIX: &str = ".excalidraw.png";
 /// A picture larger than this could be stored but not opened again.
@@ -30,6 +32,9 @@ static SHOWN: Mutex<Option<(String, String, String)>> = Mutex::new(None);
 /// The account and notes last listed: only those can be read.
 static LISTED: Mutex<Option<(String, Vec<String>)>> = Mutex::new(None);
 
+/// The account and note last moved to the Trash here: only that one comes back.
+static TRASHED: Mutex<Option<(String, String)>> = Mutex::new(None);
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {
@@ -39,6 +44,7 @@ pub struct Row {
     excerpt: String,
     project_id: Option<String>,
     workspace_id: Option<String>,
+    labels: Vec<String>,
     /// Milliseconds since 1970; the API gives no time of the last change.
     created_at: i64,
     /// The day of a daily note, `YYYY-MM-DD`.
@@ -129,6 +135,29 @@ fn text(note: &Value) -> String {
         .join("\n\n")
 }
 
+fn labels(note: &Value) -> Vec<String> {
+    note.get("labels")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|id| opentodo_api::valid_path_id(id))
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The write that files a note. Absent labels or an unknown id are refused, so
+/// that nothing is taken off by accident.
+fn filing(project_id: Option<&str>, labels: &[String]) -> Result<Value, String> {
+    if labels.len() > MAX_LABELS
+        || !labels.iter().all(|id| opentodo_api::valid_path_id(id))
+        || project_id.is_some_and(|id| !opentodo_api::valid_path_id(id))
+    {
+        return Err("The note's project or labels are invalid.".into());
+    }
+    Ok(json!({ "project_id": project_id, "labels": labels }))
+}
+
 /// Newest first.
 fn list(response: &Value) -> Result<List, String> {
     let all = response
@@ -145,6 +174,7 @@ fn list(response: &Value) -> Result<List, String> {
                 excerpt: text(note).chars().take(EXCERPT_CHARS).collect(),
                 project_id: string(note, "project_id"),
                 workspace_id: string(note, "workspace_id"),
+                labels: labels(note),
                 created_at: created(note),
                 day: string(note, "day").filter(|day| desktop::is_day(day)),
             })
@@ -167,6 +197,103 @@ pub async fn list_notes(app: AppHandle, window: WebviewWindow) -> Result<List, S
         found.notes.iter().map(|note| note.id.clone()).collect(),
     ));
     Ok(found)
+}
+
+/// Creates an empty note with a title, from the Notes page.
+#[tauri::command]
+pub async fn add_note(
+    app: AppHandle,
+    window: WebviewWindow,
+    title: String,
+    project_id: Option<String>,
+    labels: Vec<String>,
+    idempotency_key: String,
+) -> Result<String, String> {
+    desktop::require_task_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let note = opentodo_api::NewNote {
+        title,
+        body: String::new(),
+        project_id,
+        label_ids: labels,
+        has_attachments: false,
+    };
+    let created =
+        opentodo_api::create_note(&account.server_origin, &token, &note, &idempotency_key).await?;
+    Ok(created.id)
+}
+
+#[tauri::command]
+pub async fn rename_note(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+    title: String,
+) -> Result<(), String> {
+    desktop::require_task_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    require_listed(&account.key(), &note_id)?;
+    let title = title.trim();
+    if title.is_empty() || title.chars().count() > MAX_TITLE_CHARS {
+        return Err("A note title accepts 1 to 500 characters.".into());
+    }
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let change = json!({ "title": title });
+    opentodo_api::patch_note(&account.server_origin, &token, &note_id, &change).await
+}
+
+#[tauri::command]
+pub async fn file_note(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+    project_id: Option<String>,
+    labels: Vec<String>,
+) -> Result<(), String> {
+    desktop::require_task_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    require_listed(&account.key(), &note_id)?;
+    let change = filing(project_id.as_deref(), &labels)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    opentodo_api::patch_note(&account.server_origin, &token, &note_id, &change).await
+}
+
+#[tauri::command]
+pub async fn trash_note(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+) -> Result<(), String> {
+    desktop::require_task_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    require_listed(&account.key(), &note_id)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    opentodo_api::delete_note(&account.server_origin, &token, &note_id).await?;
+    *TRASHED.lock().map_err(|_| "Could not read the notes.")? = Some((account.key(), note_id));
+    Ok(())
+}
+
+/// Undoes the last move to the Trash made here.
+#[tauri::command]
+pub async fn restore_note(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+) -> Result<(), String> {
+    desktop::require_task_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    let trashed = TRASHED
+        .lock()
+        .map_err(|_| "Could not read the notes.")?
+        .as_ref()
+        .is_some_and(|(owner, id)| *owner == account.key() && *id == note_id);
+    if !trashed {
+        return Err("Restore this note from the Trash in OpenTodo.".into());
+    }
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let change = json!({ "deleted_at": null });
+    opentodo_api::patch_note(&account.server_origin, &token, &note_id, &change).await
 }
 
 fn require_listed(account_key: &str, note_id: &str) -> Result<(), String> {
@@ -475,5 +602,20 @@ mod tests {
         assert!(is_picture(b"RIFF\0\0\0\0WEBPVP8 "));
         assert!(!is_picture(b"%PDF-1.7"));
         assert!(!is_picture(b"<svg></svg>"));
+    }
+
+    #[test]
+    fn files_a_note_without_touching_its_text() {
+        let change = filing(Some("project-1"), &["label-1".into()]).unwrap();
+        assert_eq!(
+            change,
+            json!({ "project_id": "project-1", "labels": ["label-1"] })
+        );
+        assert_eq!(
+            filing(None, &[]).unwrap(),
+            json!({ "project_id": null, "labels": [] })
+        );
+        assert!(filing(Some("../x"), &[]).is_err());
+        assert!(filing(None, &["a/b".into()]).is_err());
     }
 }
