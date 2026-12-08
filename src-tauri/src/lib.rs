@@ -1,4 +1,6 @@
 mod account;
+#[cfg(target_os = "macos")]
+mod app_menu;
 mod calendar;
 mod desktop;
 mod file_drop;
@@ -11,6 +13,7 @@ mod name_cache;
 mod notes;
 mod opentodo_api;
 mod planner;
+mod planner_window;
 mod pointer;
 mod reminders;
 mod search;
@@ -173,6 +176,8 @@ async fn connect_account(
     tray_tasks::wake(&app);
     timer::wake(&app);
     reminders::wake(&app);
+    // A Planner window of the previous account is not kept.
+    planner_window::close_if_saved(&app);
     Ok(account)
 }
 
@@ -239,6 +244,7 @@ async fn create_quick_add(
     .await?;
     state.remember_created(&account, Owner::Task, &created.id)?;
     tray_tasks::wake(window.app_handle());
+    planner::notify(window.app_handle());
     Ok(created)
 }
 
@@ -266,8 +272,8 @@ async fn upload_attachment(
     state: State<'_, AppState>,
     request: Request<'_>,
 ) -> Result<String, String> {
-    if window.label() != "capture" {
-        return Err("Files can be attached through Quick Add only.".into());
+    if !desktop::is_task_window(window.label()) {
+        return Err("Files can be attached from the OpenTodo window only.".into());
     }
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("The file could not be read.".into());
@@ -365,7 +371,8 @@ pub fn run() {
         .manage(timer::Timer::default())
         .manage(reminders::Reminders::default())
         .manage(planner::Planner::default())
-        .manage(updates::Updates::default());
+        .manage(updates::Updates::default())
+        .manage(planner_window::PlannerWindowState::default());
 
     #[cfg(desktop)]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
@@ -373,8 +380,16 @@ pub fn run() {
     #[cfg(target_os = "macos")]
     let builder = builder.plugin(tauri_nspanel::init());
 
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(app_menu::build).on_menu_event(|app, event| {
+        if event.id().as_ref() == app_menu::QUIT {
+            planner_window::quit(app);
+        }
+    });
+
     builder
         .on_window_event(|window, event| {
+            planner_window::handle_window_event(window, event);
             if matches!(event, tauri::WindowEvent::Focused(false)) && window.label() == "capture" {
                 tauri::async_runtime::spawn(file_drop::dismiss_after_focus_loss(
                     window.app_handle().clone(),
@@ -417,6 +432,9 @@ pub fn run() {
             desktop::initialize(app)?;
             if !has_saved_account {
                 desktop::show_page(app.handle(), desktop::Page::Account);
+            } else if planner_window::preferred(app.handle()) {
+                // Whoever chose a window expects it when the app is opened.
+                desktop::show_page(app.handle(), desktop::Page::Planner);
             }
             Ok(())
         })
@@ -451,6 +469,14 @@ pub fn run() {
             notes::note_attachments,
             notes::save_note_drawing,
             notes::remove_note_drawing,
+            planner_window::open_planner_window,
+            planner_window::take_planner_view,
+            planner_window::set_planner_unsaved,
+            planner_window::close_planner_window,
+            planner_window::planner_handoff,
+            planner_window::take_handoff,
+            planner_window::get_planner_window,
+            planner_window::set_planner_window,
             notes::open_note_link,
             notes::attachment_picture,
             desktop::open_daily_note,
@@ -498,8 +524,9 @@ pub fn run() {
             desktop::get_link_target,
             desktop::set_link_target
         ])
-        .run(tauri::generate_context!())
-        .expect("Failed to run Buddy");
+        .build(tauri::generate_context!())
+        .expect("Failed to run Buddy")
+        .run(planner_window::handle_run_event);
 }
 
 #[cfg(test)]

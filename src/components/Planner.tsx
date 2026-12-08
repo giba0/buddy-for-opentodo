@@ -202,8 +202,12 @@ function TimerChip({ timer, onOpen, onStop }: { timer: Running; onOpen: () => vo
   );
 }
 
-export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAdd, onFind, onSettings, onClose }: {
+export function Planner({ initialView, windowed = false, request = null, pinned, onTogglePin, onUnsaved, onQuickAdd, onFind, onSettings, onClose }: {
   initialView: PlannerEntry;
+  /** In its own window, which the system moves and closes. */
+  windowed?: boolean;
+  /** A view asked for while the Planner is already open. */
+  request?: { view: PlannerEntry } | null;
   pinned: boolean;
   onTogglePin: () => void;
   onUnsaved: (unsaved: boolean) => void;
@@ -254,8 +258,21 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
   const calendarRef = useRef<CalendarHandle>(null);
   const habitsRef = useRef<HabitsHandle>(null);
   const notesRef = useRef<NotesHandle>(null);
-  const [firstDay] = useState(readFirstDay);
-  const [dayMinutes] = useState(() => readDayHours() * 60);
+  const [firstDay, setFirstDay] = useState(readFirstDay);
+  const [dayMinutes, setDayMinutes] = useState(() => readDayHours() * 60);
+  // Settings may change in the floating window while the Planner's own window is open.
+  useEffect(() => {
+    const again = () => {
+      setFirstDay(readFirstDay());
+      setDayMinutes(readDayHours() * 60);
+    };
+    window.addEventListener("focus", again);
+    window.addEventListener("storage", again);
+    return () => {
+      window.removeEventListener("focus", again);
+      window.removeEventListener("storage", again);
+    };
+  }, []);
   const [choices, setChoices] = useState(readViewChoices);
   const chooseView = (next: ViewChoices) => {
     setChoices(next);
@@ -616,6 +633,13 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     else changeView(to);
   };
 
+  const goToRef = useRef(goTo);
+  goToRef.current = goTo;
+  useEffect(() => {
+    // An open drawing or task is left alone.
+    if (request && !notesRef.current?.drawing()) goToRef.current(request.view);
+  }, [request]);
+
   const editOpenList = () => {
     if (data && list) setForm(editList(data.suggestions, list.kind, list.id));
   };
@@ -722,7 +746,8 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         setConfirmMove(false);
       } else if (event.key === "Escape") {
         if (chord.pending) chord.cancel();
-        else if (!calendar?.cancel() && !habitsRef.current?.cancel()) onQuickAdd();
+        // In its own window, Escape never leaves the Planner.
+        else if (!calendar?.cancel() && !habitsRef.current?.cancel() && !windowed) onQuickAdd();
       } else if (modifier) {
         if (key === "d" && row) setCompleted(row, !row.completed);
         else if (key === "t" && row) toggleTimer(row);
@@ -951,7 +976,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
       <button type="button" className="planner-refresh" data-loading={loading || undefined} aria-label="Refresh" title={`Refresh (${MOD_KEY}R)`} onClick={() => void load(true)}>
         <Icon path="M15.500 8A6 6 0 1 0 16 11M15.800 4v4.200h-4.200" />
       </button>
-      <PageButtons pinned={pinned} onTogglePin={onTogglePin} onClose={onClose} />
+      {!windowed && <PageButtons pinned={pinned} onTogglePin={onTogglePin} onClose={onClose} />}
     </>
   );
 
@@ -1222,6 +1247,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
         <div className="planner-modal" role="dialog" aria-modal="true" aria-label="Task">
           <section className="capture-card">
             <TaskView
+              windowed={windowed}
               key={`${opened.id}:${opened.start ?? ""}`}
               taskId={opened.id}
               start={opened.start}

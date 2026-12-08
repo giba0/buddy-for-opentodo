@@ -1,12 +1,12 @@
 [[permission]]
 identifier = "allow-shortcut-settings"
 description = "Allow the settings page to read and update global shortcut preferences."
-commands.allow = ["get_capture_shortcut", "get_search_completed", "get_tray_refresh", "get_timer_in_tray", "get_reminders_enabled", "set_reminders_enabled", "set_timer_in_tray", "set_tray_refresh", "set_search_completed", "set_capture_shortcut", "get_show_main_shortcut", "set_show_main_shortcut", "get_update_status", "set_update_check", "check_for_update", "open_update_page", "install_update", "get_link_target", "set_link_target"]
+commands.allow = ["get_capture_shortcut", "get_search_completed", "get_tray_refresh", "get_timer_in_tray", "get_reminders_enabled", "set_reminders_enabled", "set_timer_in_tray", "set_tray_refresh", "set_search_completed", "set_capture_shortcut", "get_show_main_shortcut", "set_show_main_shortcut", "get_update_status", "set_update_check", "check_for_update", "open_update_page", "install_update", "get_link_target", "set_link_target", "get_planner_window", "set_planner_window"]
 
 [[permission]]
 identifier = "allow-capture-commands"
 description = "Allow the floating window to connect the account and to capture, list, and change tasks."
-commands.allow = ["capture_window_ready", "capture_account_connected", "capture_suggestions", "preview_quick_add", "create_quick_add", "create_note", "upload_attachment", "read_dropped_file", "load_search_index", "search_tasks", "clear_search_index", "get_task", "task_timer", "capture_timer", "stop_capture_timer", "set_task_timer", "take_requested_task", "planner_load", "manage_list", "move_task", "unplan_task", "file_task", "habit_board", "log_habit_day", "list_notes", "read_note", "save_note", "note_attachments", "save_note_drawing", "remove_note_drawing", "open_note_link", "attachment_picture", "open_daily_note", "change_date", "reopen_date", "set_capture_page", "take_requested_page", "get_saved_server_url", "get_account_status", "connect_account", "update_task", "add_task_link", "set_task_completed", "set_capture_dialog", "update_description", "set_capture_pinned", "open_configured_pwa", "open_task_in_pwa", "open_note_in_pwa", "dismiss_capture_window"]
+commands.allow = ["capture_window_ready", "capture_account_connected", "capture_suggestions", "preview_quick_add", "create_quick_add", "create_note", "upload_attachment", "read_dropped_file", "load_search_index", "search_tasks", "clear_search_index", "get_task", "task_timer", "capture_timer", "stop_capture_timer", "set_task_timer", "take_requested_task", "planner_load", "manage_list", "move_task", "unplan_task", "file_task", "habit_board", "log_habit_day", "list_notes", "read_note", "save_note", "note_attachments", "save_note_drawing", "remove_note_drawing", "open_note_link", "attachment_picture", "open_daily_note", "change_date", "reopen_date", "set_capture_page", "take_requested_page", "open_planner_window", "take_handoff", "get_saved_server_url", "get_account_status", "connect_account", "update_task", "add_task_link", "set_task_completed", "set_capture_dialog", "update_description", "set_capture_pinned", "open_configured_pwa", "open_task_in_pwa", "open_note_in_pwa", "dismiss_capture_window"]
 
 [[permission]]
 identifier = "allow-tray-panel"
@@ -22,3 +22,8 @@ commands.allow = ["reminder_data", "reminder_action", "reminder_resize"]
 identifier = "allow-time-format"
 description = "Allow a window to read the account's time format, kept by the native side."
 commands.allow = ["time_format"]
+
+[[permission]]
+identifier = "allow-planner-window"
+description = "Allow the Planner's own window to list and change tasks and notes."
+commands.allow = ["add_task_link", "attachment_picture", "change_date", "close_planner_window", "file_task", "get_task", "get_update_status", "habit_board", "list_notes", "log_habit_day", "manage_list", "move_task", "note_attachments", "open_configured_pwa", "open_daily_note", "open_note_in_pwa", "open_note_link", "open_task_in_pwa", "open_update_page", "planner_handoff", "planner_load", "read_dropped_file", "read_note", "remove_note_drawing", "reopen_date", "save_note", "save_note_drawing", "set_capture_dialog", "set_capture_pinned", "set_planner_unsaved", "set_task_completed", "set_task_timer", "take_planner_view", "task_timer", "unplan_task", "update_task", "upload_attachment"]

@@ -158,7 +158,7 @@ fn list(response: &Value) -> Result<List, String> {
 
 #[tauri::command]
 pub async fn list_notes(app: AppHandle, window: WebviewWindow) -> Result<List, String> {
-    desktop::require_capture_window(&window)?;
+    desktop::require_task_window(&window)?;
     let account = app.state::<AppState>().require_active_account()?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     let found = list(&opentodo_api::list_notes(&account.server_origin, &token).await?)?;
@@ -188,7 +188,7 @@ pub async fn read_note(
     window: WebviewWindow,
     note_id: String,
 ) -> Result<Note, String> {
-    desktop::require_capture_window(&window)?;
+    desktop::require_task_window(&window)?;
     let account = app.state::<AppState>().require_active_account()?;
     require_listed(&account.key(), &note_id)?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
@@ -214,7 +214,7 @@ pub async fn save_note(
     text: String,
     version: String,
 ) -> Result<Saved, String> {
-    desktop::require_capture_window(&window)?;
+    desktop::require_task_window(&window)?;
     let account = app.state::<AppState>().require_active_account()?;
     require_listed(&account.key(), &note_id)?;
     if text.chars().count() > MAX_TEXT_CHARS {
@@ -252,7 +252,7 @@ pub async fn open_note_link(
     window: WebviewWindow,
     link: String,
 ) -> Result<(), String> {
-    desktop::require_capture_window(&window)?;
+    desktop::require_task_window(&window)?;
     let account = app.state::<AppState>().require_active_account()?;
     let written = SHOWN
         .lock()
@@ -301,7 +301,7 @@ pub async fn note_attachments(
     window: WebviewWindow,
     note_id: String,
 ) -> Result<Vec<Attachment>, String> {
-    desktop::require_capture_window(&window)?;
+    desktop::require_task_window(&window)?;
     let account = app.state::<AppState>().require_active_account()?;
     require_listed(&account.key(), &note_id)?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
@@ -316,7 +316,7 @@ pub async fn save_note_drawing(
     window: WebviewWindow,
     request: Request<'_>,
 ) -> Result<String, String> {
-    desktop::require_capture_window(&window)?;
+    desktop::require_task_window(&window)?;
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("The drawing could not be read.".into());
     };
@@ -366,7 +366,7 @@ pub async fn remove_note_drawing(
     note_id: String,
     attachment_id: String,
 ) -> Result<(), String> {
-    desktop::require_capture_window(&window)?;
+    desktop::require_task_window(&window)?;
     let account = app.state::<AppState>().require_active_account()?;
     require_listed(&account.key(), &note_id)?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
@@ -394,7 +394,7 @@ pub async fn attachment_picture(
     window: WebviewWindow,
     attachment_id: String,
 ) -> Result<tauri::ipc::Response, String> {
-    desktop::require_capture_window(&window)?;
+    desktop::require_task_window(&window)?;
     let account = app.state::<AppState>().require_active_account()?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     let bytes =
