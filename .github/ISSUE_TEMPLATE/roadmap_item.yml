@@ -1,0 +1,32 @@
+name: Roadmap item (maintainer)
+description: Describe an item of the public roadmap. To suggest something, use Feature request.
+labels: [roadmap]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What it is
+      description: What the user will be able to do, in plain words.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it helps
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: Today
+      description: How it is done now, in Buddy or in OpenTodo.
+    validations:
+      required: true
+  - type: textarea
+    id: questions
+    attributes:
+      label: Tell us
+      description: What you want to hear from users.
+  - type: markdown
+    attributes:
+      value: React with 👍 if you want this. An item under consideration is not a promise.
