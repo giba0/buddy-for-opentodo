@@ -4,21 +4,30 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-08
+
+Notes come to Buddy, and the Planner can have a window of its own.
+
 ### Added
 
-- A **What's new** screen after an update, with a short clip for each highlight.
-- A **Notes** screen (**g e**) that lists your notes and shows one to read, with its pictures and links, and a calendar of daily notes with the week's tasks and events.
-- Attached pictures are shown in a task's description.
-- **Report a problem** and **Suggest a feature** in Settings and the tray menu, opening GitHub with the version and system filled in.
+- A **Notes** screen (**g e**) that lists your notes, with their pictures and links, and a calendar of daily notes with the week's tasks and events.
 - Notes can be edited, with **Edit**, **Split**, and **Preview** views. A note changed elsewhere is never overwritten.
-- Tables, `==highlight==`, footnotes, and callouts are drawn in notes and task descriptions.
 - Drawings with Excalidraw: create one in a note, saved as an attached picture, and edit it again.
+- Tables, `==highlight==`, footnotes, and callouts are drawn in notes and task descriptions, and attached pictures are shown in a task's description.
 - The Planner can open as an ordinary window that you can minimise, maximise, and leave open (**Settings → Open the Planner as**). It remembers its size and place, and opens when Buddy starts or is opened again.
+- A **What's new** screen after an update, with a short clip for each highlight.
+- **Report a problem** and **Suggest a feature** in Settings and the tray menu, opening GitHub with the version and system filled in.
 
 ### Fixed
 
 - On Windows and Linux, opening Buddy while it is running no longer starts a second copy.
 - The lists in Settings can be chosen from when the floating window is over a full-screen app.
+
+### Known limits
+
+- Linux packages have not been runtime-validated.
+- A daily note can be opened and edited but not created in Buddy: an empty day opens OpenTodo.
+- End-to-end encrypted accounts are not supported.
 
 ## [0.8.0] - 2026-12-07
 
