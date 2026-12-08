@@ -62,6 +62,7 @@ The owner approved this REST-only companion direction on 2026-12-04. Companion p
 
 ## Engineering boundaries
 
+- Before building any control, read **Interface components** in `CONTRIBUTING.md` and reuse what is there. When you add a component others should use, list it there in the same pull request.
 - Keep `crates/core` independent of Tauri and UI libraries. It holds the server origin and account types used by the companion.
 - Keep Tauri IPC typed, narrow, and scoped by window label. Do not expose arbitrary SQL, shell execution, arbitrary filesystem access, arbitrary URLs, task lists, or host-held credentials through WebView bridges.
 - Make API calls from Rust over HTTPS (plain HTTP only as approved above), disable authenticated redirects, validate identifiers and links, bound response sizes and timeouts, redact secrets, and handle errors without logging task content.
