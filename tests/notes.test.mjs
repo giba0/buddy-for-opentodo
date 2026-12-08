@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { internalLink, monthWeeks, noteGroups, notesShown, pictureIds, plainPreview } from "../src/components/notesModel.ts";
+import { drawingName, internalLink, monthWeeks, noteGroups, notesShown, pictureIds, plainPreview, withDrawing } from "../src/components/notesModel.ts";
 
 test("shows the first words without Markdown", () => {
   assert.equal(plainPreview("# Plan\n\n- [ ] Send **the** ==summary==\n> [!note]\n> See [[Atlas|the map]] and [docs](https://example.com)"), "Plan Send the summary See the map and docs");
@@ -38,4 +38,13 @@ test("reads a link to something in OpenTodo", () => {
   assert.deepEqual(internalLink("?note=ab-1"), { kind: "note", id: "ab-1" });
   assert.equal(internalLink("?note=a&x=1"), null);
   assert.equal(internalLink("https://example.com/?task=1"), null);
+});
+
+test("puts a drawing in the text", () => {
+  const name = drawingName(new Date(2026, 11, 8, 9, 5, 7));
+  assert.equal(name, "Drawing 2026-12-08 09.05.07.excalidraw.png");
+  assert.equal(withDrawing("Plan\n", name, "a1", null), `Plan\n\n![${name}](attachment:a1)`);
+  assert.equal(withDrawing("", name, "a1", null), `![${name}](attachment:a1)`);
+  assert.equal(withDrawing("![d](attachment:a1) and ![e](attachment:a12)", name, "b2", "a1"), "![d](attachment:b2) and ![e](attachment:a12)");
+  assert.equal(withDrawing("No picture", name, "b2", "a1"), "No picture");
 });

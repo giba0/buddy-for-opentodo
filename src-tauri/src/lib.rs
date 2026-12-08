@@ -332,7 +332,7 @@ async fn update_description(
 }
 
 /// Decodes the output of `encodeURIComponent`, which carries file names in headers.
-fn percent_decode(value: &str) -> Result<String, String> {
+pub(crate) fn percent_decode(value: &str) -> Result<String, String> {
     let invalid = || "The file name is invalid.".to_owned();
     let mut bytes = value.bytes();
     let mut decoded = Vec::with_capacity(value.len());
@@ -448,6 +448,9 @@ pub fn run() {
             notes::list_notes,
             notes::read_note,
             notes::save_note,
+            notes::note_attachments,
+            notes::save_note_drawing,
+            notes::remove_note_drawing,
             notes::open_note_link,
             notes::attachment_picture,
             desktop::open_daily_note,

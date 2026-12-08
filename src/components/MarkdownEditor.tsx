@@ -53,14 +53,16 @@ type MarkdownEditorProps = {
   follow?: boolean;
   onEscape?: () => void;
   onBlur?: () => void;
+  /** Called for a stored picture clicked in text that is only read. */
+  onOpenPicture?: (id: string) => void;
 };
 
-export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave, label = "Note body", onEmptyBackspace, autoFocus = true, onOpenLink, pictures = 0, source = false, follow = false, onEscape, onBlur }: MarkdownEditorProps) {
+export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave, label = "Note body", onEmptyBackspace, autoFocus = true, onOpenLink, pictures = 0, source = false, follow = false, onEscape, onBlur, onOpenPicture }: MarkdownEditorProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editable = useRef(new Compartment());
-  const callbacks = useRef({ onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur });
-  callbacks.current = { onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur };
+  const callbacks = useRef({ onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur, onOpenPicture });
+  callbacks.current = { onChange, onSave, resolveImage, onEmptyBackspace, onOpenLink, onEscape, onBlur, onOpenPicture };
 
   // The editor owns the text after it mounts; the parent only mirrors it.
   useEffect(() => {
@@ -108,6 +110,11 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
               return false;
             },
             click: (event, editor) => {
+              const picture = (event.target as HTMLElement).dataset.attachment;
+              if (picture && editor.state.readOnly) {
+                callbacks.current.onOpenPicture?.(picture);
+                return true;
+              }
               const shown = (event.target as HTMLElement).closest(".cm-preview-link");
               const link = shown && linkAt(editor.state, editor.posAtDOM(shown));
               if (!link) return false;

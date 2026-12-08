@@ -231,7 +231,7 @@ function habitBoard() {
   ] };
 }
 
-const page = { notes: "planner", "notes-split": "planner", habits: "planner", workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
+const page = { notes: "planner", drawing: "planner", "notes-split": "planner", habits: "planner", workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", connect: "account" }[scene] ?? null;
 
 window.__TAURI_INTERNALS__ = {
   invoke: async (command, args) => {
@@ -244,6 +244,7 @@ window.__TAURI_INTERNALS__ = {
       case "list_notes": return { more: 0, notes: demoNotes().map(({ text, ...note }) => ({ ...note, excerpt: text })) };
       case "read_note": return { ...demoNotes().find((note) => note.id === args.noteId), version: "1:demo", locked: null };
       case "save_note": return { applied: true, version: "2:demo" };
+      case "note_attachments": return args.noteId === "n1" ? [{ id: "a1", name: "Site map.excalidraw.png", size: 24576, drawing: true }, { id: "a2", name: "Brief.pdf", size: 183000, drawing: false }] : [];
       case "capture_account_connected": return scene !== "connect";
       case "capture_suggestions": return structuredClone(suggestions);
       case "capture_timer": return null;
@@ -383,6 +384,10 @@ const steps = {
   anytime: [() => press("g"), () => press("n")],
     habits: [() => press("g"), () => press("h")],
     notes: [() => press("g"), () => press("e")],
+    drawing: [() => press("g"), () => press("e"), function open() {
+      const button = document.querySelector(".notes-draw:not(:disabled)");
+      if (button) button.click(); else setTimeout(open, 100);
+    }],
     "notes-split": [() => press("g"), () => press("e"), () => press("c"), () => press("s")],
   workspaces: [() => press("g"), () => chord("W", { shiftKey: true })],
   agenda: [() => press("g"), () => chord("A", { shiftKey: true })],

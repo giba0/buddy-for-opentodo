@@ -703,7 +703,7 @@ export function Planner({ initialView, pinned, onTogglePin, onUnsaved, onQuickAd
     // An open task handles its own keys.
     if (opened) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.isComposing || switching) return;
+      if (event.defaultPrevented || event.isComposing || switching || notesRef.current?.drawing()) return;
       const modifier = event.metaKey || event.ctrlKey;
       const key = event.key.toLowerCase();
       const index = visible.findIndex((row) => row.id === selected);

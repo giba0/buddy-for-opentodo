@@ -60,7 +60,13 @@ Quick Add cannot choose a workspace: a task added without a project goes to the 
 
 <img src="images/notes-split.png" alt="A note in Split view, the Markdown beside the result" width="860"> Notes are not offered under All workspaces.
 
-Headings, lists, check lists, quotes, rules, bold, italic, code, tables, and attached pictures (PNG, JPEG, GIF, or WebP up to 10 MB) are drawn. So are `==highlight==`, footnotes (`[^1]`), and callouts (a quote starting with `[!note]`, `[!info]`, `[!tip]`, `[!important]`, `[!warning]`, or `[!caution]`); the web app shows these three as plain Markdown. Math and diagrams show as written. Click a link to open it: a web address in the browser, a linked note, task, or project in Buddy. Other attachments, such as PDF files, are in OpenTodo.
+Headings, lists, check lists, quotes, rules, bold, italic, code, tables, and attached pictures (PNG, JPEG, GIF, or WebP up to 10 MB) are drawn. So are `==highlight==`, footnotes (`[^1]`), and callouts (a quote starting with `[!note]`, `[!info]`, `[!tip]`, `[!important]`, `[!warning]`, or `[!caution]`); the web app shows these three as plain Markdown. Math and diagrams show as written. Click a link to open it: a web address in the browser, a linked note, task, or project in Buddy. Other attachments, such as PDF files, are listed under the note and open in OpenTodo.
+
+### Drawings
+
+**New drawing** opens [Excalidraw](https://excalidraw.com) inside Buddy. **Save to note** attaches the drawing as an `.excalidraw.png` picture and puts it at the end of the text, so the web app shows it too. Choose it under **Attachments**, or click it in Preview, to draw on it again: Buddy attaches the new version, puts it where the old one was, and only then removes the old one (which needs you to be its author, or an owner or admin of the project). A drawing is stored only when you save, needs attachments turned on at your server, and can be up to 10 MB. Excalidraw loads when first used and fetches nothing from other sites; the Chinese and Japanese handwriting font is not included, and Mermaid import is not available.
+
+<img src="images/drawing.png" alt="The drawing editor opened from a note" width="860">
 
 The calendar on the right marks the days that have a daily note: choose one to read it, or press **t** for today's. For a day without one, **Write it in OpenTodo** opens that day's page, because Buddy cannot create a daily note yet. Press **c** to hide or show the calendar.
 

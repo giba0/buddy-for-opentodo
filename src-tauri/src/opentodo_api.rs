@@ -416,6 +416,48 @@ pub async fn write_note_text(
     }
 }
 
+/// The attachments of a standalone note.
+pub async fn note_attachments(
+    server_origin: &str,
+    token: &str,
+    note_id: &str,
+) -> Result<Value, String> {
+    if !valid_path_id(note_id) {
+        return Err("The note identifier is invalid.".into());
+    }
+    let path = format!("/notes/{note_id}/attachments");
+    let request = shared_client(server_origin)?
+        .get(endpoint(server_origin, &path)?)
+        .bearer_auth(token);
+    let (found, _) = send_json(request, token).await?;
+    Ok(found)
+}
+
+pub async fn delete_attachment(
+    server_origin: &str,
+    token: &str,
+    attachment_id: &str,
+) -> Result<(), String> {
+    if !valid_path_id(attachment_id) {
+        return Err("The attachment identifier is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .delete(endpoint(
+            server_origin,
+            &format!("/attachments/{attachment_id}"),
+        )?)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    let body = read_response_with_limit(response, MAX_RESPONSE_BYTES).await?;
+    Err(describe_api_error(status, &body, token))
+}
+
 /// The file of one attachment.
 pub async fn attachment_content(
     server_origin: &str,

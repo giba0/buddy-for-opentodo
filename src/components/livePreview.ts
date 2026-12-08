@@ -242,10 +242,12 @@ export type ImageResolver = (id: string) => string | undefined;
 
 class ImageWidget extends WidgetType {
   readonly url: string;
+  readonly id: string;
 
-  constructor(url: string) {
+  constructor(url: string, id: string) {
     super();
     this.url = url;
+    this.id = id;
   }
 
   eq(other: ImageWidget) {
@@ -255,6 +257,7 @@ class ImageWidget extends WidgetType {
   toDOM(view: EditorView) {
     const image = document.createElement("img");
     image.className = "cm-preview-image";
+    image.dataset.attachment = this.id;
     image.alt = "";
     image.addEventListener("load", () => view.requestMeasure());
     image.src = this.url;
@@ -273,7 +276,7 @@ function decorations(view: EditorView, resolveImage: ImageResolver): DecorationS
       if (mark.type === "quote") return [Decoration.line({ class: "cm-preview-quote" }).range(mark.from)];
       if (mark.type === "image") {
         const url = resolveImage(mark.id);
-        return url ? [Decoration.replace({ widget: new ImageWidget(url) }).range(mark.from, mark.to)] : [];
+        return url ? [Decoration.replace({ widget: new ImageWidget(url, mark.id) }).range(mark.from, mark.to)] : [];
       }
       const widget = mark.type === "bullet" ? new BulletWidget()
         : mark.type === "rule" ? new RuleWidget()

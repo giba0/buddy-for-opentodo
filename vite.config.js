@@ -1,12 +1,29 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 // @ts-expect-error type error without @types/node package
+import { cpSync } from "node:fs";
+// @ts-expect-error type error without @types/node package
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
 
+/**
+ * Excalidraw's fonts come from the app itself, never from its default host. The
+ * 12 MB Chinese and Japanese handwriting font is left out.
+ */
+const drawingAssets = () => ({
+  name: "drawing-assets",
+  buildStart() {
+    cpSync("node_modules/@excalidraw/excalidraw/dist/prod/fonts", "public/excalidraw/fonts", {
+      recursive: true,
+      filter: (/** @type {string} */ source) => !source.includes("Xiaolai"),
+    });
+    cpSync("licenses/excalidraw.txt", "public/excalidraw/LICENSE.txt");
+  },
+});
+
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  plugins: [react()],
+  plugins: [react(), drawingAssets()],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

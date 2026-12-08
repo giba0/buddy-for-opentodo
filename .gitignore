@@ -5,6 +5,7 @@
 /target/
 /src-tauri/target/
 /node_modules/
+/public/excalidraw/
 /dist/
 /coverage/
 /test-results/

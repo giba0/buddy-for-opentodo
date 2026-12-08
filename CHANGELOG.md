@@ -10,6 +10,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 - Attached pictures are shown in a task's description.
 - Notes can be edited, with **Edit**, **Split**, and **Preview** views. A note changed elsewhere is never overwritten.
 - Tables, `==highlight==`, footnotes, and callouts are drawn in notes and task descriptions.
+- Drawings with Excalidraw: create one in a note, saved as an attached picture, and edit it again.
 
 ## [0.8.0] - 2026-12-07
 

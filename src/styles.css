@@ -601,6 +601,24 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .cm-preview-table { margin: 4px 0; border-collapse: collapse; font-size: .95em; }
 .cm-preview-table th, .cm-preview-table td { min-width: 64px; height: 1.6em; padding: 4px 10px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
 .cm-preview-table th { background: color-mix(in oklab, var(--accent) 7%, var(--surface)); }
+.notes-draw { padding: 3px 10px; border: 1px solid var(--border); border-radius: 8px; background: none; color: inherit; font: inherit; font-size: 12px; cursor: pointer; }
+.notes-draw:disabled { opacity: .45; cursor: default; }
+.notes-files { display: grid; gap: 2px; margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--border); }
+.notes-files h3 { margin: 0 0 4px; color: var(--muted); font-size: 12px; }
+.notes-files button { display: grid; gap: 1px; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.notes-files button:hover { background: color-mix(in oklab, var(--accent) 8%, var(--surface)); }
+.notes-files span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.notes-files small { color: var(--muted); font-size: 11px; }
+.notes-reading img.cm-preview-image[data-attachment] { cursor: default; }
+.drawing { position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--surface); }
+.drawing > header { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.drawing > header strong { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.drawing > header span { color: var(--danger); }
+.drawing > header button { padding: 5px 12px; border: 1px solid var(--border); border-radius: 8px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.drawing > header .drawing-save { border-color: var(--accent); background: var(--accent); color: var(--surface); }
+.drawing > header button:disabled { opacity: .5; cursor: default; }
+.drawing-canvas { position: relative; flex: 1; min-height: 0; }
+.drawing > p, .drawing-canvas > p { margin: auto; padding: 24px; color: var(--muted); }
 .notes-reading .cm-preview-link { color: var(--accent); text-decoration: underline; cursor: pointer; }
 .notes-reading .cm-preview-image { max-width: 100%; }
 .notes-panes[data-calendar] { grid-template-columns: minmax(180px, 260px) 1fr 252px; }

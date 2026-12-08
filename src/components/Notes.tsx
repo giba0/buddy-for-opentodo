@@ -2,10 +2,11 @@ import { forwardRef, Suspense, useCallback, useEffect, useImperativeHandle, useR
 import { invoke } from "@tauri-apps/api/core";
 import { dayLabel } from "./calendarModel";
 import { DailyCalendar } from "./DailyCalendar";
+import { Drawing } from "./LazyDrawing";
 import { MarkdownEditor } from "./LazyMarkdownEditor";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { draftOf, dropDraft, editDraft, isUnsaved, saveDraft, type Saver } from "./noteDrafts";
-import { internalLink, noteGroups, notesShown, plainPreview, type NoteRow } from "./notesModel";
+import { drawingName, DRAWING_SUFFIX, internalLink, noteGroups, notesShown, plainPreview, withDrawing, type NoteRow } from "./notesModel";
 import { NotesWeek, type WeekActions } from "./NotesWeek";
 import { MOD_KEY } from "./platform";
 import { usePictures } from "./usePictures";
@@ -15,9 +16,16 @@ export type NotesHandle = {
   handle: (event: KeyboardEvent) => boolean;
   openInWeb: () => void;
   save: () => void;
+  /** An open drawing takes every key. */
+  drawing: () => boolean;
 };
 
 type Note = { id: string; title: string; text: string; version: string | null; locked: string | null };
+
+type Attachment = { id: string; name: string; size: number; drawing: boolean };
+
+/** The drawing being edited; `replaces` is the stored one it started from. */
+type Sketch = { noteId: string; name: string; saveAs: string; picture: Blob | null; replaces: string | null; key: string };
 
 const MODES = [
   { id: "edit", name: "Edit", key: "e" },
@@ -72,6 +80,8 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
   /** Whether the next editor takes the keyboard: only after asking to write. */
   const focusEditor = useRef(false);
   const [, redrawDrafts] = useReducer((count: number) => count + 1, 0);
+  const [files, setFiles] = useState<{ noteId: string; list: Attachment[] } | null>(null);
+  const [sketch, setSketch] = useState<Sketch | null>(null);
   const reading = useRef<HTMLElement>(null);
   const sequence = useRef(0);
   const [calendar, setCalendar] = useState(() => localStorage.getItem(CALENDAR_KEY) !== "hidden");
@@ -133,7 +143,21 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
     return id ? () => keep(id) : undefined;
   }, [current?.id, keep]);
 
-  const unsaved = current !== null && isUnsaved(current.id);
+  const readFiles = useCallback(async (noteId: string) => {
+    try {
+      setFiles({ noteId, list: await invoke<Attachment[]>("note_attachments", { noteId }) });
+    } catch {
+      // A server with attachments turned off has none to list.
+      setFiles(null);
+    }
+  }, []);
+  useEffect(() => {
+    if (!current) return;
+    const wait = setTimeout(() => void readFiles(current.id), READ_AFTER_MS);
+    return () => clearTimeout(wait);
+  }, [current?.id, list === null, readFiles]);
+
+  const unsaved = sketch !== null || (current !== null && isUnsaved(current.id));
   useEffect(() => {
     onUnsaved(unsaved);
     void invoke("set_capture_pinned", { pinned: pinned || unsaved }).catch(() => undefined);
@@ -198,8 +222,47 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
     void invoke<Note>("read_note", { noteId: id }).then(setNote).catch((reason) => setProblem(String(reason)));
   };
 
+  const openDrawing = async (noteId: string, file: Attachment | null) => {
+    try {
+      const picture = file && new Blob([await invoke<ArrayBuffer>("attachment_picture", { attachmentId: file.id })], { type: "image/png" });
+      const saveAs = drawingName(new Date());
+      setSketch({ noteId, name: file?.name ?? saveAs, saveAs, picture, replaces: file?.id ?? null, key: crypto.randomUUID() });
+    } catch (reason) {
+      onMessage(String(reason), true);
+    }
+  };
+
+  /** Stores the drawing, puts it in the text, and only then removes the one it replaces. */
+  const storeDrawing = async (open: Sketch, png: Blob) => {
+    const { noteId } = open;
+    await saveDraft(noteId, save);
+    const waiting = draftOf(noteId);
+    if (waiting) throw `Save the note's text first. ${waiting.problem}`;
+    const name = open.saveAs;
+    const bytes = new Uint8Array(await png.arrayBuffer());
+    const content = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)).slice(0, 8), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const attached = await invoke<string>("save_note_drawing", bytes, {
+      headers: { "x-note-id": noteId, "x-file-name": encodeURIComponent(name), "x-idempotency-key": `${open.key}-${content}` },
+    });
+    const fresh = await invoke<Note>("read_note", { noteId });
+    const text = withDrawing(fresh.text, name, attached, open.replaces);
+    if (text !== fresh.text) {
+      if (fresh.locked || !fresh.version) throw `The drawing is attached, but the text could not be changed. ${fresh.locked ?? ""}`;
+      const written = await save(noteId, text, fresh.version);
+      if (!written.applied) throw "The drawing is attached, but the note changed meanwhile. Save again to put it in the text.";
+      setNote({ ...fresh, text, version: written.version });
+    }
+    // Never remove a file the text still points at.
+    if (open.replaces && !text.includes(`attachment:${open.replaces}`)) {
+      await invoke("remove_note_drawing", { noteId, attachmentId: open.replaces })
+        .catch((reason) => onMessage(`Saved. The previous version stays attached: ${String(reason)}`, true));
+    }
+    void readFiles(noteId);
+  };
+
   useImperativeHandle(ref, () => ({
     openInWeb,
+    drawing: () => sketch !== null,
     save: () => {
       if (current) keep(current.id);
     },
@@ -234,6 +297,11 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
   const draft = shown ? draftOf(shown.id) : undefined;
   const writable = Boolean(shown && !shown.locked && shown.version);
   const mode: Mode = writable || draft ? chosenMode : "preview";
+  const attached = files && files.noteId === current?.id ? files.list : [];
+  const openPicture = (id: string) => {
+    const file = attached.find((item) => item.id === id && item.drawing);
+    if (file && shown && writable) void openDrawing(shown.id, file);
+  };
 
   const pane = (kind: "edit" | "preview" | "source", handle: typeof editor) => shown && (
     <Suspense fallback={null}>
@@ -243,6 +311,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
         resolveImage={pictures.resolve}
         pictures={pictures.version}
         onOpenLink={openLink}
+        onOpenPicture={openPicture}
         value={shownText}
         // Unsaved text is the editor's own; anything else shows what was last read.
         follow={kind === "preview" || !draft}
@@ -313,6 +382,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
                         <button type="button" key={item.id} aria-pressed={mode === item.id} title={`${item.name} (${item.key})`} disabled={!writable && !draft && item.id !== "preview"} onClick={() => chooseMode(item.id)}>{item.name}</button>
                       ))}
                     </div>
+                    <button type="button" className="notes-draw" disabled={!writable} onClick={() => void openDrawing(shown.id, null)}>New drawing</button>
                     <span role="status">{unsaved ? `Not saved yet · ${MOD_KEY}S saves` : ""}</span>
                   </div>
                   <h2>{shown.title || "Untitled"}</h2>
@@ -336,6 +406,17 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
                     </div>
                   ) : mode === "edit" ? pane("edit", editor)
                     : shownText ? pane("preview", preview) : <p className="notes-meta">This note is empty.</p>}
+                  {attached.length > 0 && (
+                    <section className="notes-files" aria-label="Attachments">
+                      <h3>Attachments {attached.length}</h3>
+                      {attached.map((file) => (
+                        <button type="button" key={file.id} onClick={() => (file.drawing && writable ? void openDrawing(shown.id, file) : openInWeb())}>
+                          <span>{file.name.endsWith(DRAWING_SUFFIX) ? file.name.slice(0, -DRAWING_SUFFIX.length) : file.name}</span>
+                          <small>{file.drawing && writable ? "Edit drawing" : "Open in OpenTodo"} · {Math.max(1, Math.round(file.size / 1024))} KB</small>
+                        </button>
+                      ))}
+                    </section>
+                  )}
                 </>
               )}
             </article>
@@ -344,6 +425,11 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
             </DailyCalendar>}
           </div>
         )}
+      {sketch && (
+        <Suspense fallback={<div className="drawing"><p>Opening the drawing…</p></div>}>
+          <Drawing name={sketch.name.slice(0, -DRAWING_SUFFIX.length)} picture={sketch.picture} onSave={(png) => storeDrawing(sketch, png)} onClose={() => setSketch(null)} />
+        </Suspense>
+      )}
     </main>
   );
 });
