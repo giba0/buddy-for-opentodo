@@ -7,6 +7,7 @@ import { MarkdownEditor } from "./LazyMarkdownEditor";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import type { LinkTarget } from "./linkModel";
 import type { NoteReader } from "./noteEmbeds";
+import { PRIORITY_HUES } from "./SearchPanel";
 import { draftOf, dropDraft, editDraft, isUnsaved, saveDraft, type Saver, type Reader } from "./noteDrafts";
 import { FormattingBar } from "./FormattingBar";
 import { foldName, type CaptureSuggestions } from "./captureSuggestions";
@@ -346,15 +347,15 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
     else onMessage("That note is not in this list.");
   };
 
-  const findLinks = async (query: string, tasksOnly: boolean): Promise<LinkTarget[]> => {
-    const found = await invoke<{ tasks: { id: string; title: string; completed: boolean }[]; notes: { id: string; title: string }[] }>("look_up", { query });
-    const tasks = found.tasks.map((task): LinkTarget => ({ kind: "task", id: task.id, title: task.title, detail: task.completed ? "Completed task" : "Task" }));
-    if (tasksOnly) return tasks.slice(0, 8);
+  const findLinks = async (query: string): Promise<LinkTarget[]> => {
+    const found = await invoke<{ tasks: { id: string; title: string; completed: boolean; priority: number; projectId: string | null }[]; notes: { id: string; title: string }[] }>("look_up", { query });
+    const projects = suggestions?.projects ?? [];
+    const named = (id: string | null | undefined) => projects.find((item) => item.id === id)?.name;
     const wanted = foldName(query.trim());
     return [
-      ...found.notes.filter((item) => item.id !== selected).slice(0, 5).map((item): LinkTarget => ({ kind: "note", id: item.id, title: item.title })),
-      ...tasks.slice(0, 5),
-      ...(suggestions?.projects ?? []).filter((item) => foldName(item.name).includes(wanted)).slice(0, 3).map((item): LinkTarget => ({ kind: "project", id: item.id, title: item.name })),
+      ...found.tasks.slice(0, 6).map((task): LinkTarget => ({ kind: "task", id: task.id, title: task.title, hue: PRIORITY_HUES[task.priority - 1], detail: task.completed ? "Done" : named(task.projectId) })),
+      ...found.notes.filter((item) => item.id !== selected).slice(0, 6).map((item): LinkTarget => ({ kind: "note", id: item.id, title: item.title, detail: named(list?.notes.find((row) => row.id === item.id)?.projectId) })),
+      ...projects.filter((item) => foldName(item.name).includes(wanted)).slice(0, 4).map((item): LinkTarget => ({ kind: "project", id: item.id, title: item.name, color: item.color })),
     ];
   };
 

@@ -74,7 +74,7 @@ While writing, the bar above the text holds as many choices as fit, with the oth
 
 Above the list, **New note** opens a blank note with the cursor in its title; **Enter** creates it and moves to the text. The filter beside the button shows the notes of one project or label. A title is changed by writing in it, and under it you choose the project and add or remove labels; OpenTodo does not move a note between projects shared differently. The **⋯** menu under the title holds **Turn into task**, which makes a task with the note's title, text, project, and labels and moves the note to the Trash (attachments stay with the note), and **Delete**, which asks and then moves it there; **Undo** takes either back. **Settings → Notes open in** chooses Edit, Split, Preview, or the one you used last.
 
-Type **[[** in a note to link another note, a task, or a project, or **&&** to link a task, and keep typing to narrow the list. The link is written as the web app writes it, and clicking it in Preview opens what it names. A task's screen lists the **Linked notes** that point to it.
+Type **[[** in a note to link a task, another note, or a project, and keep typing to narrow the list, which groups them. The link is written as the web app writes it, and clicking it in Preview opens what it names. A task's screen lists the **Linked notes** that point to it.
 
 While writing, the small button beside a link to a note switches between **link** and **card**. A card shows the start of that note under the line, with **Show all** for the rest. It is written as `![title](?note=…)`, which the web app shows as an ordinary link.
 
