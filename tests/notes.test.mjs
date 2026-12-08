@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { drawingName, internalLink, monthWeeks, noteGroups, notesShown, pictureIds, plainPreview, withDrawing } from "../src/components/notesModel.ts";
+import { drawingName, filterNotes, internalLink, noteFilters, monthWeeks, noteGroups, notesShown, pictureIds, plainPreview, withDrawing } from "../src/components/notesModel.ts";
 
 test("shows the first words without Markdown", () => {
   assert.equal(plainPreview("# Plan\n\n- [ ] Send **the** ==summary==\n> [!note]\n> See [[Atlas|the map]] and [docs](https://example.com)"), "Plan Send the summary See the map and docs");
@@ -47,4 +47,14 @@ test("puts a drawing in the text", () => {
   assert.equal(withDrawing("", name, "a1", null), `![${name}](attachment:a1)`);
   assert.equal(withDrawing("![d](attachment:a1) and ![e](attachment:a12)", name, "b2", "a1"), "![d](attachment:b2) and ![e](attachment:a12)");
   assert.equal(withDrawing("No picture", name, "b2", "a1"), "No picture");
+});
+
+test("filters by project or label and offers only what has notes", () => {
+  const notes = [{ id: "1", projectId: "p", labels: ["l"] }, { id: "2", projectId: null, labels: [] }];
+  assert.deepEqual(filterNotes(notes, "p:p").map((note) => note.id), ["1"]);
+  assert.deepEqual(filterNotes(notes, "l:l").map((note) => note.id), ["1"]);
+  assert.equal(filterNotes(notes, "all").length, 2);
+  const named = [{ id: "p", name: "Work" }, { id: "q", name: "Home" }];
+  assert.deepEqual(noteFilters(notes, named, [], "all").map(([id]) => id), ["all", "p:p"]);
+  assert.deepEqual(noteFilters(notes, named, [], "p:q").map(([id]) => id), ["all", "p:p", "p:q"]);
 });

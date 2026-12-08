@@ -1086,7 +1086,8 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
           ref={notesRef}
           stamp={data}
           projects={new Set(data?.suggestions.projects.map((project) => project.id))}
-          projectName={(id) => data?.suggestions.projects.find((project) => project.id === id)?.name}
+          projectList={data?.suggestions.projects ?? []}
+          labelList={data?.suggestions.labels ?? []}
           workspace={workspaces.length > 1 ? data?.workspace ?? null : null}
           inDefault={otherWorkspace === undefined}
           actions={actions}

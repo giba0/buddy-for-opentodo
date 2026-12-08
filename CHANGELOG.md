@@ -6,6 +6,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- A note's project and labels can be chosen, the list filtered by them, and a note created or moved to the Trash (with Undo) from the Notes page.
 - A formatting bar and a **/** menu in notes, and **⌘ B**, **⌘ I**, and **⌘ K** for bold, italic, and links.
 
 ### Fixed

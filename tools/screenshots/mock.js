@@ -209,7 +209,7 @@ const update = (id, change) => {
 function demoNotes() {
   const ago = (days) => Date.now() - days * 86400000;
   const iso = (days) => new Date(ago(days) - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-  const note = (id, title, days, text) => ({ id, title, text, projectId: null, workspaceId: null, createdAt: ago(days), day: id === "n1" || id === "n3" ? iso(days) : null });
+  const note = (id, title, days, text) => ({ id, title, text, projectId: id === "n2" ? "p1" : null, labels: id === "n2" ? ["l1", "l2"] : [], workspaceId: null, createdAt: ago(days), day: id === "n1" || id === "n3" ? iso(days) : null });
   return [
     note("n1", "Planning for the week", 0, "## This week\n\nReview the **scope** of the site and close the delivery date. Handy command: `ot task show`\n\n- [ ] Send the summary to the team\n- [ ] Update the service map\n- [x] Book Thursday's meeting\n\n> [!note]\n> The attachment should open ==directly==.[^1]\n\n| Page | Owner |\n| --- | --- |\n| Pricing | Ana |\n\n[^1]: Agreed on Thursday.\n\n---\n\n- Colour palette\n- Pricing table"),
     note("n2", "Meeting: landing page", 3, "Agreed on a shorter headline and one call to action."),
@@ -254,6 +254,8 @@ window.__TAURI_INTERNALS__ = {
       case "time_format": return "24h";
       case "habit_board": return habitBoard();
       case "list_notes": return { more: 0, notes: demoNotes().map(({ text, ...note }) => ({ ...note, excerpt: text })) };
+      case "file_note": case "trash_note": case "restore_note": return null;
+      case "add_note": return "n1";
       case "read_note": return { ...demoNotes().find((note) => note.id === args.noteId), version: "1:demo", locked: null };
       case "save_note": return { applied: true, version: "2:demo" };
       case "note_attachments": return args.noteId === "n1" ? [{ id: "a1", name: "Site map.excalidraw.png", size: 24576, drawing: true }, { id: "a2", name: "Brief.pdf", size: 183000, drawing: false }] : [];

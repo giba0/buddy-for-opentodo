@@ -416,6 +416,57 @@ pub async fn write_note_text(
     }
 }
 
+/// Changes where a note is filed: its project and labels, or whether it is in
+/// the Trash. The text is never part of this write.
+pub async fn patch_note(
+    server_origin: &str,
+    token: &str,
+    note_id: &str,
+    change: &Value,
+) -> Result<(), String> {
+    if !valid_path_id(note_id) {
+        return Err("The note identifier is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .patch(endpoint(server_origin, &format!("/notes/{note_id}"))?)
+        .bearer_auth(token)
+        .json(change)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    let body = read_response_with_limit(response, MAX_RESPONSE_BYTES).await?;
+    let code = serde_json::from_slice::<Value>(&body)
+        .ok()
+        .and_then(|value| value.get("error")?.get("code")?.as_str().map(str::to_owned));
+    if code.as_deref() == Some("scope_change") {
+        return Err("OpenTodo does not move a note between projects shared differently.".into());
+    }
+    Err(describe_api_error(status, &body, token))
+}
+
+/// Moves a note to the Trash.
+pub async fn delete_note(server_origin: &str, token: &str, note_id: &str) -> Result<(), String> {
+    if !valid_path_id(note_id) {
+        return Err("The note identifier is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .delete(endpoint(server_origin, &format!("/notes/{note_id}"))?)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    let body = read_response_with_limit(response, MAX_RESPONSE_BYTES).await?;
+    Err(describe_api_error(status, &body, token))
+}
+
 /// The attachments of a standalone note.
 pub async fn note_attachments(
     server_origin: &str,
