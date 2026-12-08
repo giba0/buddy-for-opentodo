@@ -483,7 +483,8 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .reminder-snooze button:hover { background: var(--sunken); }
 .reminder-card p { margin: 0; padding: 7px 14px 9px; color: var(--danger); font-size: 12px; }
 .planner { position: relative; display: grid; grid-template-columns: 208px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); width: 100%; height: 100%; background: var(--surface); color: var(--text); -webkit-user-select: none; user-select: none; }
-.planner svg { width: 17px; height: 17px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+/* The Planner's icons, never what a note draws. */
+.planner svg:not(:where(.note-editor svg)) { width: 17px; height: 17px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .planner-nav { display: flex; flex-direction: column; gap: 2px; min-height: 0; padding: 14px 10px 12px; border-right: 1px solid var(--border); background: var(--raised); }
 .planner-add { display: flex; align-items: center; gap: 9px; min-height: 36px; margin-bottom: 10px; padding: 0 9px 0 10px; border: 0; border-radius: 9px; background: var(--accent); color: #fff; font-size: 13px; font-weight: 650; text-align: left; }
 .planner-add:hover { background: var(--accent-hover); }
@@ -1115,3 +1116,22 @@ html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .
 .whats-new-dots { display: flex; gap: 8px; }
 .whats-new-dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 50%; background: var(--border); }
 .whats-new-dots button[aria-current] { background: var(--accent-strong); }
+
+/* Notes: formatting bar, the `/` menu, and drawn blocks. */
+.notes-formatting { display: flex; flex-wrap: wrap; gap: 1px; margin: 0 0 10px; padding: 3px; border: 1px solid var(--border); border-radius: 9px; }
+.notes-formatting button { min-width: 24px; height: 24px; padding: 0 5px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.notes-formatting button:hover { background: color-mix(in oklab, var(--accent) 12%, var(--surface)); color: var(--accent); }
+.notes-formatting button[data-start] { margin-left: 5px; }
+.notes-formatting [data-command="bullet"] { font-size: 18px; }
+.notes-formatting [data-command="bold"] { font-weight: 800; }
+.notes-formatting [data-command="italic"] { font-style: italic; }
+.notes-formatting [data-command="strike"] { text-decoration: line-through; }
+.cm-tooltip.cm-tooltip-autocomplete { z-index: 90; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: 0 10px 30px rgb(0 0 0 / .18); overflow: hidden; }
+.cm-tooltip.cm-tooltip-autocomplete > ul { min-width: 210px; max-height: 260px; padding: 4px; font-family: inherit !important; font-size: 13px; }
+.cm-tooltip.cm-tooltip-autocomplete > ul > li { padding: 5px 10px; border-radius: 6px; line-height: 1.4; }
+.cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected] { background: color-mix(in oklab, var(--accent) 16%, var(--surface)); color: var(--accent); }
+.cm-tooltip.cm-tooltip-autocomplete > ul > completion-section { padding: 6px 10px 2px; border: 0; color: var(--faint); font-size: 11px; opacity: 1; }
+.cm-preview-block { overflow-x: auto; padding: 4px 0; }
+.cm-preview-math-block, .cm-preview-mermaid-block { text-align: center; }
+.cm-preview-mermaid-block svg { display: block; margin: 0 auto; height: auto; }
+.cm-preview-error { color: var(--danger); font-size: 12px; white-space: pre-wrap; }

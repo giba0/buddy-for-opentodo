@@ -6,6 +6,7 @@ import { Drawing } from "./LazyDrawing";
 import { MarkdownEditor } from "./LazyMarkdownEditor";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { draftOf, dropDraft, editDraft, isUnsaved, saveDraft, type Saver } from "./noteDrafts";
+import { FormattingBar } from "./FormattingBar";
 import { drawingName, DRAWING_SUFFIX, internalLink, noteGroups, notesShown, plainPreview, withDrawing, type NoteRow } from "./notesModel";
 import { NotesWeek, type WeekActions } from "./NotesWeek";
 import { MOD_KEY } from "./platform";
@@ -312,6 +313,8 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
         pictures={pictures.version}
         onOpenLink={openLink}
         onOpenPicture={openPicture}
+        shortcuts={kind !== "preview"}
+        actions={kind === "preview" ? [] : [{ name: "Drawing", run: () => void openDrawing(shown.id, null) }]}
         value={shownText}
         // Unsaved text is the editor's own; anything else shows what was last read.
         follow={kind === "preview" || !draft}
@@ -391,6 +394,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
                     <button type="button" onClick={openInWeb}>Open in OpenTodo ({MOD_KEY}O)</button>
                   </p>
                   {shown.locked && <p className="search-hint">{shown.locked}</p>}
+                  {mode !== "preview" && writable && <FormattingBar onChoose={(id) => editor.current?.format(id)} />}
                   {draft?.problem && (
                     <p className="planner-error" role="alert">
                       {draft.problem}{" "}

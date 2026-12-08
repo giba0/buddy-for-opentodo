@@ -66,7 +66,9 @@ Quick Add cannot choose a workspace: a task added without a project goes to the 
 
 <img src="images/notes-split.png" alt="A note in Split view, the Markdown beside the result" width="860"> Notes are not offered under All workspaces.
 
-Headings, lists, check lists, quotes, rules, bold, italic, code, tables, and attached pictures (PNG, JPEG, GIF, or WebP up to 10 MB) are drawn. So are `==highlight==`, footnotes (`[^1]`), and callouts (a quote starting with `[!note]`, `[!info]`, `[!tip]`, `[!important]`, `[!warning]`, or `[!caution]`); the web app shows these three as plain Markdown. Math and diagrams show as written. Click a link to open it: a web address in the browser, a linked note, task, or project in Buddy. Other attachments, such as PDF files, are listed under the note and open in OpenTodo.
+Headings, lists, check lists, quotes, rules, bold, italic, code, tables, and attached pictures (PNG, JPEG, GIF, or WebP up to 10 MB) are drawn. So are `==highlight==`, footnotes (`[^1]`), and callouts (a quote starting with `[!note]`, `[!info]`, `[!tip]`, `[!important]`, `[!warning]`, or `[!caution]`); the web app shows these three as plain Markdown. Formulas (`$x^2$` in a line, `$$` on its own lines for a block) and Mermaid diagrams (a code block marked `mermaid`) are drawn too; the web app shows their text. While you write, a table, formula, or diagram turns back into text when the cursor is in it, or when you click it. Click a link to open it: a web address in the browser, a linked note, task, or project in Buddy. Other attachments, such as PDF files, are listed under the note and open in OpenTodo.
+
+While writing, the bar above the text and the **/** menu insert the same things: headings, bold, italic, strikethrough, highlight, code, links, lists, a check list, a quote, a callout, a table, a code block, a divider, a footnote, a formula, a diagram, and today's date. Type **/** at the start of a line or after a space and keep typing to narrow the menu. **⌘ B**, **⌘ I**, and **⌘ K** (**Ctrl** on Windows and Linux) make bold, italic, and a link.
 
 ### Drawings
 

@@ -4,6 +4,15 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Added
+
+- A formatting bar and a **/** menu in notes, and **⌘ B**, **⌘ I**, and **⌘ K** for bold, italic, and links.
+- Formulas and Mermaid diagrams are drawn in notes and task descriptions.
+
+### Fixed
+
+- Tables are drawn while you edit a note, not only in Preview, with the formatting and links of their cells.
+
 ## [0.9.0] - 2026-12-08
 
 Notes come to Buddy, and the Planner can have a window of its own.
