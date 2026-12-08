@@ -45,7 +45,6 @@ figcaption { text-align:center; } figcaption b { color:var(--ink); }
 .keys div { display:flex; align-items:center; gap:14px; border:1px solid var(--line); border-radius:12px; padding:12px 16px; }
 .keys dt { min-width:74px; } .keys dd { margin:0; color:var(--muted); }
 .downloads a { color:var(--ink); text-decoration:none; transition:border-color .15s; } .downloads a:hover, .downloads a.yours { border-color:#10b981; box-shadow:0 0 0 1px #10b981; }
-.downloads span:not(.badge) { display:block; margin-top:14px; font-size:13px; color:var(--deep); }
 code { font-size:.9em; }
 .steps { list-style:none; counter-reset:s; padding:0; margin:40px 0 0; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; }
 .steps li { counter-increment:s; } .steps li::before { content:counter(s); display:grid; place-items:center; width:34px; height:34px; border-radius:50%; background:#34d399; color:#0f172a; font-weight:700; margin-bottom:10px; }
