@@ -1,8 +1,10 @@
 name: Continuous integration
 
 on:
-  # Changes are checked by their pull request, which must be up to date with
-  # main before it merges, so main is not checked again.
+  # A pull request merges without being brought up to date with main, so main is
+  # checked again after each merge to catch changes that only fail together.
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
