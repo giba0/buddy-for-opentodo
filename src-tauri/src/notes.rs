@@ -11,7 +11,7 @@ use tauri::{
     AppHandle, Manager, WebviewWindow,
 };
 
-use crate::{account, desktop, opentodo_api, AppState};
+use crate::{account, desktop, opentodo_api, AppState, Owner};
 
 const MAX_NOTES: usize = 500;
 const EXCERPT_CHARS: usize = 300;
@@ -34,6 +34,9 @@ static LISTED: Mutex<Option<(String, Vec<String>)>> = Mutex::new(None);
 
 /// The account and note last moved to the Trash here: only that one comes back.
 static TRASHED: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+/// The account, note, and task of the last note turned into a task here.
+static CONVERTED: Mutex<Option<(String, String, String)>> = Mutex::new(None);
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,6 +73,12 @@ pub struct Note {
 }
 
 #[derive(Debug, Serialize)]
+pub struct Peek {
+    title: String,
+    text: String,
+}
+
+#[derive(Debug, Serialize)]
 pub struct Saved {
     /// False when the note changed elsewhere and nothing was written.
     applied: bool,
@@ -101,7 +110,7 @@ fn string(value: &Value, key: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn created(note: &Value) -> i64 {
+pub(crate) fn created(note: &Value) -> i64 {
     match note.get("created_at") {
         Some(Value::Number(number)) => number.as_i64().unwrap_or(0),
         Some(Value::String(text)) => {
@@ -111,7 +120,7 @@ fn created(note: &Value) -> i64 {
     }
 }
 
-fn title(note: &Value) -> String {
+pub(crate) fn title(note: &Value) -> String {
     string(note, "title")
         .unwrap_or_default()
         .chars()
@@ -121,7 +130,7 @@ fn title(note: &Value) -> String {
 
 /// The text a person sees: the description, then what was appended and no device
 /// has added to the document yet.
-fn text(note: &Value) -> String {
+pub(crate) fn text(note: &Value) -> String {
     let appends = note
         .get("appends")
         .and_then(Value::as_array)
@@ -210,6 +219,7 @@ pub async fn add_note(
     idempotency_key: String,
 ) -> Result<String, String> {
     desktop::require_task_window(&window)?;
+    crate::lookup::release();
     let account = app.state::<AppState>().require_active_account()?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     let note = opentodo_api::NewNote {
@@ -232,6 +242,7 @@ pub async fn rename_note(
     title: String,
 ) -> Result<(), String> {
     desktop::require_task_window(&window)?;
+    crate::lookup::release();
     let account = app.state::<AppState>().require_active_account()?;
     require_listed(&account.key(), &note_id)?;
     let title = title.trim();
@@ -252,6 +263,7 @@ pub async fn file_note(
     labels: Vec<String>,
 ) -> Result<(), String> {
     desktop::require_task_window(&window)?;
+    crate::lookup::release();
     let account = app.state::<AppState>().require_active_account()?;
     require_listed(&account.key(), &note_id)?;
     let change = filing(project_id.as_deref(), &labels)?;
@@ -266,12 +278,59 @@ pub async fn trash_note(
     note_id: String,
 ) -> Result<(), String> {
     desktop::require_task_window(&window)?;
+    crate::lookup::release();
     let account = app.state::<AppState>().require_active_account()?;
     require_listed(&account.key(), &note_id)?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     opentodo_api::delete_note(&account.server_origin, &token, &note_id).await?;
     *TRASHED.lock().map_err(|_| "Could not read the notes.")? = Some((account.key(), note_id));
     Ok(())
+}
+
+/// Makes a task with the note's title, text, project, and labels; the server
+/// moves the note to the Trash in the same write.
+#[tauri::command]
+pub async fn note_to_task(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+    task_id: String,
+) -> Result<(), String> {
+    desktop::require_task_window(&window)?;
+    crate::lookup::release();
+    let state = app.state::<AppState>();
+    let account = state.require_active_account()?;
+    require_listed(&account.key(), &note_id)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    opentodo_api::note_to_task(&account.server_origin, &token, &note_id, &task_id).await?;
+    state.remember_created(&account, Owner::Task, &task_id)?;
+    *CONVERTED.lock().map_err(|_| "Could not read the notes.")? =
+        Some((account.key(), note_id, task_id));
+    Ok(())
+}
+
+/// Takes the last conversion back: the note returns and the new task goes.
+#[tauri::command]
+pub async fn undo_note_to_task(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+) -> Result<(), String> {
+    desktop::require_task_window(&window)?;
+    crate::lookup::release();
+    let account = app.state::<AppState>().require_active_account()?;
+    let task_id = CONVERTED
+        .lock()
+        .map_err(|_| "Could not read the notes.")?
+        .as_ref()
+        .filter(|(owner, note, _)| *owner == account.key() && *note == note_id)
+        .map(|(_, _, task)| task.clone())
+        .ok_or("Restore this note from the Trash in OpenTodo.")?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    // The note first, so that a failure never leaves neither.
+    let change = json!({ "deleted_at": null });
+    opentodo_api::patch_note(&account.server_origin, &token, &note_id, &change).await?;
+    opentodo_api::delete_task(&account.server_origin, &token, &task_id).await
 }
 
 /// Undoes the last move to the Trash made here.
@@ -282,6 +341,7 @@ pub async fn restore_note(
     note_id: String,
 ) -> Result<(), String> {
     desktop::require_task_window(&window)?;
+    crate::lookup::release();
     let account = app.state::<AppState>().require_active_account()?;
     let trashed = TRASHED
         .lock()
@@ -307,6 +367,25 @@ fn require_listed(account_key: &str, note_id: &str) -> Result<(), String> {
     } else {
         Err("This note is no longer listed. Refresh the Planner.".into())
     }
+}
+
+/// A note shown as a card inside another. Unlike reading one, it leaves the
+/// links of the note shown as the ones that open.
+#[tauri::command]
+pub async fn peek_note(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+) -> Result<Peek, String> {
+    desktop::require_task_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    require_listed(&account.key(), &note_id)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let note = opentodo_api::get_note(&account.server_origin, &token, &note_id).await?;
+    Ok(Peek {
+        title: title(&note),
+        text: text(&note).chars().take(MAX_TEXT_CHARS).collect(),
+    })
 }
 
 #[tauri::command]
@@ -342,6 +421,7 @@ pub async fn save_note(
     version: String,
 ) -> Result<Saved, String> {
     desktop::require_task_window(&window)?;
+    crate::lookup::release();
     let account = app.state::<AppState>().require_active_account()?;
     require_listed(&account.key(), &note_id)?;
     if text.chars().count() > MAX_TEXT_CHARS {

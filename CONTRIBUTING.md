@@ -83,7 +83,7 @@ How screens behave:
 
 - Creating something opens it with the cursor where the user types first. No form in between.
 - A toolbar stays on one line and moves what does not fit under **More**.
-- A change that can be taken back happens at once and offers **Undo**; ask first only when it cannot.
+- A change that can be taken back happens at once and offers **Undo**; ask first when it cannot, and before deleting a note.
 - Escape closes the innermost thing open, never more.
 - Look at the screen narrow and wide, light and dark, beside the existing screens before calling it ready.
 

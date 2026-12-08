@@ -1169,4 +1169,50 @@ html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .
 .note-filing .capture-chip { display: inline-flex; align-items: center; gap: 4px; padding-right: 4px; }
 .notes-meta .note-filing .capture-chip button { padding: 0 4px; color: inherit; font-size: 14px; line-height: 1; opacity: .6; }
 .notes-meta .note-filing .capture-chip button:hover { opacity: 1; }
-.notes-meta button.note-delete { margin-left: auto; color: var(--danger); }
+
+.slash-menu.cm-tooltip.cm-tooltip-autocomplete > ul:has(.link-option) { width: min(440px, 92vw); max-width: min(440px, 92vw); max-height: 360px; }
+.slash-menu.cm-tooltip-autocomplete > ul > li.link-option { height: 32px; }
+.slash-menu.cm-tooltip-autocomplete > ul > completion-section { display: block; padding: 8px 10px 3px; border: 0 !important; color: var(--muted); font-size: 11px; font-weight: 650; opacity: 1; }
+.slash-menu .link-option .cm-completionLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slash-menu .link-option .cm-completionDetail { flex: 0 0 auto; max-width: 38%; overflow: hidden; color: var(--muted); font-family: inherit; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.slash-menu .link-option .link-dot { flex: 0 0 9px; height: 9px; margin: 0 3px; border-radius: 50%; background: var(--hue, var(--faint)); }
+.slash-menu .link-option .command-tile { width: 15px; height: 15px; background: none; color: var(--muted); }
+
+/* The notes that link to a task. */
+.task-notes { padding: 8px 8px 8px; border-top: 1px solid var(--border); }
+.task-notes h3 { margin: 0 0 2px; padding: 0 10px; color: var(--muted); font-size: 11px; font-weight: 650; }
+.task-notes .toolbar-item { padding: 0 10px; }
+.task-notes .toolbar-item { border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; font-size: 12.5px; cursor: pointer; }
+.task-notes .toolbar-item:hover { background: var(--sunken); }
+.task-notes .toolbar-item svg { flex: 0 0 15px; width: 15px; height: 15px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; }
+
+/* One search over everything, built on Quick Add's search. */
+.search-everything .capture-input-row { min-height: 60px; }
+.search-everything .search-results { max-height: min(460px, calc(100vh - 190px)); }
+.search-everything h3 { margin: 8px 12px 2px; color: var(--muted); font-size: 11px; font-weight: 650; }
+.search-everything li:first-child h3 { margin-top: 2px; }
+.search-everything .search-result { padding-block: 6px; }
+.search-everything .search-result svg { flex: 0 0 15px; width: 15px; height: 15px; margin-inline: -3px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; }
+.search-everything .search-result em { display: block; overflow: hidden; color: var(--muted); font-size: 11.5px; font-style: normal; text-overflow: ellipsis; }
+
+/* A note's menu. */
+.note-menu { position: relative; margin-left: auto; }
+.note-menu .toolbar-popover { width: 280px; }
+.notes-meta .note-menu > button { padding: 0; color: var(--muted); }
+.notes-meta .note-menu > button svg { stroke-width: 2.6; }
+.notes-meta .note-menu .toolbar-item { align-items: flex-start; min-height: 34px; padding: 8px 10px; color: var(--text); font-size: 12.5px; text-decoration: none; }
+.note-menu .toolbar-item svg { flex: 0 0 15px; width: 15px; height: 15px; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.note-menu .toolbar-item span { white-space: normal; }
+.note-menu .toolbar-item small { display: block; margin-top: 2px; line-height: 1.4; }
+.notes-meta .note-menu .note-menu-delete { color: var(--danger); }
+.note-trashed button + button { margin-left: 0; }
+
+/* A linked note shown as a card, and the control that switches it. */
+.cm-embed-toggle { display: inline-grid; width: 20px; height: 18px; place-items: center; margin-left: 3px; padding: 0; vertical-align: text-bottom; border: 0; border-radius: 5px; background: transparent; color: var(--faint); cursor: pointer; }
+.cm-embed-toggle:hover, .cm-embed-toggle[aria-pressed="true"] { background: var(--sunken); color: var(--accent-text); }
+.planner .cm-embed-toggle svg, .cm-embed-toggle svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.cm-note-card { box-sizing: border-box; margin: 4px 0 8px; padding: 10px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--sunken); font-size: 13px; line-height: 1.5; white-space: normal; }
+.cm-note-card > strong { display: block; margin-bottom: 4px; cursor: pointer; }
+.cm-note-card p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.cm-note-card .cm-card-heading { margin-top: 6px; font-weight: 700; }
+.cm-note-card button { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; font-size: 12px; cursor: pointer; }

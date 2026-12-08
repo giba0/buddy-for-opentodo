@@ -4,9 +4,17 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+### Changed
+
+- The Planner's sidebar follows the web's order: Inbox, Today, Upcoming, Calendar, Anytime, then Habits and Notes.
+
 ### Added
 
 - A note can be created, renamed, given a project and labels, and moved to the Trash (with Undo) on the Notes page, and the list filtered by project or label.
+- **⌘ K** in the Planner searches tasks, note titles and text, projects, and labels in one place.
+- **[[** in a note links tasks, notes, and projects, and a task lists the notes that link to it.
+- A note can be turned into a task, with Undo, and **Settings** chooses how notes open.
+- A linked note can be shown as a card inside another note.
 - A formatting bar and a **/** menu in notes, and **⌘ B**, **⌘ I**, and **⌘ K** for bold, italic, and links.
 
 ### Fixed

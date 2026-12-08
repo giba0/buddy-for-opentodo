@@ -206,6 +206,7 @@ const update = (id, change) => {
   return taskFor(id);
 };
 // Notes with invented data.
+  const written = new Map();
 function demoNotes() {
   const ago = (days) => Date.now() - days * 86400000;
   const iso = (days) => new Date(ago(days) - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -254,10 +255,14 @@ window.__TAURI_INTERNALS__ = {
       case "time_format": return "24h";
       case "habit_board": return habitBoard();
       case "list_notes": return { more: 0, notes: demoNotes().map(({ text, ...note }) => ({ ...note, excerpt: text })) };
-      case "file_note": case "rename_note": case "trash_note": case "restore_note": return null;
+      case "look_up": return { tasks: [{ id: "t-review", title: "Review the release notes and compare every option for the new database host", completed: false, priority: 1, projectId: "work" }, { id: "t-bank", title: "Call the bank about the card", completed: false, priority: 4, projectId: null }], notes: [{ id: "n2", title: "Meeting: landing page", snippet: null }, { id: "n3", title: "Thursday", snippet: "Called the printer: proofs on Monday" }] };
+      case "linked_notes": return [{ id: "n2", title: "Meeting: landing page" }];
+      case "reach_task": return null;
+      case "peek_note": return { title: "Thursday", text: "## Calls\n- [x] Printer: proofs on Monday\n- [ ] Send the **final** file\n- Ask about paper\n\nSecond page of notes\nA seventh line\nAn eighth line" };
+      case "note_to_task": case "undo_note_to_task": case "file_note": case "rename_note": case "trash_note": case "restore_note": return null;
       case "add_note": return "n1";
-      case "read_note": return { ...demoNotes().find((note) => note.id === args.noteId), version: "1:demo", locked: null };
-      case "save_note": return { applied: true, version: "2:demo" };
+      case "read_note": return { ...demoNotes().find((note) => note.id === args.noteId), ...written.get(args.noteId), version: "1:demo", locked: null };
+      case "save_note": written.set(args.noteId, { text: args.text }); return { applied: true, version: "2:demo" };
       case "note_attachments": return args.noteId === "n1" ? [{ id: "a1", name: "Site map.excalidraw.png", size: 24576, drawing: true }, { id: "a2", name: "Brief.pdf", size: 183000, drawing: false }] : [];
       case "capture_account_connected": return scene !== "connect";
       case "capture_suggestions": return structuredClone(suggestions);

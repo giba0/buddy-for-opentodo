@@ -12,6 +12,8 @@ Buddy remembers the window's size and place. Closing it with a drawing or text n
 
 <img src="images/today.png" alt="The Today view" width="860">
 
+**Search** in the sidebar, or **⌘ K** (**Ctrl + K** on Windows and Linux), finds tasks, notes by their title and text, projects, and labels. Move with the arrows, **Enter** opens, and **Esc** closes. Completed tasks appear only if **Settings** shows them in search. It searches the chosen workspace; **All workspaces** searches tasks. While you write in a note, **⌘ K** adds a link instead.
+
 ## Views
 
 | View | Keys | Shows |
@@ -70,7 +72,11 @@ Headings, lists, check lists, quotes, rules, bold, italic, code, tables, and att
 
 While writing, the bar above the text holds as many choices as fit, with the others under **More**, and the **/** menu offers them all: lists, a check list, headings, a table, a quote, a callout, a code block, a divider, a link, bold, italic, strikethrough, highlight, code, a footnote, today's date, and a drawing. Type **/** at the start of a line or after a space and keep typing to narrow the menu. **⌘ B**, **⌘ I**, and **⌘ K** (**Ctrl** on Windows and Linux) make bold, italic, and a link.
 
-Above the list, **New note** opens a blank note with the cursor in its title; **Enter** creates it and moves to the text. The filter beside the button shows the notes of one project or label. A title is changed by writing in it, and under it you choose the project and add or remove labels; OpenTodo does not move a note between projects shared differently. **Delete** moves the note to the OpenTodo Trash, and **Undo** brings it back.
+Above the list, **New note** opens a blank note with the cursor in its title; **Enter** creates it and moves to the text. The filter beside the button shows the notes of one project or label. A title is changed by writing in it, and under it you choose the project and add or remove labels; OpenTodo does not move a note between projects shared differently. The **⋯** menu under the title holds **Turn into task**, which makes a task with the note's title, text, project, and labels and moves the note to the Trash (attachments stay with the note), and **Delete**, which asks and then moves it there; **Undo** takes either back. **Settings → Notes open in** chooses Edit, Split, Preview, or the one you used last.
+
+Type **[[** in a note to link a task, another note, or a project, and keep typing to narrow the list, which groups them. The link is written as the web app writes it, and clicking it in Preview opens what it names. A task's screen lists the **Linked notes** that point to it.
+
+While writing, the small button beside a link to a note switches between **link** and **card**. A card shows the start of that note under the line, with **Show all** for the rest. It is written as `![title](?note=…)`, which the web app shows as an ordinary link.
 
 ### Drawings
 

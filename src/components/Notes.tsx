@@ -5,12 +5,17 @@ import { DailyCalendar } from "./DailyCalendar";
 import { Drawing } from "./LazyDrawing";
 import { MarkdownEditor } from "./LazyMarkdownEditor";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
+import type { LinkTarget } from "./linkModel";
+import type { NoteReader } from "./noteEmbeds";
+import { PRIORITY_HUES } from "./SearchPanel";
 import { draftOf, dropDraft, editDraft, isUnsaved, saveDraft, type Saver, type Reader } from "./noteDrafts";
 import { FormattingBar } from "./FormattingBar";
-import type { CaptureSuggestions } from "./captureSuggestions";
+import { foldName, type CaptureSuggestions } from "./captureSuggestions";
 import { NoteFiling } from "./NoteFiling";
 import { NewNoteDraft, type FreshNote } from "./NewNoteDraft";
 import { NoteListTools } from "./NoteListTools";
+import { NoteMenu } from "./NoteMenu";
+import { readNoteView } from "./noteSettings";
 import { NoteTitle } from "./NoteTitle";
 import { drawingName, DRAWING_SUFFIX, filterNotes, internalLink, noteFilters, noteGroups, notesShown, plainPreview, withDrawing, type NoteRow } from "./notesModel";
 import { NotesWeek, type WeekActions } from "./NotesWeek";
@@ -59,6 +64,8 @@ type Props = {
   pinned: boolean;
   /** Unsaved text holds the window open. */
   onUnsaved: (unsaved: boolean) => void;
+  /** A note to show on arrival, asked for from elsewhere. */
+  initial: { id: string } | null;
   onOpenTask: (id: string) => void;
   onOpenProject: (id: string) => void;
 };
@@ -70,13 +77,15 @@ const MODE_KEY = "buddy.noteMode";
 
 const save: Saver = (noteId, text, version) => invoke("save_note", { noteId, text, version });
 const readAgain: Reader = (noteId) => invoke("read_note", { noteId });
+/** A note shown inside another, without becoming the one shown. */
+const peek: NoteReader = (noteId) => invoke("peek_note", { noteId });
 
 function localDay(): string {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, projects, suggestions, workspace, inDefault, actions, alert, onMessage, week, onWeek, pinned, onUnsaved, onOpenTask, onOpenProject }, ref) {
+export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, projects, suggestions, workspace, inDefault, actions, alert, onMessage, week, onWeek, pinned, onUnsaved, initial, onOpenTask, onOpenProject }, ref) {
   const [list, setList] = useState<{ notes: NoteRow[]; more: number } | null>(null);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -84,7 +93,10 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
   const [problem, setProblem] = useState("");
   const editor = useRef<MarkdownEditorHandle | null>(null);
   const preview = useRef<MarkdownEditorHandle | null>(null);
-  const [chosenMode, setChosenMode] = useState<Mode>(() => MODES.find((item) => item.id === localStorage.getItem(MODE_KEY))?.id ?? "preview");
+  const [chosenMode, setChosenMode] = useState<Mode>(() => {
+    const fixed = readNoteView();
+    return MODES.find((item) => item.id === (fixed === "last" ? localStorage.getItem(MODE_KEY) : fixed))?.id ?? "preview";
+  });
   /** Whether the next editor takes the keyboard: only after asking to write. */
   const focusEditor = useRef(false);
   const [, redrawDrafts] = useReducer((count: number) => count + 1, 0);
@@ -119,7 +131,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
   drafting.current = fresh?.key ?? null;
   const creating = useRef<string | null>(null);
   /** The note just moved to the Trash, until it is brought back or another action. */
-  const [trashed, setTrashed] = useState<{ id: string; title: string } | null>(null);
+  const [trashed, setTrashed] = useState<{ id: string; title: string ; taskId?: string } | null>(null);
   const inWorkspace = list ? notesShown(list.notes, projects, workspace, inDefault) : [];
   const notes = filterNotes(inWorkspace, filter);
   const current = emptyDay ? null : notes.find((item) => item.id === selected) ?? notes[0] ?? null;
@@ -237,6 +249,15 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
       .catch((reason) => onMessage(String(reason), true));
   };
 
+  /** Takes a note off the list and shows its neighbour, so the reading goes on. */
+  const leave = (id: string) => {
+    const at = notes.findIndex((item) => item.id === id);
+    const next = notes[at + 1] ?? notes[at - 1];
+    setList((all) => all && { ...all, notes: all.notes.filter((item) => item.id !== id) });
+    if (next) select(next.id);
+    else setSelected(null);
+  };
+
   const trash = async (row: NoteRow) => {
     await saveDraft(row.id, save, readAgain);
     // Unsaved text would be lost with the note.
@@ -245,16 +266,29 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
       await invoke("trash_note", { noteId: row.id });
       dropDraft(row.id);
       setTrashed({ id: row.id, title: row.title });
-      setList((all) => all && { ...all, notes: all.notes.filter((item) => item.id !== row.id) });
-      setSelected(null);
+      leave(row.id);
     } catch (reason) {
       onMessage(String(reason), true);
     }
   };
 
-  const restore = async (id: string) => {
+  const toTask = async (row: NoteRow) => {
+    await saveDraft(row.id, save, readAgain);
+    if (isUnsaved(row.id)) return onMessage("Save or discard the note's text first.", true);
     try {
-      await invoke("restore_note", { noteId: id });
+      const taskId = crypto.randomUUID();
+      await invoke("note_to_task", { noteId: row.id, taskId });
+      dropDraft(row.id);
+      setTrashed({ id: row.id, title: row.title, taskId });
+      leave(row.id);
+    } catch (reason) {
+      onMessage(String(reason), true);
+    }
+  };
+
+  const restore = async (id: string, taskId?: string) => {
+    try {
+      await invoke(taskId ? "undo_note_to_task" : "restore_note", { noteId: id });
       setTrashed(null);
       await read();
       select(id);
@@ -268,12 +302,28 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
   };
 
   const select = (id: string) => {
+    // A fixed way of opening applies to each note; "as last used" keeps the choice.
+    const fixed = readNoteView();
+    if (fixed !== "last" && id !== selected) {
+      focusEditor.current = false;
+      setChosenMode(fixed);
+    }
     setFresh(null);
     setEmptyDay(null);
     setSelected(id);
     reading.current?.scrollTo(0, 0);
     document.getElementById(`note-${id}`)?.scrollIntoView({ block: "nearest" });
   };
+
+  const arrived = useRef<object | null>(null);
+  useEffect(() => {
+    if (!initial || !list || arrived.current === initial) return;
+    arrived.current = initial;
+    // A filter must not hide what was asked for.
+    setFilter("all");
+    if (list.notes.some((item) => item.id === initial.id)) select(initial.id);
+    else onMessage("That note is not in this list.");
+  });
 
   const chooseDay = (day: string) => {
     const id = daily.get(day);
@@ -291,10 +341,22 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
   const openLink = (link: string) => {
     const inside = internalLink(link);
     if (!inside) void invoke("open_note_link", { link }).catch((reason) => onMessage(String(reason), true));
-    else if (inside.kind === "task") onOpenTask(inside.id);
+    else if (inside.kind === "task") void invoke("reach_task", { taskId: inside.id }).then(() => onOpenTask(inside.id)).catch((reason) => onMessage(String(reason), true));
     else if (inside.kind === "project") onOpenProject(inside.id);
     else if (notes.some((item) => item.id === inside.id)) select(inside.id);
     else onMessage("That note is not in this list.");
+  };
+
+  const findLinks = async (query: string): Promise<LinkTarget[]> => {
+    const found = await invoke<{ tasks: { id: string; title: string; completed: boolean; priority: number; projectId: string | null }[]; notes: { id: string; title: string }[] }>("look_up", { query });
+    const projects = suggestions?.projects ?? [];
+    const named = (id: string | null | undefined) => projects.find((item) => item.id === id)?.name;
+    const wanted = foldName(query.trim());
+    return [
+      ...found.tasks.slice(0, 6).map((task): LinkTarget => ({ kind: "task", id: task.id, title: task.title, hue: PRIORITY_HUES[task.priority - 1], detail: task.completed ? "Done" : named(task.projectId) })),
+      ...found.notes.filter((item) => item.id !== selected).slice(0, 6).map((item): LinkTarget => ({ kind: "note", id: item.id, title: item.title, detail: named(list?.notes.find((row) => row.id === item.id)?.projectId) })),
+      ...projects.filter((item) => foldName(item.name).includes(wanted)).slice(0, 4).map((item): LinkTarget => ({ kind: "project", id: item.id, title: item.name, color: item.color })),
+    ];
   };
 
   const chooseMode = (next: Mode, focus = next !== "preview") => {
@@ -399,6 +461,8 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
         resolveImage={pictures.resolve}
         pictures={pictures.version}
         onOpenLink={openLink}
+        links={findLinks}
+        readNote={peek}
         onOpenPicture={openPicture}
         shortcuts={kind !== "preview"}
         actions={kind === "preview" ? [] : [{ name: "Drawing", icon: "drawing", run: () => void openDrawing(shown.id, null) }]}
@@ -445,8 +509,9 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
             />
             {trashed && (
               <p className="note-trashed" role="status">
-                <span title={trashed.title || "Untitled"}>Moved to the Trash.</span>
-                <button type="button" onClick={() => void restore(trashed.id)}>Undo</button>
+                <span title={trashed.title || "Untitled"}>{trashed.taskId ? "Turned into a task." : "Moved to the Trash."}</span>
+                {trashed.taskId && <button type="button" onClick={() => onOpenTask(trashed.taskId!)}>Open</button>}
+                <button type="button" onClick={() => void restore(trashed.id, trashed.taskId)}>Undo</button>
               </p>
             )}
             <nav className="notes-list" aria-label="Notes">
@@ -500,7 +565,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
                   <div className="notes-meta">
                     {current && <NoteFiling note={current} suggestions={suggestions} onChange={(projectId, labels) => fileAs(current.id, projectId, labels)} />}
                     <button type="button" onClick={openInWeb}>Open in OpenTodo ({MOD_KEY}O)</button>
-                    {current && <button type="button" className="note-delete" onClick={() => void trash(current)}>Delete</button>}
+                    {current && <NoteMenu attachments={attached.length} onToTask={() => void toTask(current)} onDelete={() => void trash(current)} />}
                   </div>
                   {shown.locked && <p className="search-hint">{shown.locked}</p>}
                   {mode !== "preview" && writable && <FormattingBar onChoose={(id) => editor.current?.format(id)} />}

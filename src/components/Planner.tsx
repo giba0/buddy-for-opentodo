@@ -16,6 +16,7 @@ import { type Running, useTimerClock } from "./RunningTimer";
 import { PRIORITY_HUES } from "./SearchPanel";
 import { GoCard, ShortcutSheet, useGoChord } from "./ShortcutHelp";
 import { calendarShortcuts, isTyping, plannerShortcuts, type Destination, type PlannerEntry, type PlannerView } from "./shortcuts";
+import { SearchEverything } from "./SearchEverything";
 import { Sidebar } from "./Sidebar";
 import { ListForm } from "./ListForm";
 import { Habits, type HabitsHandle } from "./Habits";
@@ -124,13 +125,13 @@ function lastMode(): CalendarMode {
 }
 
 const VIEWS: { id: View; key: string; name: string; icon: string }[] = [
+  { id: "inbox", key: "i", name: "Inbox", icon: "M3.500 11.500 5.500 4h9l2 7.500V16h-13ZM3.500 11.500H7l1 2h4l1-2h3.500" },
   { id: "today", key: "t", name: "Today", icon: "M10 6.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7ZM10 2.500v1.500M10 16v1.500M2.500 10H4M16 10h1.500M4.700 4.700l1 1M14.300 14.300l1 1M15.300 4.700l-1 1M5.700 14.300l-1 1" },
   { id: "upcoming", key: "u", name: "Upcoming", icon: "M3.500 10h12M11.500 6l4 4-4 4" },
+  { id: "week", key: "w", name: "Calendar", icon: "M4 5.500h12V16H4ZM4 8.500h12M7 3.500v3M13 3.500v3" },
   { id: "anytime", key: "n", name: "Anytime", icon: "M10 3.500 17 7l-7 3.500L3 7ZM3.500 10.500 10 14l6.500-3.500M3.500 13.500 10 17l6.500-3.500" },
   { id: "habits", key: "h", name: "Habits", icon: "M15.500 8A6 6 0 0 0 5 6M4.500 12A6 6 0 0 0 15 14M5 2.800V6h3.200M15 17.200V14h-3.200" },
   { id: "notes", key: "e", name: "Notes", icon: "M5.500 3.500h7l3 3v10h-10ZM8 9h5M8 12h5" },
-  { id: "week", key: "w", name: "Calendar", icon: "M4 5.500h12V16H4ZM4 8.500h12M7 3.500v3M13 3.500v3" },
-  { id: "inbox", key: "i", name: "Inbox", icon: "M3.500 11.500 5.500 4h9l2 7.500V16h-13ZM3.500 11.500H7l1 2h4l1-2h3.500" },
 ];
 
 const CHECK = "M5.5 10.5l3 3 6-6.5";
@@ -202,7 +203,7 @@ function TimerChip({ timer, onOpen, onStop }: { timer: Running; onOpen: () => vo
   );
 }
 
-export function Planner({ initialView, windowed = false, request = null, pinned, onTogglePin, onUnsaved, onQuickAdd, onFind, onSettings, onClose }: {
+export function Planner({ initialView, windowed = false, request = null, pinned, onTogglePin, onUnsaved, onQuickAdd, onSettings, onClose }: {
   initialView: PlannerEntry;
   /** In its own window, which the system moves and closes. */
   windowed?: boolean;
@@ -213,7 +214,6 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   onUnsaved: (unsaved: boolean) => void;
   /** With a day or a list's name for the new line. */
   onQuickAdd: (context?: string) => void;
-  onFind: () => void;
   onSettings: () => void;
   onClose: () => void;
 }) {
@@ -258,6 +258,8 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   const calendarRef = useRef<CalendarHandle>(null);
   const habitsRef = useRef<HabitsHandle>(null);
   const notesRef = useRef<NotesHandle>(null);
+  const [wantedNote, setWantedNote] = useState<{ id: string } | null>(null);
+  const [searching, setSearching] = useState(false);
   const [firstDay, setFirstDay] = useState(readFirstDay);
   const [dayMinutes, setDayMinutes] = useState(() => readDayHours() * 60);
   // Settings may change in the floating window while the Planner's own window is open.
@@ -725,7 +727,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
 
   useEffect(() => {
     // An open task handles its own keys.
-    if (opened) return;
+    if (opened || searching) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing || switching || notesRef.current?.drawing()) return;
       const modifier = event.metaKey || event.ctrlKey;
@@ -752,7 +754,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
         if (key === "d" && row) setCompleted(row, !row.completed);
         else if (key === "t" && row) toggleTimer(row);
         else if (key === "n") addTask();
-        else if (key === "k") onFind();
+        else if (key === "k") setSearching(true);
         else if (key === "o" && view === "notes") notesRef.current?.openInWeb();
         else if (key === "s" && view === "notes") notesRef.current?.save();
         else if (key === "r") void load(true);
@@ -1015,6 +1017,11 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
             <span>Add task</span>
             <kbd>q</kbd>
           </button>
+          <button type="button" className="planner-view" title={`Search (${MOD_KEY}K)`} onClick={() => setSearching(true)}>
+            <Icon path="M9 3.500a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11ZM13 13l4 4" />
+            <span>Search</span>
+            <kbd>{MOD_KEY}K</kbd>
+          </button>
           {VIEWS.filter((item) => !(everywhere && !allowedInAll(item.id)) && !(calendarOff && item.id === "week")).map((item) => (
             <button type="button" key={item.id} className="planner-view" aria-current={view === item.id || (item.id === "week" && mode) ? "page" : undefined} title={`${item.name} (g ${item.key})`} onClick={() => changeView(item.id === "week" ? lastMode() : item.id)}>
               <Icon path={item.icon} />
@@ -1095,6 +1102,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
           onWeek={setNotesWeek}
           pinned={pinned}
           onUnsaved={onUnsaved}
+          initial={wantedNote}
           onOpenTask={(id) => setOpened({ id })}
           onOpenProject={(id) => openList({ kind: "project", id })}
           week={calendarOff ? null : {
@@ -1243,6 +1251,24 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
         </>
       )}
 
+      {searching && !opened && (
+        <SearchEverything
+          suggestions={data?.suggestions ?? null}
+          workspace={workspaces.length > 1 && !everywhere ? data?.workspace ?? null : null}
+          inDefault={otherWorkspace === undefined}
+          tasksOnly={everywhere}
+          onClose={() => setSearching(false)}
+          onOpen={(hit) => {
+            setSearching(false);
+            if (hit.kind === "task") setOpened({ id: hit.id });
+            else if (hit.kind === "note") {
+              setWantedNote({ id: hit.id });
+              changeView("notes");
+            } else openList({ kind: hit.kind, id: hit.id });
+          }}
+        />
+      )}
+
       {opened && data && (
         <div className="planner-modal" role="dialog" aria-modal="true" aria-label="Task">
           <section className="capture-card">
@@ -1256,6 +1282,11 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
               onTogglePin={onTogglePin}
               onUnsaved={onUnsaved}
               onBack={closeTask}
+              onOpenNote={(id) => {
+                closeTask();
+                setWantedNote({ id });
+                changeView("notes");
+              }}
               onDismiss={onClose}
               onChanged={() => undefined}
               onOpenInWeb={openInWeb}

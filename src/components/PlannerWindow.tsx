@@ -59,7 +59,6 @@ export function PlannerWindow() {
           onTogglePin={() => undefined}
           onUnsaved={reportUnsaved}
           onQuickAdd={(context) => hand("add", context)}
-          onFind={() => hand("search")}
           onSettings={() => hand("settings")}
           onClose={() => undefined}
         />
