@@ -11,9 +11,10 @@ Capture a task from any app, plan your day, and get back to work.
 [![Latest release](https://img.shields.io/github/v/release/giba0/buddy-for-opentodo?label=release)](https://github.com/giba0/buddy-for-opentodo/releases/latest)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-informational)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-green)](LICENSE)
+[![Sponsor](https://img.shields.io/badge/sponsor-GitHub-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/giba0)
 [![Buy me a coffee](https://img.shields.io/badge/buy%20me%20a-coffee-ffdd00)](https://buymeacoffee.com/giba)
 
-[Website](https://giba0.github.io/buddy-for-opentodo/) · [Download](https://github.com/giba0/buddy-for-opentodo/releases/latest) · [User guide](guide/README.md) · [Keyboard](guide/keyboard.md) · [Troubleshooting](guide/troubleshooting.md) · [Discussions](https://github.com/giba0/buddy-for-opentodo/discussions)
+[Website](https://giba0.github.io/buddy-for-opentodo/) · [Download](https://github.com/giba0/buddy-for-opentodo/releases/latest) · [User guide](https://giba0.github.io/buddy-for-opentodo/guide/) · [Keyboard](guide/keyboard.md) · [Troubleshooting](guide/troubleshooting.md) · [Discussions](https://github.com/giba0/buddy-for-opentodo/discussions)
 
 <img src="guide/images/today.png" alt="The Planner showing overdue and today's tasks with a running timer" width="860">
 
@@ -118,7 +119,7 @@ The [public roadmap](https://github.com/users/giba0/projects/2) shows what is re
 
 ## Support the project
 
-Buddy is free and open source. If it helps your day, you can [buy me a coffee](https://buymeacoffee.com/giba). This supports Buddy's author, not OpenTodo. To support OpenTodo itself, which Buddy depends on, [sponsor its author](https://github.com/sponsors/pixari) or [buy them a coffee](https://buymeacoffee.com/pixari).
+Buddy is free and open source. If it helps your day, you can [buy me a coffee](https://buymeacoffee.com/giba) or [sponsor Buddy monthly on GitHub](https://github.com/sponsors/giba0). Both support Buddy's author, not OpenTodo. To support OpenTodo itself, which Buddy depends on, [sponsor its author](https://github.com/sponsors/pixari) or [buy them a coffee](https://buymeacoffee.com/pixari).
 
 ## Documentation
 

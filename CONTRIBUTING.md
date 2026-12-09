@@ -110,6 +110,7 @@ Buddy looks like one app because the same choice looks and behaves the same ever
 | A task's comment thread, with add, reply, edit, and delete | `CommentList` | The task screen |
 | A task's history, opened on request | `HistoryList` | The task screen |
 | A task's time entries, with edit and delete | `TimeLog` | The task screen |
+| The notification bell and its list | `NotificationBell` | The Planner's sidebar |
 | Markdown, read or written | `MarkdownEditor`, loaded through `LazyMarkdownEditor` | Notes, descriptions |
 | A choice that writes Markdown | Add it to `COMMANDS` (`markdownCommands.ts`) and `ICONS` (`commandIcons.ts`) and to a group in `formattingLayout.ts`; the bar and the `/` menu follow | Notes |
 | Colours | The tokens in `src/styles.css` (`--surface`, `--border`, `--text`, `--muted`, `--faint`, `--accent`, `--danger`) and `data-hue`, so that dark mode works | Everywhere |
@@ -133,6 +134,8 @@ python3 tools/screenshots/capture.py today tray   # only some
 ```
 
 The scenes and the invented data are in `tools/screenshots/mock.js`. Never publish a picture that contains real tasks, names, server addresses, or tokens.
+
+The guide is also published as pages of the website, with a menu, an "on this page" list, and previous/next links. `site/build.py` renders `guide/*.md` (headings, lists, tables, images, links) with no dependency beyond Python; run `python3 site/build.py` and open `_site/guide/index.html` to see them. Write the guide as before: a new page goes in `PAGES` in `site/build.py` and in `guide/README.md`, and links between pages stay `page.md#section`.
 
 ## Commits
 
