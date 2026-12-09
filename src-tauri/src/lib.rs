@@ -554,6 +554,7 @@ pub fn run() {
             task_comments::edit_comment,
             task_comments::delete_comment,
             task_history::task_history,
+            task_history::note_history,
             subtasks::subtasks,
             subtasks::add_subtask,
             task_view::delete_task,
