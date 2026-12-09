@@ -266,6 +266,10 @@ Under the properties, **Subtasks** lists the direct subtasks of the task with ho
 
 Completing a task also completes its open subtasks, as OpenTodo does by default, and the message says how many. **⌘ Z** reopens the task and those subtasks. If you turned off OpenTodo's **Complete subtasks with parent**, Buddy cannot see that setting and still completes them; use **⌘ Z** to put them back.
 
-Comments, reminders, and repetition rules stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
+### Comments
+
+**Comments** shows the thread of the task. Write in the box and press **⌘ Enter** (or **Comment**) to add one. **Reply** answers a comment (one level). **Edit** and **Delete** appear on your own comments only. Other people appear as *A teammate*, because OpenTodo sends only an account number with each comment. Mentions and reactions are not offered yet.
+
+Reminders and repetition rules stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
 
 If a description changed on the server while you were editing, the companion does not overwrite it silently.

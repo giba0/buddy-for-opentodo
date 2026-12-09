@@ -11,6 +11,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- **Comments** on the task screen: read the thread, add a comment, reply, and edit or delete your own. Mentions and reactions are not offered yet. ([#74](https://github.com/giba0/buddy-for-opentodo/issues/74))
 - **Subtasks** on the task screen: see them with their progress, complete, reopen, open, and add one (**a**). Completing a task completes its open subtasks, as OpenTodo does by default, and **Undo** reopens them. ([#73](https://github.com/giba0/buddy-for-opentodo/issues/73))
 - **Delete a task** from the Planner: **⌫** on a list row, or **⌘ ⌫** on the task screen. It goes to the OpenTodo Trash with its subtasks, and **Undo** brings it all back. ([#76](https://github.com/giba0/buddy-for-opentodo/issues/76))
 - **Sign out** in Settings removes the account and its token from this computer. Connecting another account now also removes the earlier one's token.

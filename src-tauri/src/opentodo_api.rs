@@ -283,6 +283,100 @@ pub async fn list_reminders(server_origin: &str, token: &str) -> Result<Value, S
     Ok(reminders)
 }
 
+/// The comments of a task, in thread order.
+pub async fn list_task_comments(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+) -> Result<Value, String> {
+    if !valid_path_id(task_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    let (comments, _) = send_json_with_limit(
+        shared_client(server_origin)?
+            .get(endpoint(
+                server_origin,
+                &format!("/tasks/{task_id}/comments"),
+            )?)
+            .bearer_auth(token),
+        token,
+        MAX_TASK_LIST_BYTES,
+    )
+    .await?;
+    Ok(comments)
+}
+
+/// Adds a comment to a task.
+pub async fn create_comment(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+    fields: &Value,
+    idempotency_key: &str,
+) -> Result<(), String> {
+    validate_idempotency_key(idempotency_key)?;
+    if !valid_path_id(task_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    send_json(
+        shared_client(server_origin)?
+            .post(endpoint(
+                server_origin,
+                &format!("/tasks/{task_id}/comments"),
+            )?)
+            .bearer_auth(token)
+            .header("Idempotency-Key", idempotency_key)
+            .json(fields),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
+/// Changes the text of one of this user's comments.
+pub async fn patch_comment(
+    server_origin: &str,
+    token: &str,
+    comment_id: &str,
+    fields: &Value,
+) -> Result<(), String> {
+    if !valid_path_id(comment_id) {
+        return Err("The comment identifier is invalid.".into());
+    }
+    send_json(
+        shared_client(server_origin)?
+            .patch(endpoint(server_origin, &format!("/comments/{comment_id}"))?)
+            .bearer_auth(token)
+            .json(fields),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
+/// Deletes one of this user's comments.
+pub async fn delete_comment(
+    server_origin: &str,
+    token: &str,
+    comment_id: &str,
+) -> Result<(), String> {
+    if !valid_path_id(comment_id) {
+        return Err("The comment identifier is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .delete(endpoint(server_origin, &format!("/comments/{comment_id}"))?)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    let body = read_response_with_limit(response, MAX_RESPONSE_BYTES).await?;
+    Err(describe_api_error(status, &body, token))
+}
+
 pub async fn patch_reminder(
     server_origin: &str,
     token: &str,

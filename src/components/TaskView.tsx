@@ -8,6 +8,7 @@ import { usePictures } from "./usePictures";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { MOD_KEY } from "./platform";
 import { ShortcutSheet } from "./ShortcutHelp";
+import { CommentList } from "./CommentList";
 import { SubtaskList } from "./SubtaskList";
 import { isTyping, taskShortcuts } from "./shortcuts";
 import { EDIT_ROWS, PropertyList, PropertySheet, ROW_NAMES, type TaskChange, type TaskMenu } from "./TaskProperties";
@@ -408,6 +409,7 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
             onChanged={onChanged}
             onProblem={setError}
           />
+          <CommentList key={taskId} taskId={taskId} onProblem={setError} />
           {linked.length > 0 && (
             <section className="task-notes" aria-label="Notes that link to this task">
               <h3>Linked notes</h3>
