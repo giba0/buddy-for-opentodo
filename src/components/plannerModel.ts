@@ -19,6 +19,8 @@ export type PlanRow = {
   estimate: number | null;
   /** The section it is filed under. */
   section?: string | null;
+  /** How many of its direct subtasks are done. */
+  subtasks?: { done: number; total: number } | null;
 };
 
 export type Heading = { id: string; name: string };

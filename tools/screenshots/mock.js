@@ -36,8 +36,8 @@ const planner = {
     row("b", "Water the plants", -1, { ...home, recurring: true, priority: 2, estimate: 15 }),
   ],
   dueToday: [
-    row("d", "Plan the sprint", 0, { ...work, time: "09:00", priority: 2, estimate: 45, labels: [{ name: "meeting", color: "#f59e0b" }, { name: "team", color: "#10b981" }] }),
-    row("e", "Review the release notes", 0, { ...work, priority: 3, deadline: day(10) }),
+    row("d", "Plan the sprint", 0, { ...work, time: "09:00", priority: 2, estimate: 45, subtasks: { done: 1, total: 3 }, labels: [{ name: "meeting", color: "#f59e0b" }, { name: "team", color: "#10b981" }] }),
+    row("e", "Review the release notes", 0, { ...work, priority: 3, deadline: day(10), subtasks: { done: 4, total: 4 } }),
     row("c", "Book the train tickets", 0, { ...home, time: "17:30", estimate: 30 }),
   ],
   done: [row("f", "Reply to the vendor", 0, { ...work, completed: true })],
@@ -275,6 +275,15 @@ window.__TAURI_INTERNALS__ = {
       case "add_subtask": return { id: "s9", title: args.title, completed: false, due: null };
       case "delete_task": return { count: 2 };
       case "restore_task": return null;
+      case "task_reminders": return [
+        { id: "r1", kind: "relative", offsetMinutes: -30, fireAt: Date.now() + 3600e3, editable: true },
+        { id: "r2", kind: "absolute", offsetMinutes: null, fireAt: Date.now() + 86400e3, editable: true },
+        { id: "r3", kind: "arrive", offsetMinutes: null, fireAt: null, editable: false }];
+      case "add_reminder": case "change_reminder": case "remove_reminder": return null;
+      case "task_comments": return [
+        { id: "c1", parentId: null, body: "Whole or skimmed? Let's decide before Friday.", mine: false, createdAt: Date.now() - 7200e3, edited: false },
+        { id: "c2", parentId: "c1", body: "Whole. I will compare the costs tonight.", mine: true, createdAt: Date.now() - 3600e3, edited: true }];
+      case "add_comment": case "edit_comment": case "delete_comment": return null;
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
       case "get_planner_window": return false;
       case "whats_new_due": return scene === "whatsnew";
