@@ -185,6 +185,7 @@ fn sign_out(
     planner::release(&app);
     notes::forget();
     subtasks::forget();
+    task_view::forget_deleted();
     name_cache::forget();
     habit_board::forget();
     tray_tasks::wake(&app);
@@ -539,6 +540,8 @@ pub fn run() {
             task_view::unplan_task,
             subtasks::subtasks,
             subtasks::add_subtask,
+            task_view::delete_task,
+            task_view::restore_task,
             task_view::file_task,
             habit_board::habit_board,
             habit_board::log_habit_day,

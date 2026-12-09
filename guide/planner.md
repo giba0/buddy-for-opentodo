@@ -244,6 +244,8 @@ Press **Enter** on a task.
 
 You can change the title, description, do date and time, priority, labels, project, and deadline; add files and links; start or stop its timer; and complete or reopen it. **⌘ O** opens it in OpenTodo.
 
+**⌘ ⌫** (or **Delete** in the footer) moves the task to the OpenTodo Trash, with its subtasks. In a list, select it and press **⌫**. Both offer **Undo** (**⌘ Z**) for a few seconds, which brings the task and its subtasks back. After that, restore it from the Trash in OpenTodo. Quick Add's task screen does not offer this.
+
 ### Subtasks
 
 Under the properties, **Subtasks** lists the direct subtasks of the task with how many are done, such as **1 of 3**. Click the circle to complete or reopen one, click its title to open it (**Esc** goes back to the task), and type in **Add a subtask** and press **Enter** to add another; the line stays ready for the next. **a** jumps to that line. A subtask is added in the same project as its task.

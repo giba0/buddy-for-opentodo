@@ -273,6 +273,8 @@ window.__TAURI_INTERNALS__ = {
         { id: "s2", title: "Compare every option", completed: false, due: null },
         { id: "s3", title: "Write the summary for the team", completed: false, due: null }] };
       case "add_subtask": return { id: "s9", title: args.title, completed: false, due: null };
+      case "delete_task": return { count: 2 };
+      case "restore_task": return null;
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
       case "get_planner_window": return false;
       case "whats_new_due": return scene === "whatsnew";
