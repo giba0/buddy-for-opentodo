@@ -295,6 +295,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .date-custom { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 3px; }
 .date-custom input { min-width: 0; height: 27px; padding: 0 6px; border: 1px solid var(--border); border-radius: 7px; font: inherit; font-size: 12px; }
 .search-hint { margin: 0; padding: 0 18px 10px; color: var(--muted); font-size: 12px; }
+.search-undo { margin-left: 10px; padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; font-weight: 650; cursor: pointer; }
 .search-hint.capture-inline-error { color: var(--danger); white-space: normal; }
 .search-results { max-height: 330px; margin: 0; padding: 4px 6px; overflow: auto; overscroll-behavior: contain; border-top: 1px solid var(--border); list-style: none; }
 .search-result { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 13px; text-align: left; }
