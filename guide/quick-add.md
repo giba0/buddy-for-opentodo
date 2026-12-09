@@ -94,4 +94,6 @@ Type `>f` and some words from a title or description. Accents are ignored. Compl
 
 <img src="images/search.png" alt="Search results for the word demo" width="760">
 
+In the task you opened, **⌘ ⌫** moves it to the OpenTodo Trash with its subtasks. Back in the results, **Undo** brings it back.
+
 The task list is fetched when search opens and is kept only in memory.
