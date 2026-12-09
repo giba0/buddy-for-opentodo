@@ -8,6 +8,7 @@ import { usePictures } from "./usePictures";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { MOD_KEY } from "./platform";
 import { ShortcutSheet } from "./ShortcutHelp";
+import { ReminderList } from "./ReminderList";
 import { isTyping, taskShortcuts } from "./shortcuts";
 import { EDIT_ROWS, PropertyList, PropertySheet, ROW_NAMES, type TaskChange, type TaskMenu } from "./TaskProperties";
 import { bodyChanged, openDraft, receiveTask, savedBody, titleChanged, type TaskDetail, type TaskDraft, type TaskEdit } from "./taskModel";
@@ -384,6 +385,7 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
           </div>
           {!editable && <p className="search-hint">This description can only be edited in OpenTodo.</p>}
           <PropertyList task={task} change={changed} suggestions={suggestions} timer={timer} onTimer={toggleTimer} onOpen={openMenu} />
+          <ReminderList key={`${taskId}:${task.due}:${task.deadline}`} taskId={taskId} due={task.due} deadline={task.deadline} onProblem={setError} />
           {linked.length > 0 && (
             <section className="task-notes" aria-label="Notes that link to this task">
               <h3>Linked notes</h3>

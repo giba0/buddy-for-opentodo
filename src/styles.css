@@ -1180,6 +1180,27 @@ html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .
 .slash-menu .link-option .command-tile { width: 15px; height: 15px; background: none; color: var(--muted); }
 
 /* The notes that link to a task. */
+.task-reminders { position: relative; padding: 8px 8px 8px; border-top: 1px solid var(--border); }
+.task-reminders h3 { display: flex; justify-content: space-between; margin: 0 0 2px; padding: 0 10px; color: var(--muted); font-size: 11px; font-weight: 650; }
+.task-reminders h3 span { font-weight: 500; }
+.reminder-row { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 4px 0 10px; border-radius: 7px; }
+.reminder-row:hover { background: var(--sunken); }
+.reminder-row > svg { flex: 0 0 15px; width: 15px; height: 15px; fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.reminder-text { min-width: 0; flex: 1; padding: 0; overflow: hidden; border: 0; background: none; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+button.reminder-text { cursor: pointer; }
+.reminder-row small { flex: 0 0 auto; color: var(--muted); font-size: 11.5px; }
+.reminder-remove { display: grid; flex: 0 0 24px; width: 24px; height: 24px; place-items: center; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+.reminder-remove:hover:not(:disabled) { background: var(--border); color: var(--text); }
+.reminder-remove svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.reminder-add { display: block; width: 100%; height: 32px; padding: 0 10px; border: 0; border-radius: 7px; background: none; color: var(--muted); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.reminder-add:hover:not(:disabled) { background: var(--sunken); color: var(--text); }
+.reminder-undo { display: flex; align-items: center; gap: 10px; margin: 2px 0; padding: 0 10px; color: var(--muted); font-size: 12px; }
+.reminder-undo button { padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; font-weight: 650; cursor: pointer; }
+.task-reminders .toolbar-popover { position: static; width: auto; max-height: none; margin: 4px 0 0; box-shadow: none; }
+.task-reminders .toolbar-item i { display: none; }
+.reminder-absolute { display: grid; gap: 6px; padding: 8px 6px 4px; border-top: 1px solid var(--border); }
+.reminder-absolute label { display: grid; gap: 4px; color: var(--muted); font-size: 11.5px; }
+.reminder-absolute button { height: 30px; border: 1px solid var(--border) !important; background: var(--surface) !important; }
 .task-notes { padding: 8px 8px 8px; border-top: 1px solid var(--border); }
 .task-notes h3 { margin: 0 0 2px; padding: 0 10px; color: var(--muted); font-size: 11px; font-weight: 650; }
 .task-notes .toolbar-item { padding: 0 10px; }

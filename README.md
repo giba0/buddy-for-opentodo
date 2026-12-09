@@ -97,7 +97,7 @@ End-to-end encrypted accounts are not supported. Use the OpenTodo PWA for those.
 | Projects, labels, and sections: browse, create, rename, colour, archive a project, move tasks | Deleting and reordering them; workspaces and members |
 | Habits: today's progress, checking in, correcting recent days | Creating habits and their statistics |
 | Calendar by day, week, month, quarter, and Plan; Agenda; moving and resizing with the keyboard or the mouse | Editing events and objectives |
-| Search and edit one task | Subtasks, comments, reminders and repetition rules, deletion, bulk editing |
+| Search and edit one task, and its reminders | Subtasks, comments, repetition rules, deletion, bulk editing |
 | Timers, and reminders while the companion runs | Notifications on your devices |
 
 ## Project status

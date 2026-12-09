@@ -268,6 +268,11 @@ window.__TAURI_INTERNALS__ = {
       case "capture_suggestions": return structuredClone(suggestions);
       case "capture_timer": return null;
       case "preview_quick_add": return { title: "Prepare the demo", chips: chips(args.line), fields: {}, unmatched: [] };
+      case "task_reminders": return [
+        { id: "r1", kind: "relative", offsetMinutes: -30, fireAt: Date.now() + 3600e3, editable: true },
+        { id: "r2", kind: "absolute", offsetMinutes: null, fireAt: Date.now() + 86400e3, editable: true },
+        { id: "r3", kind: "arrive", offsetMinutes: null, fireAt: null, editable: false }];
+      case "add_reminder": case "change_reminder": case "remove_reminder": return null;
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
       case "get_planner_window": return false;
       case "whats_new_due": return scene === "whatsnew";
