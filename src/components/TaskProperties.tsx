@@ -208,7 +208,7 @@ export function PropertySheet({ menu, task, suggestions, onClose, onOpen, onEdit
             <button type="button" className="toolbar-item" onClick={() => onOpen("deadline")}><span>Deadline</span></button>
             <button type="button" className="toolbar-item" onClick={() => onOpen("link")}><span>Add a link</span></button>
             <button type="button" className="toolbar-item" onClick={onOpenInWeb}>
-              <span>Reminder, repeat, subtasks and more</span><small>OpenTodo {MOD_KEY}O</small>
+              <span>Repeat and more</span><small>OpenTodo {MOD_KEY}O</small>
             </button>
           </>
         )}
