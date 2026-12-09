@@ -13,6 +13,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- **Notifications** in the Planner: a bell at the foot of the sidebar with the unread count, and a list of what OpenTodo tells you (assigned to you, mentioned). Click one to open its task and mark it read. ([#129](https://github.com/giba0/buddy-for-opentodo/issues/129))
 - **Comments** on the task screen: read the thread, add a comment, reply, and edit or delete your own. Mentions and reactions are not offered yet. ([#74](https://github.com/giba0/buddy-for-opentodo/issues/74))
 - **Subtasks** on the task screen: see them with their progress, complete, reopen, open, and add one (**a**). Completing a task completes its open subtasks, as OpenTodo does by default, and **Undo** reopens them. ([#73](https://github.com/giba0/buddy-for-opentodo/issues/73))
 - **Delete a task** from the Planner: **⌫** on a list row, or **⌘ ⌫** on the task screen. It goes to the OpenTodo Trash with its subtasks, and **Undo** brings it all back. ([#76](https://github.com/giba0/buddy-for-opentodo/issues/76))

@@ -26,6 +26,7 @@ import { useSectionDrag } from "./useSectionDrag";
 import { editList, newLabel, newProject, newSection, renameSection, type ListForm as Form } from "./manageModel";
 import { isFavourite, listToken, pathText, readSidebar, subProjects, toggleFavourite, writeSidebar, type Finding, type ListCounts, type ListRef, type SidebarChoices } from "./sidebarModel";
 import { formatDay, type TaskMenu } from "./TaskProperties";
+import { NotificationBell } from "./NotificationBell";
 import { TaskView } from "./TaskView";
 import { useUpdateStatus } from "./useUpdateStatus";
 import { dueTimeText, timeText } from "./timeFormat";
@@ -1064,6 +1065,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
           <button type="button" aria-label="Shortcuts" title="Shortcuts (?)" onClick={() => setHelp(true)}>
             <Icon path="M3 6h14v8H3ZM6 9h.01M9 9h.01M12 9h.01M14 9h.01M7 11.500h6" />
           </button>
+          <NotificationBell onOpenTask={(id) => setOpened({ id })} />
           <button type="button" aria-label="Open OpenTodo" title="Open OpenTodo" onClick={openApp}>
             <Icon path="M8 4H4v12h12v-4M11 4h5v5M16 4l-7 7" />
           </button>
