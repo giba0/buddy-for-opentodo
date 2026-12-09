@@ -13,6 +13,8 @@ use crate::{
 const MAX_LABELS: usize = 64;
 const MAX_TITLE_CHARS: usize = 500;
 const MAX_DUE_WORDS_CHARS: usize = 40;
+/// More than this is not a task but a project, and is left to OpenTodo.
+const MAX_DELETED: usize = 200;
 const REPEATING_DATES: &str = "Change the dates of a repeating task in OpenTodo.";
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -511,6 +513,135 @@ pub async fn unplan_task(
     })
 }
 
+/// The account, task, and subtasks last moved to the Trash here: only those come back.
+static DELETED: std::sync::Mutex<Option<(String, String, Vec<String>)>> =
+    std::sync::Mutex::new(None);
+
+/// The ids of the task and of everything under it that is not deleted yet,
+/// the task last. The REST API writes only what it is sent, so the web's
+/// cascade is made here.
+fn with_subtasks(tasks: &Value, root: &str) -> Vec<String> {
+    let live = |task: &&Value| task.get("deleted_at").is_none_or(Value::is_null);
+    let all: Vec<&Value> = tasks
+        .as_array()
+        .map(|list| list.iter().filter(live).collect())
+        .unwrap_or_default();
+    let mut found = vec![root.to_owned()];
+    let mut next = 0;
+    while next < found.len() && found.len() <= MAX_DELETED {
+        let parent = found[next].clone();
+        for task in &all {
+            let id = task.get("id").and_then(Value::as_str);
+            let under = task.get("parent_id").and_then(Value::as_str) == Some(parent.as_str());
+            if let (true, Some(id)) = (under, id) {
+                if !found.iter().any(|known| known == id) {
+                    found.push(id.to_owned());
+                }
+            }
+        }
+        next += 1;
+    }
+    // The task itself goes last, so that a failure never leaves subtasks without it.
+    found.rotate_left(1);
+    found
+}
+
+/// A task and its subtasks in the Trash.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Trashed {
+    count: usize,
+}
+
+/// Moves a task, with its subtasks, to the OpenTodo Trash.
+#[tauri::command]
+pub async fn delete_task(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    task_id: String,
+) -> Result<Trashed, String> {
+    let fetched = fetch(&window, &state, &task_id).await?;
+    let (origin, token) = (&fetched.account.server_origin, &fetched.token);
+    let tasks = opentodo_api::list_tasks(origin, token).await?;
+    let ids = with_subtasks(&tasks, &task_id);
+    let mut done: Vec<&String> = Vec::new();
+    for id in &ids {
+        if let Err(error) = opentodo_api::delete_task(origin, token, id).await {
+            // Nothing is left half deleted.
+            for back in done.iter().rev() {
+                let _ = opentodo_api::patch_task(
+                    origin,
+                    token,
+                    back,
+                    &json!({ "deleted_at": null }),
+                    None,
+                )
+                .await;
+            }
+            return Err(error);
+        }
+        done.push(id);
+    }
+    // The task first when it comes back.
+    let mut order = ids.clone();
+    order.rotate_right(1);
+    *DELETED.lock().map_err(|_| "Could not read the Trash.")? =
+        Some((fetched.account.key(), task_id, order));
+    search::clear(&app);
+    planner::release(&app);
+    tray_tasks::wake(&app);
+    crate::timer::wake(&app);
+    Ok(Trashed { count: ids.len() })
+}
+
+/// Takes the last deletion made here back, with its subtasks.
+#[tauri::command]
+pub async fn restore_task(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    task_id: String,
+) -> Result<(), String> {
+    if !desktop::is_task_window(window.label()) {
+        return Err("Tasks can be restored from the OpenTodo window only.".into());
+    }
+    let account = state.require_active_account()?;
+    let ids = DELETED
+        .lock()
+        .map_err(|_| "Could not read the Trash.")?
+        .as_ref()
+        .filter(|(owner, root, _)| *owner == account.key() && *root == task_id)
+        .map(|(_, _, ids)| ids.clone())
+        .ok_or("Restore this task from the Trash in OpenTodo.")?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let mut failed = 0;
+    for id in &ids {
+        let restored = opentodo_api::patch_task(
+            &account.server_origin,
+            &token,
+            id,
+            &json!({ "deleted_at": null }),
+            None,
+        )
+        .await;
+        if restored.is_err() {
+            failed += 1;
+        }
+    }
+    search::clear(&app);
+    planner::release(&app);
+    tray_tasks::wake(&app);
+    if failed == 0 {
+        Ok(())
+    } else {
+        Err(format!(
+            "{failed} of {} could not be restored. Find them in the Trash in OpenTodo.",
+            ids.len()
+        ))
+    }
+}
+
 /// The section a task is filed under; none for "No section".
 fn section_of(task: &Value) -> Option<&str> {
     task.get("section_id")
@@ -735,6 +866,20 @@ pub async fn set_task_completed(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn deleting_takes_subtasks_and_leaves_deleted_ones() {
+        let tasks = json!([
+            { "id": "a" },
+            { "id": "b", "parent_id": "a" },
+            { "id": "c", "parent_id": "b" },
+            { "id": "gone", "parent_id": "a", "deleted_at": 5 },
+            { "id": "other", "parent_id": "z" }
+        ]);
+        assert_eq!(super::with_subtasks(&tasks, "a"), ["b", "c", "a"]);
+        assert_eq!(super::with_subtasks(&tasks, "other"), ["other"]);
+        assert_eq!(super::with_subtasks(&json!([]), "x"), ["x"]);
+    }
+
     use serde_json::json;
 
     use super::{edit_fields, has_subtasks, is_date_words, task_detail, TaskEdit};

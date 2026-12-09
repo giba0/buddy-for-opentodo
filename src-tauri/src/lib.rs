@@ -535,6 +535,8 @@ pub fn run() {
             manage::manage_list,
             task_view::move_task,
             task_view::unplan_task,
+            task_view::delete_task,
+            task_view::restore_task,
             task_view::file_task,
             habit_board::habit_board,
             habit_board::log_habit_day,

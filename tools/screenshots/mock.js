@@ -268,6 +268,8 @@ window.__TAURI_INTERNALS__ = {
       case "capture_suggestions": return structuredClone(suggestions);
       case "capture_timer": return null;
       case "preview_quick_add": return { title: "Prepare the demo", chips: chips(args.line), fields: {}, unmatched: [] };
+      case "delete_task": return { count: 2 };
+      case "restore_task": return null;
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
       case "get_planner_window": return false;
       case "whats_new_due": return scene === "whatsnew";
