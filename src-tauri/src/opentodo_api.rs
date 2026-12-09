@@ -462,20 +462,22 @@ pub async fn mark_notification_read(
     Err(describe_api_error(status, &body, token))
 }
 
-/// The latest change sets of a task, oldest first.
-pub async fn task_history(
+/// The latest change sets of a task or a note (`collection` is `tasks` or
+/// `notes`), oldest first.
+pub async fn history(
     server_origin: &str,
     token: &str,
-    task_id: &str,
+    collection: &str,
+    id: &str,
 ) -> Result<Value, String> {
-    if !valid_path_id(task_id) {
-        return Err("The task identifier is invalid.".into());
+    if !matches!(collection, "tasks" | "notes") || !valid_path_id(id) {
+        return Err("The identifier is invalid.".into());
     }
     let (history, _) = send_json_with_limit(
         shared_client(server_origin)?
             .get(endpoint(
                 server_origin,
-                &format!("/tasks/{task_id}/history?limit=50"),
+                &format!("/{collection}/{id}/history?limit=50"),
             )?)
             .bearer_auth(token),
         token,
