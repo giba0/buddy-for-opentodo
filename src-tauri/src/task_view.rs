@@ -529,8 +529,10 @@ pub fn forget_deleted() {
 /// cascade is made here.
 fn with_subtasks(tasks: &Value, root: &str) -> Vec<String> {
     let live = |task: &&Value| task.get("deleted_at").is_none_or(Value::is_null);
+    // The list comes as `{ "tasks": [...] }`.
     let all: Vec<&Value> = tasks
-        .as_array()
+        .get("tasks")
+        .and_then(Value::as_array)
         .map(|list| list.iter().filter(live).collect())
         .unwrap_or_default();
     let mut found = vec![root.to_owned()];
@@ -875,16 +877,16 @@ pub async fn set_task_completed(
 mod tests {
     #[test]
     fn deleting_takes_subtasks_and_leaves_deleted_ones() {
-        let tasks = json!([
+        let tasks = json!({ "tasks": [
             { "id": "a" },
             { "id": "b", "parent_id": "a" },
             { "id": "c", "parent_id": "b" },
             { "id": "gone", "parent_id": "a", "deleted_at": 5 },
             { "id": "other", "parent_id": "z" }
-        ]);
+        ] });
         assert_eq!(super::with_subtasks(&tasks, "a"), ["b", "c", "a"]);
         assert_eq!(super::with_subtasks(&tasks, "other"), ["other"]);
-        assert_eq!(super::with_subtasks(&json!([]), "x"), ["x"]);
+        assert_eq!(super::with_subtasks(&json!({ "tasks": [] }), "x"), ["x"]);
     }
 
     use serde_json::json;
