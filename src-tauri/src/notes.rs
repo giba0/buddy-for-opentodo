@@ -372,7 +372,7 @@ pub async fn restore_note(
     opentodo_api::patch_note(&account.server_origin, &token, &note_id, &change).await
 }
 
-fn require_listed(account_key: &str, note_id: &str) -> Result<(), String> {
+pub(crate) fn require_listed(account_key: &str, note_id: &str) -> Result<(), String> {
     let listed = LISTED
         .lock()
         .map_err(|_| "Could not read the notes.")?

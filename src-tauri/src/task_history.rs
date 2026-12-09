@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{State, WebviewWindow};
 
-use crate::{account, opentodo_api, task_view, AppState};
+use crate::{account, notes, opentodo_api, task_view, AppState};
 
 /// The newest change sets shown; older ones stay in OpenTodo.
 const MAX_SETS: usize = 50;
@@ -49,6 +49,7 @@ fn label(field: &str) -> Option<&'static str> {
         "section_id" => "Section",
         "assignee_id" => "Assignee",
         "parent_id" => "Parent task",
+        "day" => "Day",
         "description" => "Description",
         "notes_doc" => "Description",
         "completed_at" => "Completed",
@@ -187,7 +188,22 @@ pub async fn task_history(
     task_view::require_open(&window, &state, &task_id)?;
     let account = state.require_active_account()?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
-    let response = opentodo_api::task_history(&account.server_origin, &token, &task_id).await?;
+    let response = opentodo_api::history(&account.server_origin, &token, "tasks", &task_id).await?;
+    Ok(parse(&response, &account.user_id))
+}
+
+/// What changed in a note, with the same description as a task's.
+#[tauri::command]
+pub async fn note_history(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    note_id: String,
+) -> Result<History, String> {
+    crate::desktop::require_task_window(&window)?;
+    let account = state.require_active_account()?;
+    notes::require_listed(&account.key(), &note_id)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let response = opentodo_api::history(&account.server_origin, &token, "notes", &note_id).await?;
     Ok(parse(&response, &account.user_id))
 }
 

@@ -548,6 +548,7 @@ pub fn run() {
             task_comments::edit_comment,
             task_comments::delete_comment,
             task_history::task_history,
+            task_history::note_history,
             task_comments::set_reactions,
             subtasks::subtasks,
             subtasks::add_subtask,

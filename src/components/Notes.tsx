@@ -14,6 +14,7 @@ import { foldName, type CaptureSuggestions } from "./captureSuggestions";
 import { NoteFiling } from "./NoteFiling";
 import { NewNoteDraft, type FreshNote } from "./NewNoteDraft";
 import { NoteListTools } from "./NoteListTools";
+import { HistoryList } from "./HistoryList";
 import { NoteMenu } from "./NoteMenu";
 import { readNoteView } from "./noteSettings";
 import { NoteTitle } from "./NoteTitle";
@@ -595,6 +596,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
                       ))}
                     </section>
                   )}
+                  {current && <HistoryList key={shown.id} entity="note" id={shown.id} />}
                 </>
               )}
             </article>

@@ -284,6 +284,9 @@ window.__TAURI_INTERNALS__ = {
         { id: "c1", parentId: null, body: "Whole or skimmed? Let's decide before Friday.", mine: false, createdAt: Date.now() - 7200e3, edited: false, reactions: [{ name: "thumbs_up", count: 2, mine: true }, { name: "eyes", count: 1, mine: false }] },
         { id: "c2", parentId: "c1", body: "Whole. I will compare the costs tonight.", mine: true, createdAt: Date.now() - 3600e3, edited: true, reactions: [] }];
       case "add_comment": case "edit_comment": case "delete_comment": case "set_reactions": return null;
+      case "note_history": return { more: false, entries: [
+        { at: Date.now() - 3600e3, who: "You", lines: ["Description changed"] },
+        { at: Date.now() - 172800e3, who: "A teammate", lines: ["Title: Meeting notes → Meeting: landing page"] }] };
       case "task_history": return { more: true, entries: [
         { at: Date.now() - 600e3, who: "You", lines: ["Due: 2026-12-09 → 2026-12-10 09:00"] },
         { at: Date.now() - 7200e3, who: "A teammate", lines: ["Priority: 4 → 1", "Description changed"] },
