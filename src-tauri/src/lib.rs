@@ -13,6 +13,7 @@ mod lookup;
 mod manage;
 mod name_cache;
 mod notes;
+mod notifications;
 mod opentodo_api;
 mod planner;
 mod planner_window;
@@ -189,6 +190,7 @@ fn sign_out(
     planner::release(&app);
     notes::forget();
     time_log::forget();
+    notifications::forget();
     task_comments::forget();
     subtasks::forget();
     task_view::forget_deleted();
@@ -555,6 +557,8 @@ pub fn run() {
             task_comments::delete_comment,
             task_history::task_history,
             task_history::note_history,
+            notifications::list_notifications,
+            notifications::mark_notification_read,
             subtasks::subtasks,
             subtasks::add_subtask,
             task_view::delete_task,

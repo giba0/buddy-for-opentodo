@@ -295,6 +295,11 @@ window.__TAURI_INTERNALS__ = {
         { id: "t1", startedAt: Date.now() - 3 * 3600e3, endedAt: Date.now() - 2 * 3600e3, note: "Compared costs" },
         { id: "t2", startedAt: Date.now() - 30 * 3600e3, endedAt: Date.now() - 29.25 * 3600e3, note: null }] };
       case "edit_time_entry": case "delete_time_entry": case "restore_time_entry": return null;
+      case "list_notifications": return { unread: 2, items: [
+        { id: "n1", text: "Bob assigned “Plan the sprint” to you", detail: "Work", taskId: "d", at: Date.now() - 1800e3, read: false },
+        { id: "n2", text: "Ana mentioned you in “Review the release notes”", detail: "Can you check the deadline?", taskId: "e", at: Date.now() - 7200e3, read: false },
+        { id: "n3", text: "You were invited to join a project", detail: null, taskId: null, at: Date.now() - 86400e3, read: true }] };
+      case "mark_notification_read": return null;
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
       case "get_planner_window": return false;
       case "whats_new_due": return scene === "whatsnew";
