@@ -562,7 +562,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
                     <button type="button" className="notes-draw" disabled={!writable} onClick={() => void openDrawing(shown.id, null)}>New drawing</button>
                     <span role="status" title={unsaved ? `${MOD_KEY}S saves` : undefined}>{unsaved ? "Not saved" : ""}</span>
                   </div>
-                  <NoteTitle key={shown.id} value={shown.title} onCommit={(title) => rename(shown.id, title)} />
+                  <NoteTitle key={`title:${shown.id}`} value={shown.title} onCommit={(title) => rename(shown.id, title)} />
                   <div className="notes-meta">
                     {current && <NoteFiling note={current} suggestions={suggestions} onChange={(projectId, labels) => fileAs(current.id, projectId, labels)} />}
                     <button type="button" onClick={openInWeb}>Open in OpenTodo ({MOD_KEY}O)</button>
@@ -596,7 +596,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
                       ))}
                     </section>
                   )}
-                  {current && <HistoryList key={shown.id} entity="note" id={shown.id} />}
+                  {current && <HistoryList key={`history:${shown.id}`} entity="note" id={shown.id} />}
                 </>
               )}
             </article>
