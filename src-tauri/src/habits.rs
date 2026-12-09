@@ -11,6 +11,8 @@ const MAX_UNIT_CHARS: usize = 40;
 pub struct Completion {
     /// The task as it reads after the write.
     pub task: Value,
+    /// Open subtasks completed with it, as the web does.
+    pub subtasks: usize,
     /// Today's count, for a habit counted by amount: "3 of 8 glasses".
     pub progress: Option<String>,
 }
@@ -57,8 +59,16 @@ pub async fn complete(
 ) -> Result<Completion, String> {
     let Some(step) = step(current) else {
         let task = opentodo_api::set_task_completed(server_origin, token, task_id, true).await?;
+        // A repeating task only moves on; a finished one takes its subtasks along.
+        let finished = task.get("completed_at").is_some_and(|at| !at.is_null());
+        let subtasks = if finished {
+            crate::subtasks::complete_with_parent(server_origin, token, task_id).await
+        } else {
+            0
+        };
         return Ok(Completion {
             task,
+            subtasks,
             progress: None,
         });
     };
@@ -74,6 +84,7 @@ pub async fn complete(
         .unwrap_or_else(|_| current.clone());
     Ok(Completion {
         task,
+        subtasks: 0,
         progress: Some(progress(&logged)),
     })
 }

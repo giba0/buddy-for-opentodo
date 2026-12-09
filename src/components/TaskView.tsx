@@ -8,6 +8,7 @@ import { usePictures } from "./usePictures";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { MOD_KEY } from "./platform";
 import { ShortcutSheet } from "./ShortcutHelp";
+import { SubtaskList } from "./SubtaskList";
 import { isTyping, taskShortcuts } from "./shortcuts";
 import { EDIT_ROWS, PropertyList, PropertySheet, ROW_NAMES, type TaskChange, type TaskMenu } from "./TaskProperties";
 import { bodyChanged, openDraft, receiveTask, savedBody, titleChanged, type TaskDetail, type TaskDraft, type TaskEdit } from "./taskModel";
@@ -28,6 +29,8 @@ type TaskViewProps = {
   onUnsaved: (unsaved: boolean) => void;
   onBack: () => void;
   onChanged: () => void;
+  /** Opens a subtask in this same screen; without it the subtasks are listed only. */
+  onOpenSubtask?: (taskId: string) => void;
   /** Offers Delete; the caller shows the Undo, so Quick Add leaves it out. */
   onDeleted?: (taskId: string, count: number) => void;
   onOpenInWeb: (taskId: string) => void;
@@ -42,7 +45,7 @@ function problem(reason: unknown, fallback: string): string {
   return typeof reason === "string" ? reason : fallback;
 }
 
-export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTogglePin, onUnsaved, onBack, onChanged, onDeleted, onOpenInWeb, onDismiss, windowed = false }: TaskViewProps) {
+export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTogglePin, onUnsaved, onBack, onChanged, onOpenSubtask, onDeleted, onOpenInWeb, onDismiss, windowed = false }: TaskViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
@@ -65,6 +68,7 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
   // Offers to discard unsaved text only once saving it has failed.
   const [saveFailed, setSaveFailed] = useState(false);
   const pictures = usePictures(draft?.body ?? "");
+  const subtaskInput = useRef<HTMLInputElement>(null);
   const [linked, setLinked] = useState<{ id: string; title: string }[]>([]);
 
   const update = useCallback((change: (current: TaskDraft | null) => TaskDraft | null) => {
@@ -201,7 +205,7 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
   const toggleCompleted = useCallback(() => void enqueue(async () => {
     const task = draftRef.current?.task;
     if (!task) return;
-    const change = await invoke<{ applied: boolean; task: TaskDetail; progress: string | null }>("set_task_completed", {
+    const change = await invoke<{ applied: boolean; task: TaskDetail; progress: string | null; subtasks: number }>("set_task_completed", {
       taskId,
       completed: !task.completed,
       expectedDue: task.due,
@@ -210,7 +214,7 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
     onChanged();
     if (!change.applied) setMessage("This task had changed elsewhere. Nothing was written; here is how it is now.");
     else if (change.progress) setMessage(`Checked in: ${change.progress}.`);
-    else if (change.task.completed) setMessage("Task completed.");
+    else if (change.task.completed) setMessage(change.subtasks > 0 ? `Task and ${change.subtasks} ${change.subtasks === 1 ? "subtask" : "subtasks"} completed.` : "Task completed.");
     else if (task.completed) setMessage("Task reopened.");
     else setMessage(`Completed this occurrence. Next: ${change.task.due ?? "no date"}.`);
   }, "Could not update the task."), [enqueue, onChanged, taskId, update]);
@@ -302,6 +306,7 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
       else if (plain && event.key === "L") choose("label");
       else if (plain && event.key === "m") choose("project");
       else if (plain && event.key === "+") choose("add");
+      else if (plain && event.key === "a") subtaskInput.current?.focus();
       else if (plain && event.key === "F2") {
         titleRef.current?.focus();
         titleRef.current?.select();
@@ -395,6 +400,14 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
           </div>
           {!editable && <p className="search-hint">This description can only be edited in OpenTodo.</p>}
           <PropertyList task={task} change={changed} suggestions={suggestions} timer={timer} onTimer={toggleTimer} onOpen={openMenu} />
+          <SubtaskList
+            key={`${taskId}:${task.completed}`}
+            taskId={taskId}
+            inputRef={subtaskInput}
+            onOpen={onOpenSubtask && ((id) => void leave(() => onOpenSubtask(id)))}
+            onChanged={onChanged}
+            onProblem={setError}
+          />
           {linked.length > 0 && (
             <section className="task-notes" aria-label="Notes that link to this task">
               <h3>Linked notes</h3>

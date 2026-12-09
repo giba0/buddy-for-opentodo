@@ -260,6 +260,12 @@ You can change the title, description, do date and time, priority, labels, proje
 
 **⌘ ⌫** (or **Delete** in the footer) moves the task to the OpenTodo Trash, with its subtasks. In a list, select it and press **⌫**. Both offer **Undo** (**⌘ Z**) for a few seconds, which brings the task and its subtasks back. After that, restore it from the Trash in OpenTodo. Quick Add's task screen does not offer this.
 
-Subtasks, comments, reminders, and repetition rules stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
+### Subtasks
+
+Under the properties, **Subtasks** lists the direct subtasks of the task with how many are done, such as **1 of 3**. Click the circle to complete or reopen one, click its title to open it (**Esc** goes back to the task), and type in **Add a subtask** and press **Enter** to add another; the line stays ready for the next. **a** jumps to that line. A subtask is added in the same project as its task.
+
+Completing a task also completes its open subtasks, as OpenTodo does by default, and the message says how many. **⌘ Z** reopens the task and those subtasks. If you turned off OpenTodo's **Complete subtasks with parent**, Buddy cannot see that setting and still completes them; use **⌘ Z** to put them back.
+
+Comments, reminders, and repetition rules stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
 
 If a description changed on the server while you were editing, the companion does not overwrite it silently.

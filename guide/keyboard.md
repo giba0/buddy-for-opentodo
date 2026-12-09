@@ -98,6 +98,7 @@ The same task keys work, plus:
 | Keys | Action |
 | --- | --- |
 | `+` | Add a deadline or a link |
+| `a` | Add a subtask |
 | **F2** | Edit the title |
 | **Enter** | Edit the description |
 | **⌘ Enter** | Save the text |
