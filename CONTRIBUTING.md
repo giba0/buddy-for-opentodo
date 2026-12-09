@@ -30,8 +30,11 @@ An idea on the roadmap moves like this:
 
 1. **Under consideration:** give it the `roadmap` label, add it to the project, and tell its author. This is not a promise.
 2. **Next:** it was chosen for a version; give it that milestone.
-3. **In progress:** work has started.
-4. **Released:** the version is published. Close the issue then, not before.
+3. **In progress:** work has started, and its pull request is still open.
+4. **In test:** the pull request is merged into `main`. The maintainer tries the build as a user will receive it before the version is published.
+5. **Released:** the version is published. Close the issue then, not before.
+
+A card moves forward when its pull request does, so keep the board in step: **In progress** when the pull request opens, **In test** when it merges, **Released** with the release. A fix for a bug that is not on the roadmap has no card.
 
 A pull request for a roadmap item says `Refs #123`, not `Closes #123`, which would close the issue when the code reaches `main`, before anyone can use it. The maintainer's own items use the **Roadmap item** form.
 
