@@ -307,6 +307,7 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
         if (draftRef.current) edit({ field: "priority", value: Number(event.key) });
       } else if (plain && event.key === "s") choose("date");
       else if (plain && event.key === "d") choose("deadline");
+      else if (plain && event.key === "r") choose("repeat");
       else if (plain && event.key === "L") choose("label");
       else if (plain && event.key === "m") choose("project");
       else if (plain && event.key === "+") choose("add");

@@ -262,7 +262,27 @@ Press **Enter** on a task.
 
 <img src="images/task.png" alt="A task with its description and properties" width="860">
 
-You can change the title, description, do date and time, priority, labels, project, and deadline; add files and links; start or stop its timer; and complete or reopen it. **⌘ O** opens it in OpenTodo.
+You can change the title, description, do date and time, priority, labels, project, deadline, and how the task repeats; add files and links; start or stop its timer; and complete or reopen it. **⌘ O** opens it in OpenTodo.
+
+**Repeat** (`r`) offers common choices, or you can write your own words. OpenTodo reads them and writes its own rule, which Buddy then shows; if it does not recognise the words, nothing changes. **Stop repeating** ends it.
+
+### Writing a repeat
+
+These are the same words Quick Add understands, as OpenTodo's [Quick Add guide](https://open-todo.app/docs/quick-add/) lists them. They work in ten languages, such as `toda segunda-feira`, and the full rules are in OpenTodo's [recurrence guide](https://open-todo.app/docs/recurrence/).
+
+| Write | It repeats |
+| --- | --- |
+| `every day`, `daily`, `weekly`, `monthly`, `yearly` | Every day, week, month, or year |
+| `every weekday` | Monday to Friday |
+| `every Monday` | Every Monday |
+| `every mon, wed and fri` | On those days |
+| `every 2 weeks on Saturday` | Every second Saturday |
+| `every other Friday`, `every other week` | Every second one |
+| `every 15th`, `every last day` | On that day of the month |
+| `every 2nd Tuesday`, `every last Friday` | On that weekday of the month |
+| `every 3 days after completion` | Three days after you complete it, each time |
+
+Add `until 31 Dec` or `for 10 times` at the end to stop the series. A task that has no do date takes the first date the rule gives, or the one you write, as in `every Monday from 16 Nov`. **A task that already has a do date keeps it**; change the dates of a repeating task in OpenTodo or from the calendar.
 
 **⌘ ⌫** (or **Delete** in the footer) moves the task to the OpenTodo Trash, with its subtasks. In a list, select it and press **⌫**. Both offer **Undo** (**⌘ Z**) for a few seconds, which brings the task and its subtasks back. After that, restore it from the Trash in OpenTodo. Quick Add's task screen does not offer this.
 

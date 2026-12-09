@@ -23,7 +23,9 @@ export type TaskEdit =
   | { field: "dueDate"; value: string }
   | { field: "dueTime"; value: string | null }
   | { field: "dueClear" }
-  | { field: "deadline"; value: string | null };
+  | { field: "deadline"; value: string | null }
+  /** Words for OpenTodo to read into its rule, or null to stop repeating. */
+  | { field: "repeat"; value: string | null };
 
 /** What the task screen shows: the saved task and any text not yet saved. */
 export type TaskDraft = {
