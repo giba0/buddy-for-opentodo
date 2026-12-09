@@ -126,11 +126,25 @@ Sub-projects and Inbox sections are made in OpenTodo. With a shared project, Ope
 
 **Week** (`g w`), **Day** (`g d`), [**Month**](#month) (`g m`), [**Quarter**](#quarter) (`g q`), and the [**Plan**](#plan) (`g ⇧C`) show your tasks by their do date. A task with a time is a block as long as its estimate, or 30 minutes with a dashed edge without one; a task with only a date waits in the **Any time** lane. Completed tasks are struck through. Weeks start on Monday unless you choose Sunday, and on a narrow screen **Calendar** opens on the day.
 
-`j` and `k` select, `[` and `]` go back and forward, `t` returns to today, and `q` opens Quick Add with the selected day already on the line. Day and week headers show planned estimates against the length of your day; **Settings** sets that length and whether a week starts on Monday or Sunday.
+The arrows or `j` and `k` choose a task or event, `[` and `]` go back and forward, `t` returns to today, and `q` opens Quick Add with the selected day already on the line. Day and week headers show planned estimates against the length of your day; **Settings** sets that length and whether a week starts on Monday or Sunday.
 
 <img src="images/day.png" alt="Moving a task in the Day calendar, with a preview of its new time" width="860">
 
-The arrows only choose: **← →** go to the nearest day that has something, at about the same time, and **↑ ↓** to the next item (in Month and Plan, to a week away). To move the chosen task, press `p` to pick it up, then the arrows move it a quarter of an hour up or down, or a day left or right. Nothing is written until **Enter**; **Esc** puts it down where it was. **Enter** on a task that is not picked up opens it. `u` removes the time and keeps the date, `s` opens the date picker, and **⌘ Z** undoes a move.
+### Choosing and moving a task
+
+Choosing and moving are two steps, so you can look around the calendar without changing anything.
+
+| Keys | What happens |
+| --- | --- |
+| **← →** | Choose the nearest day that has something, at about the same time |
+| **↑ ↓**, `j` `k` | Choose the next or previous item; in Month and Plan, **↑ ↓** go a week |
+| `p` | Pick up the chosen task |
+| **← → ↑ ↓**, once picked up | Move it a day left or right, or a quarter of an hour up or down (a week in Month and Plan) |
+| **Enter** | Save the move. On a task that is not picked up, open it |
+| **Esc** | Put the task down where it was. Nothing is written |
+| **⌘ Z** | Undo a saved move |
+
+`u` removes the time and keeps the date, and `s` opens the date picker.
 
 **⇧ ↑** and **⇧ ↓** make a task shorter or longer by a quarter of an hour, which changes its estimate. It is previewed and saved like a move.
 
