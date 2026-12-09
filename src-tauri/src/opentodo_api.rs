@@ -423,6 +423,106 @@ pub async fn delete_comment(
     Err(describe_api_error(status, &body, token))
 }
 
+/// The live time entries of a task, newest first.
+pub async fn task_time_entries(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+) -> Result<Value, String> {
+    if !valid_path_id(task_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    let (entries, _) = send_json_with_limit(
+        shared_client(server_origin)?
+            .get(endpoint(
+                server_origin,
+                &format!("/tasks/{task_id}/time-entries"),
+            )?)
+            .bearer_auth(token),
+        token,
+        MAX_TASK_LIST_BYTES,
+    )
+    .await?;
+    Ok(entries)
+}
+
+/// Changes the times or the note of a time entry.
+pub async fn patch_time_entry(
+    server_origin: &str,
+    token: &str,
+    entry_id: &str,
+    fields: &Value,
+) -> Result<(), String> {
+    if !valid_path_id(entry_id) {
+        return Err("The time entry identifier is invalid.".into());
+    }
+    send_json(
+        shared_client(server_origin)?
+            .patch(endpoint(
+                server_origin,
+                &format!("/time-entries/{entry_id}"),
+            )?)
+            .bearer_auth(token)
+            .json(fields),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
+/// Deletes a time entry.
+pub async fn delete_time_entry(
+    server_origin: &str,
+    token: &str,
+    entry_id: &str,
+) -> Result<(), String> {
+    if !valid_path_id(entry_id) {
+        return Err("The time entry identifier is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .delete(endpoint(
+            server_origin,
+            &format!("/time-entries/{entry_id}"),
+        )?)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    let body = read_response_with_limit(response, MAX_RESPONSE_BYTES).await?;
+    Err(describe_api_error(status, &body, token))
+}
+
+/// Logs a closed time entry, with an optional note.
+pub async fn log_time_entry(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+    started_at: i64,
+    ended_at: i64,
+    note: Option<&str>,
+) -> Result<(), String> {
+    if !valid_path_id(task_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    let mut body = json!({ "taskId": task_id, "startedAt": started_at, "endedAt": ended_at });
+    if let Some(note) = note {
+        body["note"] = Value::String(note.to_owned());
+    }
+    send_json(
+        shared_client(server_origin)?
+            .post(endpoint(server_origin, "/time-entries")?)
+            .bearer_auth(token)
+            .json(&body),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
 pub async fn patch_reminder(
     server_origin: &str,
     token: &str,
