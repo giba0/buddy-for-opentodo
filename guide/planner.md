@@ -130,7 +130,7 @@ Sub-projects and Inbox sections are made in OpenTodo. With a shared project, Ope
 
 <img src="images/day.png" alt="Moving a task in the Day calendar, with a preview of its new time" width="860">
 
-To move a task, press the arrows: a quarter of an hour up or down, a day left or right. Nothing is written until **Enter**; **Esc** leaves the task where it was. `u` removes the time and keeps the date, `s` opens the date picker, and **⌘ Z** undoes a move.
+The arrows only choose: **← →** go to the nearest day that has something, at about the same time, and **↑ ↓** to the next item (in Month and Plan, to a week away). To move the chosen task, press `p` to pick it up, then the arrows move it a quarter of an hour up or down, or a day left or right. Nothing is written until **Enter**; **Esc** puts it down where it was. **Enter** on a task that is not picked up opens it. `u` removes the time and keeps the date, `s` opens the date picker, and **⌘ Z** undoes a move.
 
 **⇧ ↑** and **⇧ ↓** make a task shorter or longer by a quarter of an hour, which changes its estimate. It is previewed and saved like a move.
 
@@ -148,7 +148,7 @@ At the foot of the sidebar, **Now** names what is under way today, or **Next** w
 
 The month is shown in whole weeks. A day lists its all-day events, then what has a time, then the other tasks, and folds the rest into **+N more**, which opens the day. From today on, a day shows the planned estimates against the length of your day: red when the tasks pass it, amber when only the meetings do.
 
-The arrows move the selected task a day left or right, or a week up or down, keeping its time; **Enter** saves. `[` and `]` change the month. Lengths are changed in Day or Week.
+The arrows choose a task; once you pick it up with `p`, they move it a day left or right, or a week up or down, keeping its time, and **Enter** saves. `[` and `]` change the month. Lengths are changed in Day or Week.
 
 ### Quarter
 
@@ -174,7 +174,7 @@ A task that [spans days](https://open-todo.app/docs/tasks-that-span-days/) in Op
 
 | Key | Action |
 | --- | --- |
-| **← →**, and **↑ ↓** in Month and Plan | Move all its days, by a day or a week |
+| `p`, then **← →** (and **↑ ↓** in Month and Plan) | Move all its days, by a day or a week |
 | **⇧ ← →** | Move the last day |
 | **⌥ ⇧ ← →** (**Alt ⇧ ← →** on Windows and Linux) | Move the first day |
 
@@ -204,7 +204,7 @@ The coming dates of a repeating task are drawn with a dashed edge, as the server
 | --- | --- |
 | `c` | Complete it |
 | **⇧ K** | Skip it |
-| Arrows, then **Enter** | Move it |
+| `p`, arrows, then **Enter** | Move it |
 
 **⌘ Z** opens a completed or skipped date again, or moves a moved one back. The date then stays as an item of its own on that day, no longer dashed.
 

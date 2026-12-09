@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeFormat } from "../src/components/timeFormat.ts";
-import { addMonths, cascade, dueOnDeadline, cellItems, columns, dateReason, dayLoad, daysText, movedSpan, resizedSpan, onePerKey, spanNote, spanRows, monthDays, planPage, quarterStep, unplanned, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, monthOrder, moved, movedByDays, plannedMinutes, pressure, rangeFor, rangeTitle, resized, sizeReason, visibleItems } from "../src/components/calendarModel.ts";
+import { addMonths, arrowTarget, cascade, dueOnDeadline, cellItems, columns, dateReason, dayLoad, daysText, movedSpan, resizedSpan, onePerKey, spanNote, spanRows, monthDays, planPage, quarterStep, unplanned, firstChoice, fixedReason, isoWeek, itemsFor, meetingMinutes, monthOrder, moved, movedByDays, plannedMinutes, pressure, rangeFor, rangeTitle, resized, sizeReason, visibleItems } from "../src/components/calendarModel.ts";
 
 const task = (id, day, start, extra = {}) => ({ id, title: id, day, start, priority: 4, estimate: null, completed: false, recurring: false, ...extra });
 const event = (key, day, start, end, extra = {}) => ({ key, day, start, end, title: key, calendarId: "a", free: false, ...extra });
@@ -272,4 +272,29 @@ test("dragging a bar moves both ends by the same days and keeps its length", asy
   assert.deepEqual(shifted(span, 3), { first: "2026-12-11", last: "2026-12-14" });
   assert.deepEqual(shifted(span, -9), { first: "2026-11-29", last: "2026-12-02" });
   assert.equal(daysBetween(shifted(span, 5).first, shifted(span, 5).last), 3);
+});
+
+test("arrows walk the calendar without moving anything", () => {
+  const item = (key, day, start) => ({ kind: "task", key, day, start, end: start === null ? null : start + 30, task: task(key, day, start) });
+  const mon = item("mon", "2026-12-07", 540);
+  const monLate = item("monLate", "2026-12-07", 840);
+  const wed = item("wed", "2026-12-09", 600);
+  const wedLate = item("wedLate", "2026-12-09", 900);
+  const next = item("next", "2026-12-14", 540);
+  const items = [mon, monLate, wed, wedLate, next];
+  // Sideways: the nearest day with something, at the nearest time.
+  assert.equal(arrowTarget(items, monLate, "ArrowRight", false), wedLate);
+  assert.equal(arrowTarget(items, wedLate, "ArrowLeft", false), monLate);
+  // Past the last day there is nowhere to go.
+  assert.equal(arrowTarget(items, next, "ArrowRight", false), next);
+  // Up and down walk the items in order in Day and Week.
+  assert.equal(arrowTarget(items, mon, "ArrowDown", false), monLate);
+  assert.equal(arrowTarget(items, mon, "ArrowUp", false), mon);
+  // In Month a vertical arrow goes a week away, and a horizontal one a day.
+  assert.equal(arrowTarget(items, mon, "ArrowDown", true), next);
+  assert.equal(arrowTarget(items, next, "ArrowUp", true), mon);
+  assert.equal(arrowTarget(items, mon, "ArrowRight", true), wed);
+  // With nothing selected, the first item is chosen; with nothing at all, none.
+  assert.equal(arrowTarget(items, undefined, "ArrowDown", false), mon);
+  assert.equal(arrowTarget([], undefined, "ArrowDown", false), undefined);
 });

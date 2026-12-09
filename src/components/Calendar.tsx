@@ -2,7 +2,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type
 import {
   addDays, addMonths, columns, dateReason, dayLabel, firstChoice, fixedReason, isoWeek, itemsFor, length,
   meetingMinutes, monthOrder, moved, movedByDays, nextQuarter, planPage, plannedMinutes, rangeFor, rangeTitle,
-  quarterStep, agendaOrder, timeState, resized, sizeReason, title, unplanned, cascade, dueOnDeadline, daysBetween, daysText, movedSpan, resizedSpan, onePerKey, shifted, spanNote, spanOf, spanRows, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
+  quarterStep, agendaOrder, timeState, resized, sizeReason, title, unplanned, cascade, dueOnDeadline, daysBetween, daysText, movedSpan, resizedSpan, onePerKey, arrowTarget, shifted, spanNote, spanOf, spanRows, visibleItems, type Arrow, type CalendarData, type CalendarMode, type CalendarTask,
   type DateAction, type Days, type Item, type Place, type SpanPart,
 } from "./calendarModel";
 import { CalendarAgenda } from "./CalendarAgenda";
@@ -522,8 +522,13 @@ export function Calendar(props: Props) {
         if (target) setSelected(target.key);
       } else if (sizing) stretch(current, arrow === "ArrowDown");
       else if (arrow) {
-        if (current) grab(current, arrow, spanOf(current) ? partOf(event) : "all");
-        else if (items[0]) setSelected(items[0].key);
+        // Arrows walk the calendar; a task is moved once it is picked up with p.
+        // Shift and Alt with an arrow are deliberate changes of a span.
+        if (current && (event.shiftKey || event.altKey)) grab(current, arrow, spanOf(current) ? partOf(event) : "all");
+        else {
+          const target = arrowTarget(items, current, arrow, byDays);
+          if (target) setSelected(target.key);
+        }
       } else if (event.key === "p") grab(current);
       else if (event.key === "v") setMenu("view");
       else if (event.key === "l" && mode === "plan") startPlanning();
@@ -1119,6 +1124,7 @@ export function Calendar(props: Props) {
         <footer className="cal-hints moving" role="status">
           <strong>{moveText}</strong>
           <span className="cal-space" />
+          {key(move.first ? "Move the days" : byDays ? "Move a day or a week" : "Move", "←", "↑", "↓", "→")}
           {move.first && key("Last day", "⇧←", "⇧→")}
           {move.first && key("First day", `${alt}⇧←`, `${alt}⇧→`)}
           <button type="button" onClick={() => void save()}><kbd>Enter</kbd> Save</button>
@@ -1150,10 +1156,8 @@ export function Calendar(props: Props) {
         </footer>
       ) : (
         <footer className="cal-hints">
-          {key("Select", "j", "k")}
-          {current && !fixedReason(current) && (spanOf(current)
-            ? <>{key("Move the days", "←", "→")}{key("Last day", "⇧←", "⇧→")}</>
-            : key(current.kind === "repeat" ? "Move date" : byDays ? "Move a day or a week" : "Move", "←", "↑", "↓", "→"))}
+          {key("Select", "←", "↑", "↓", "→")}
+          {current && !fixedReason(current) && key(current.kind === "repeat" ? "Pick up the date" : "Pick up", "p")}
           {current && key("Open", "Enter")}
           {current?.kind === "task" && key(current.task.completed ? "Reopen" : "Complete", "c")}
           {current?.kind === "repeat" && key("Complete date", "c")}
