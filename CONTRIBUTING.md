@@ -38,6 +38,10 @@ A card moves forward when its pull request does, so keep the board in step: **In
 
 A pull request for a roadmap item says `Refs #123`, not `Closes #123`, which would close the issue when the code reaches `main`, before anyone can use it. The maintainer's own items use the **Roadmap item** form.
 
+### When the OpenTodo API is in the way
+
+If an idea needs an endpoint that is missing or awkward, open an issue on the [OpenTodo repository](https://github.com/OpenTodoApp/OpenTodo) and say it comes from Buddy; its maintainer asked for this. Share only what the request needs, never account, server, or task data. If an idea keeps coming up for both Buddy and OpenTodo itself, the maintainer and the owner talk before either builds it, so the work is not duplicated. Say so on the roadmap issue.
+
 ## Local development
 
 You need Node.js 24 (the version CI uses), the Rust toolchain named in `rust-toolchain.toml`, and the [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your system.
