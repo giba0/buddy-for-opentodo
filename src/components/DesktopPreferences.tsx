@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { forgetAccountChoices } from "./signOut";
 import { useEffect, useState } from "react";
 import { Choice } from "./Choice";
 import { showWhatsNew } from "./WhatsNew";
@@ -53,13 +54,25 @@ const shortcutCommands: Record<ShortcutTarget, string> = {
   "show-main": "set_show_main_shortcut",
 };
 
-export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () => void }) {
+export function DesktopPreferences({ onChangeAccount, onSignedOut }: { onChangeAccount: () => void; onSignedOut: () => void }) {
   const modifierHint = navigator.platform.includes("Mac") ? "Command, Control, or Option" : "Control or Alt";
   const [shortcuts, setShortcuts] = useState<ShortcutMap>({ "quick-add": "Loading…", "show-main": "Loading…" });
   const [account, setAccount] = useState<AccountStatus | null>(null);
   const [recording, setRecording] = useState<ShortcutTarget | null>(null);
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+
+  const signOut = () => {
+    setSaving(true);
+    void invoke("sign_out")
+      .then(() => {
+        forgetAccountChoices(localStorage);
+        onSignedOut();
+      })
+      .catch((error) => setMessage(typeof error === "string" ? error : "Could not sign out."))
+      .finally(() => setSaving(false));
+  };
   // Null until the saved choice is known.
   const [showCompleted, setShowCompleted] = useState<boolean | null>(null);
 
@@ -298,11 +311,20 @@ export function DesktopPreferences({ onChangeAccount }: { onChangeAccount: () =>
             <h2 id="account-title">OpenTodo account</h2>
             <p>{account ? account.serverOrigin : "No account is connected."}</p>
             {account && <span className="account-scope">API access: {account.scope}</span>}
+            {leaving && <p role="alert">Remove this account and its token from this computer? The token stays valid until you revoke it in OpenTodo.</p>}
           </div>
-          <div className="settings-actions">
-            <button type="button" onClick={() => void invoke("open_configured_pwa")}>Open OpenTodo</button>
-            <button type="button" onClick={onChangeAccount}>{account ? "Change account" : "Connect account"}</button>
-          </div>
+          {leaving ? (
+            <div className="settings-actions">
+              <button type="button" className="settings-danger" disabled={saving} onClick={signOut}>Sign out</button>
+              <button type="button" disabled={saving} onClick={() => setLeaving(false)}>Cancel</button>
+            </div>
+          ) : (
+            <div className="settings-actions">
+              <button type="button" onClick={() => void invoke("open_configured_pwa")}>Open OpenTodo</button>
+              <button type="button" onClick={onChangeAccount}>{account ? "Change account" : "Connect account"}</button>
+              {account && <button type="button" onClick={() => setLeaving(true)}>Sign out…</button>}
+            </div>
+          )}
         </section>
 
         {renderShortcut("quick-add", "Quick Add shortcut", "Open the floating task capture palette from any app. The OpenTodo server parses the task as you type.")}

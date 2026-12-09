@@ -38,6 +38,22 @@ static TRASHED: Mutex<Option<(String, String)>> = Mutex::new(None);
 /// The account, note, and task of the last note turned into a task here.
 static CONVERTED: Mutex<Option<(String, String, String)>> = Mutex::new(None);
 
+/// Forgets everything kept about notes, after signing out.
+pub fn forget() {
+    if let Ok(mut shown) = SHOWN.lock() {
+        *shown = None;
+    }
+    if let Ok(mut listed) = LISTED.lock() {
+        *listed = None;
+    }
+    if let Ok(mut trashed) = TRASHED.lock() {
+        *trashed = None;
+    }
+    if let Ok(mut converted) = CONVERTED.lock() {
+        *converted = None;
+    }
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Row {

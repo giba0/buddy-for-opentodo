@@ -969,6 +969,10 @@ export function QuickAddPalette() {
               pinned={pinned}
               onTogglePin={() => changePin(!pinned)}
               onChangeAccount={() => goPage("account")}
+              onSignedOut={() => {
+                void checkAccount(true);
+                goPage("account");
+              }}
               onGo={(to) => (to === "settings" ? undefined : openPlanner(to))}
               onConnected={() => {
                 void checkAccount(true);
