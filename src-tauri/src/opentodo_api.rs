@@ -166,6 +166,20 @@ pub async fn write_occurrence(
     Ok(task)
 }
 
+/// The public health answer of the server; no token is sent.
+pub async fn server_health(server_origin: &str) -> Result<Value, String> {
+    // Nothing secret is sent, so there is nothing to redact: a value that cannot
+    // appear in a message stands in for the token.
+    const NO_TOKEN: &str = "\u{0}none\u{0}";
+    let (health, _) = send_json_with_limit(
+        shared_client(server_origin)?.get(endpoint(server_origin, "/health")?),
+        NO_TOKEN,
+        64 * 1024,
+    )
+    .await?;
+    Ok(health)
+}
+
 /// The account's time format from `GET /api/v1/me`.
 pub async fn time_format(server_origin: &str, token: &str) -> Result<&'static str, String> {
     let client = shared_client(server_origin)?;

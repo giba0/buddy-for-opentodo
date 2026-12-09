@@ -62,6 +62,18 @@ export function DesktopPreferences({ onChangeAccount, onSignedOut }: { onChangeA
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  /** What the server's health answer said; null while it is being asked. */
+  const [server, setServer] = useState<{ status: string | null; version: string | null; milliseconds: number } | "unreachable" | null>(null);
+  const checkServer = () => {
+    setServer(null);
+    invoke<{ status: string | null; version: string | null; milliseconds: number }>("server_status")
+      .then(setServer)
+      .catch(() => setServer("unreachable"));
+  };
+  const connected = account !== null;
+  useEffect(() => {
+    if (connected) checkServer();
+  }, [connected]);
 
   const signOut = () => {
     setSaving(true);
@@ -311,6 +323,15 @@ export function DesktopPreferences({ onChangeAccount, onSignedOut }: { onChangeA
             <h2 id="account-title">OpenTodo account</h2>
             <p>{account ? account.serverOrigin : "No account is connected."}</p>
             {account && <span className="account-scope">API access: {account.scope}</span>}
+            {account && (
+              <p className="account-server" role="status">
+                {server === null ? "Checking the server…"
+                  : server === "unreachable" ? "The server did not answer."
+                    : `Server ${server.status === "ok" || server.status === null ? "answers" : `says: ${server.status}`}${server.version ? ` · OpenTodo ${server.version.replace(/^v/, "")}` : ""} · ${server.milliseconds} ms`}
+                {" "}
+                <button type="button" className="account-check" onClick={checkServer}>Check again</button>
+              </p>
+            )}
             {leaving && <p role="alert">Remove this account and its token from this computer? The token stays valid until you revoke it in OpenTodo.</p>}
           </div>
           {leaving ? (

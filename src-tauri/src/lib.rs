@@ -19,6 +19,7 @@ mod planner_window;
 mod pointer;
 mod reminders;
 mod search;
+mod server_status;
 mod subtasks;
 mod task_comments;
 mod task_reminders;
@@ -546,6 +547,7 @@ pub fn run() {
             task_comments::add_comment,
             task_comments::edit_comment,
             task_comments::delete_comment,
+            server_status::server_status,
             subtasks::subtasks,
             subtasks::add_subtask,
             task_view::delete_task,
