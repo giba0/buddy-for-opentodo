@@ -274,6 +274,10 @@ Completing a task also completes its open subtasks, as OpenTodo does by default,
 
 A reminder that follows the date moves with it. If the task has no date, it is listed as **Needs a date**. Reminders for a place are set on your phone and only shown here.
 
-Comments and repetition rules stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
+### Comments
+
+**Comments** shows the thread of the task. Write in the box and press **⌘ Enter** (or **Comment**) to add one. **Reply** answers a comment (one level). **Edit** and **Delete** appear on your own comments only. Other people appear as *A teammate*, because OpenTodo sends only an account number with each comment. Mentions and reactions are not offered yet.
+
+Repetition rules stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
 
 If a description changed on the server while you were editing, the companion does not overwrite it silently.
