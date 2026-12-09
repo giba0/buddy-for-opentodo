@@ -131,8 +131,21 @@ pub async fn complete_with_parent(origin: &str, token: &str, parent: &str) -> us
     let Ok(list) = opentodo_api::list_tasks(origin, token).await else {
         return 0;
     };
+    let open = open_under(&list, parent);
+    // An account that keeps open subtasks leaves them alone; asked only when
+    // there are some, so the common case costs no request.
+    if !open.is_empty()
+        && opentodo_api::keeps_open_subtasks(origin, token)
+            .await
+            .unwrap_or(false)
+    {
+        if let Ok(mut completed) = COMPLETED_WITH.lock() {
+            *completed = None;
+        }
+        return 0;
+    }
     let mut done = Vec::new();
-    for id in open_under(&list, parent) {
+    for id in open {
         if opentodo_api::set_task_completed(origin, token, &id, true)
             .await
             .is_ok()

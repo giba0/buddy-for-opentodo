@@ -166,6 +166,23 @@ pub async fn write_occurrence(
     Ok(task)
 }
 
+/// Whether the account keeps the open subtasks of a task that is completed,
+/// from `GET /api/v1/me`. A server that does not send the field completes them.
+pub async fn keeps_open_subtasks(server_origin: &str, token: &str) -> Result<bool, String> {
+    let (me, _) = send_json(
+        shared_client(server_origin)?
+            .get(endpoint(server_origin, "/me")?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(keeps_open_subtasks_of(&me))
+}
+
+fn keeps_open_subtasks_of(me: &Value) -> bool {
+    me.get("keep_open_subtasks") == Some(&Value::Bool(true))
+}
+
 /// The public health answer of the server; no token is sent.
 pub async fn server_health(server_origin: &str) -> Result<Value, String> {
     // Nothing secret is sent, so there is nothing to redact: a value that cannot
@@ -460,6 +477,106 @@ pub async fn history(
     )
     .await?;
     Ok(history)
+}
+
+/// The live time entries of a task, newest first.
+pub async fn task_time_entries(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+) -> Result<Value, String> {
+    if !valid_path_id(task_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    let (entries, _) = send_json_with_limit(
+        shared_client(server_origin)?
+            .get(endpoint(
+                server_origin,
+                &format!("/tasks/{task_id}/time-entries"),
+            )?)
+            .bearer_auth(token),
+        token,
+        MAX_TASK_LIST_BYTES,
+    )
+    .await?;
+    Ok(entries)
+}
+
+/// Changes the times or the note of a time entry.
+pub async fn patch_time_entry(
+    server_origin: &str,
+    token: &str,
+    entry_id: &str,
+    fields: &Value,
+) -> Result<(), String> {
+    if !valid_path_id(entry_id) {
+        return Err("The time entry identifier is invalid.".into());
+    }
+    send_json(
+        shared_client(server_origin)?
+            .patch(endpoint(
+                server_origin,
+                &format!("/time-entries/{entry_id}"),
+            )?)
+            .bearer_auth(token)
+            .json(fields),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
+/// Deletes a time entry.
+pub async fn delete_time_entry(
+    server_origin: &str,
+    token: &str,
+    entry_id: &str,
+) -> Result<(), String> {
+    if !valid_path_id(entry_id) {
+        return Err("The time entry identifier is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .delete(endpoint(
+            server_origin,
+            &format!("/time-entries/{entry_id}"),
+        )?)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    let body = read_response_with_limit(response, MAX_RESPONSE_BYTES).await?;
+    Err(describe_api_error(status, &body, token))
+}
+
+/// Logs a closed time entry, with an optional note.
+pub async fn log_time_entry(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+    started_at: i64,
+    ended_at: i64,
+    note: Option<&str>,
+) -> Result<(), String> {
+    if !valid_path_id(task_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    let mut body = json!({ "taskId": task_id, "startedAt": started_at, "endedAt": ended_at });
+    if let Some(note) = note {
+        body["note"] = Value::String(note.to_owned());
+    }
+    send_json(
+        shared_client(server_origin)?
+            .post(endpoint(server_origin, "/time-entries")?)
+            .bearer_auth(token)
+            .json(&body),
+        token,
+    )
+    .await?;
+    Ok(())
 }
 
 pub async fn patch_reminder(
@@ -1989,6 +2106,18 @@ fn value_as_i64(value: &Value) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_whether_the_account_keeps_open_subtasks() {
+        assert!(super::keeps_open_subtasks_of(
+            &json!({ "keep_open_subtasks": true })
+        ));
+        assert!(!super::keeps_open_subtasks_of(
+            &json!({ "keep_open_subtasks": false })
+        ));
+        // An older server sends nothing, and completes them.
+        assert!(!super::keeps_open_subtasks_of(&json!({ "user": {} })));
+    }
+
     use serde_json::json;
 
     use super::{

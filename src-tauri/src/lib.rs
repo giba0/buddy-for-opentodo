@@ -26,6 +26,7 @@ mod task_history;
 mod task_reminders;
 mod task_view;
 mod time_format;
+mod time_log;
 mod timer;
 mod tray_panel;
 mod tray_tasks;
@@ -188,6 +189,7 @@ fn sign_out(
     search::clear(&app);
     planner::release(&app);
     notes::forget();
+    time_log::forget();
     task_comments::forget();
     subtasks::forget();
     task_view::forget_deleted();
@@ -544,6 +546,10 @@ pub fn run() {
             manage::manage_list,
             task_view::move_task,
             task_view::unplan_task,
+            time_log::time_entries,
+            time_log::edit_time_entry,
+            time_log::delete_time_entry,
+            time_log::restore_time_entry,
             task_comments::task_comments,
             task_comments::add_comment,
             task_comments::edit_comment,
