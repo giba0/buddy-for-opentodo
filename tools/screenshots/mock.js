@@ -57,7 +57,7 @@ const planner = {
 const task = {
   id: "d", title: "Plan the sprint", descriptionEditable: true, bodyVersion: "1", completed: false,
   description: "## Agenda\n\n- Review what shipped\n- Choose the **next** goals\n- Assign owners\n\nNotes live right here, in Markdown.",
-  due: `${day(0)} 09:00`, deadline: day(10), priority: 2, projectId: "p1", labelIds: ["l1", "l2"], recurrence: null, subtask: false,
+  due: `${day(0)} 09:00`, deadline: day(10), priority: 2, projectId: "p1", labelIds: ["l1", "l2"], recurrence: null, subtask: false, assigneeId: null,
 };
 const trayRow = ({ id, title, priority, date, time, recurring, project, projectColor }) => ({ id, title, priority, date, time, recurring, project, projectColor });
 const chips = (line) => [["due", "friday 10:00"], ["project", "#Work"], ["label", "@team"], ["priority", "p2"]]
@@ -184,7 +184,7 @@ const take = (id) => lists().forEach((list) => { const at = list.findIndex((entr
 const taskFor = (id) => {
   const found = find(id);
   if (!found || id === task.id) return structuredClone(task);
-  return { ...task, id, title: found.title, recurrence: found.recurrence ?? null, description: "", due: found.due, deadline: found.deadline, priority: found.priority, projectId: found.project === "Home" ? "p2" : found.project ? "p1" : null, labelIds: [] };
+  return { ...task, id, title: found.title, recurrence: found.recurrence ?? null, assigneeId: found.assigneeId ?? null, description: "", due: found.due, deadline: found.deadline, priority: found.priority, projectId: found.project === "Home" ? "p2" : found.project ? "p1" : null, labelIds: [] };
 };
 const complete = (id, completed) => {
   const found = find(id);
@@ -198,6 +198,7 @@ const update = (id, change) => {
     if (!found || id === task.id) task.recurrence = rule;
     else found.recurrence = rule;
   }
+  if (change?.field === "assignee") { if (!found || id === task.id) task.assigneeId = change.id; else found.assigneeId = change.id; }
   if (found && change?.field === "priority") found.priority = change.value;
   if (found && change?.field === "project") {
     const project = suggestions.projects.find((entry) => entry.id === change.id);
@@ -264,6 +265,7 @@ window.__TAURI_INTERNALS__ = {
       case "linked_notes": return [{ id: "n2", title: "Meeting: landing page" }];
       case "reach_task": return null;
       case "peek_note": return { title: "Thursday", text: "## Calls\n- [x] Printer: proofs on Monday\n- [ ] Send the **final** file\n- Ask about paper\n\nSecond page of notes\nA seventh line\nAn eighth line" };
+      case "task_people": return [{ id: "me", name: "Gil", you: true }, { id: "amy", name: "Amy Lee", you: false }, { id: "raj", name: "Raj Patel", you: false }];
       case "note_to_task": case "undo_note_to_task": case "file_note": case "rename_note": case "trash_note": case "restore_note": return null;
       case "add_note": return "n1";
       case "read_note": return { ...demoNotes().find((note) => note.id === args.noteId), ...written.get(args.noteId), version: "1:demo", locked: null };
