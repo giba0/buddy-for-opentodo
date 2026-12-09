@@ -1088,6 +1088,40 @@ fn safe_content_type(content_type: &str) -> &str {
     }
 }
 
+/// Creates a task under another, in the same project. The server checks the pair.
+pub async fn create_subtask(
+    server_origin: &str,
+    token: &str,
+    parent_id: &str,
+    project_id: Option<&str>,
+    title: &str,
+    idempotency_key: &str,
+) -> Result<String, String> {
+    validate_idempotency_key(idempotency_key)?;
+    if !valid_path_id(parent_id) || project_id.is_some_and(|id| !valid_path_id(id)) {
+        return Err("The task identifier is invalid.".into());
+    }
+    let mut body = json!({ "title": title, "parent_id": parent_id });
+    if let Some(project) = project_id {
+        body["project_id"] = json!(project);
+    }
+    let (created, _) = send_json(
+        shared_client(server_origin)?
+            .post(endpoint(server_origin, "/tasks")?)
+            .bearer_auth(token)
+            .header("Idempotency-Key", idempotency_key)
+            .json(&body),
+        token,
+    )
+    .await?;
+    created
+        .get("id")
+        .and_then(Value::as_str)
+        .filter(|id| valid_path_id(id))
+        .map(str::to_owned)
+        .ok_or_else(|| "OpenTodo created the subtask but returned an invalid task ID.".into())
+}
+
 pub async fn create_note(
     server_origin: &str,
     token: &str,

@@ -101,12 +101,17 @@ type Toast = {
   reopen?: string;
   /** A task given its first date, to take it away again. */
   unplan?: PlanRow;
+  /** A task in the Trash, to bring back. */
+  trashed?: string;
   failed?: boolean;
 };
 /** A written change of place or length, as undoing it needs. */
 type Placement = { first?: Change["first"]; range?: Change["range"]; row: PlanRow; from: Place; to: Place; length?: { from: number | null; to: number | null } };
 type Written = { due: string | null };
 type DateResult = { applied: boolean; record: { id: string; due: string | null } | null; seriesDue: string | null; progress: string | null };
+
+/** What was moved to the Trash, a task with its subtasks. */
+const trashedText = (count: number) => (count > 1 ? `Task and ${count - 1} ${count === 2 ? "subtask" : "subtasks"} moved to the Trash.` : "Task moved to the Trash.");
 
 const STALE = "This task had changed elsewhere. Nothing was written.";
 
@@ -242,7 +247,8 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<Toast | null>(null);
-  const [opened, setOpened] = useState<{ id: string; start?: TaskMenu | "title" } | null>(null);
+  /** `from` is the task a subtask was opened from, to go back to. */
+  const [opened, setOpened] = useState<{ id: string; start?: TaskMenu | "title"; from?: string } | null>(null);
   const [dating, setDating] = useState<{ id: string; top: number; left: number; deadline: boolean } | null>(null);
   const [help, setHelp] = useState(false);
   const chord = useGoChord();
@@ -416,14 +422,20 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   }, [load]);
 
   const setCompleted = (row: PlanRow, completed: boolean) => void act(row.id, async () => {
-    const change = await invoke<{ applied: boolean; task: { completed: boolean; due: string | null }; progress: string | null }>(
+    const change = await invoke<{ applied: boolean; task: { completed: boolean; due: string | null }; progress: string | null; subtasks: number }>(
       "set_task_completed", { taskId: row.id, completed, expectedDue: row.due });
     if (!change.applied) return { text: "This task had changed elsewhere. Nothing was written." };
     if (!completed) return { text: "Task reopened." };
     if (change.progress) return { text: `Checked in: ${change.progress}.` };
     if (!change.task.completed) return { text: `Done. Next: ${change.task.due ? dueTimeText(change.task.due) : "no date"}. A series cannot be moved back.` };
-    return { text: "Task completed.", undo: { ...row, due: change.task.due, completed: true } };
+    const text = change.subtasks > 0 ? `Task and ${change.subtasks} ${change.subtasks === 1 ? "subtask" : "subtasks"} completed.` : "Task completed.";
+    return { text, undo: { ...row, due: change.task.due, completed: true } };
   }, "Could not update the task.");
+
+  const trashTask = (id: string) => void act(id, async () => {
+    const { count } = await invoke<{ count: number }>("delete_task", { taskId: id });
+    return { text: trashedText(count), trashed: id };
+  }, "Could not delete the task.");
 
   const toggleTimer = (row: PlanRow) => timersOff && data?.timer?.taskId !== row.id ? setToast({ text: "Time tracking is off in this workspace." }) : void act(row.id, async () => {
     const running = data?.timer?.taskId !== row.id;
@@ -578,7 +590,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   };
 
   const closeTask = useCallback(() => {
-    setOpened(null);
+    setOpened((current) => (current?.from ? { id: current.from } : null));
     void load();
   }, [load]);
 
@@ -667,7 +679,15 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   const addTask = () => onQuickAdd(list && data ? listToken(data.suggestions, list) : undefined);
 
   const undo = () => {
-    const { undo: row, back, reopen, unplan, filed } = toast ?? {};
+    const { undo: row, back, reopen, unplan, filed, trashed } = toast ?? {};
+    if (trashed) {
+      setToast(null);
+      void act(trashed, async () => {
+        await invoke("restore_task", { taskId: trashed });
+        return { text: "Task restored." };
+      }, "Could not restore the task.");
+      return;
+    }
     if (filed) {
       setToast(null);
       void act(filed.row.id, async () => {
@@ -721,6 +741,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
     } else if (event.key === "L") setOpened({ id: row.id, start: "label" });
     else if (event.key === "m") setOpened({ id: row.id, start: "project" });
     else if (event.key === "F2") setOpened({ id: row.id, start: "title" });
+    else if (event.key === "Delete" || event.key === "Backspace") trashTask(row.id);
     else return false;
     return true;
   };
@@ -760,7 +781,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
         else if (key === "r") void load(true);
         // Undo in a text field is the field's own.
         else if (key === "z" && isTyping(event.target)) return;
-        else if (key === "z" && (toast?.undo || toast?.back || toast?.reopen || toast?.unplan || toast?.filed)) undo();
+        else if (key === "z" && (toast?.undo || toast?.back || toast?.reopen || toast?.unplan || toast?.filed || toast?.trashed)) undo();
         else return;
       // Alt with Shift and an arrow changes the first day of a task on the calendar.
       } else if ((event.altKey && !(mode && event.shiftKey && event.key.startsWith("Arrow"))) || isTyping(event.target)) return;
@@ -1289,6 +1310,12 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
               }}
               onDismiss={onClose}
               onChanged={() => undefined}
+              onOpenSubtask={(id) => setOpened({ id, from: opened.id })}
+              onDeleted={(id, count) => {
+                closeTask();
+                setToast({ text: trashedText(count), trashed: id });
+                void load();
+              }}
               onOpenInWeb={openInWeb}
             />
           </section>
@@ -1307,7 +1334,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
       {toast && (
         <div className="tray-toast planner-toast" role="status" data-failed={toast.failed || undefined}>
           <span>{toast.text}</span>
-          {(toast.undo || toast.back || toast.reopen || toast.unplan || toast.filed) && <button type="button" onClick={undo}>Undo <kbd>{MOD_KEY}Z</kbd></button>}
+          {(toast.undo || toast.back || toast.reopen || toast.unplan || toast.filed || toast.trashed) && <button type="button" onClick={undo}>Undo <kbd>{MOD_KEY}Z</kbd></button>}
         </div>
       )}
     </div>

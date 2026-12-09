@@ -460,6 +460,7 @@ async fn reopen(app: &AppHandle, task_id: &str) -> Result<ActionResult, String> 
     }
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     opentodo_api::set_task_completed(&account.server_origin, &token, task_id, false).await?;
+    crate::subtasks::reopen_with_parent(&account.server_origin, &token, task_id).await;
     wake(app);
     Ok(ActionResult {
         message: Some("Task reopened.".into()),

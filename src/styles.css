@@ -391,8 +391,8 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .tray-check[data-priority="4"]::before { border-color: var(--check-edge); background: var(--surface); }
 .tray-check svg { grid-area: 1 / 1; z-index: 1; width: 15px; height: 15px; color: var(--hue); stroke-width: 2.4; opacity: 0; }
 .tray-check:hover:not(:disabled) svg { opacity: 1; }
-.tray-row[data-done] .tray-check::before { background: var(--hue); border-color: var(--hue); }
-.tray-row[data-done] .tray-check svg { color: #fff; opacity: 1; }
+.tray-row[data-done] .tray-check::before, .subtask-row[data-done] .tray-check::before { background: var(--hue); border-color: var(--hue); }
+.tray-row[data-done] .tray-check svg, .subtask-row[data-done] .tray-check svg { color: #fff; opacity: 1; }
 .tray-check:disabled { opacity: 1; }
 .tray-task { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 2px; padding: 8px 10px 8px 2px; border: 0; background: transparent; text-align: left; }
 .tray-title { display: -webkit-box; overflow: hidden; font-size: 13px; line-height: 18px; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -1180,6 +1180,20 @@ html.flat-cards :is(.capture-root > .capture-card, .floating-page, .tray-card, .
 .slash-menu .link-option .command-tile { width: 15px; height: 15px; background: none; color: var(--muted); }
 
 /* The notes that link to a task. */
+.task-subtasks { padding: 8px 8px 8px; border-top: 1px solid var(--border); }
+.task-subtasks h3 { display: flex; justify-content: space-between; margin: 0 0 2px; padding: 0 10px; color: var(--muted); font-size: 11px; font-weight: 650; }
+.task-subtasks h3 span { font-weight: 500; }
+.subtask-row { display: flex; align-items: center; min-height: 32px; padding: 0 2px; border-radius: 7px; }
+.subtask-row:hover { background: var(--sunken); }
+.subtask-row .tray-check { flex-basis: 30px; width: 30px; height: 30px; margin-top: 0; }
+.subtask-title { min-width: 0; flex: 1; padding: 0 6px; overflow: hidden; border: 0; background: none; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+button.subtask-title { cursor: pointer; }
+.subtask-row[data-done] .subtask-title { color: var(--faint); text-decoration: line-through; }
+.subtask-more { margin: 2px 10px; color: var(--muted); font-size: 11.5px; }
+.subtask-add { box-sizing: border-box; width: 100%; height: 32px; margin-top: 2px; padding: 0 10px 0 36px; border: 0; border-radius: 7px; background: none; color: var(--text); font: inherit; font-size: 12.5px; }
+.subtask-add::placeholder { color: var(--muted); }
+.subtask-add:hover { background: var(--sunken); }
+.subtask-add:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--surface); }
 .task-reminders { position: relative; padding: 8px 8px 8px; border-top: 1px solid var(--border); }
 .task-reminders h3 { display: flex; justify-content: space-between; margin: 0 0 2px; padding: 0 10px; color: var(--muted); font-size: 11px; font-weight: 650; }
 .task-reminders h3 span { font-weight: 500; }

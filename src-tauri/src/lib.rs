@@ -19,6 +19,7 @@ mod planner_window;
 mod pointer;
 mod reminders;
 mod search;
+mod subtasks;
 mod task_reminders;
 mod task_view;
 mod time_format;
@@ -184,6 +185,8 @@ fn sign_out(
     search::clear(&app);
     planner::release(&app);
     notes::forget();
+    subtasks::forget();
+    task_view::forget_deleted();
     task_reminders::forget();
     name_cache::forget();
     habit_board::forget();
@@ -537,6 +540,10 @@ pub fn run() {
             manage::manage_list,
             task_view::move_task,
             task_view::unplan_task,
+            subtasks::subtasks,
+            subtasks::add_subtask,
+            task_view::delete_task,
+            task_view::restore_task,
             task_reminders::task_reminders,
             task_reminders::add_reminder,
             task_reminders::change_reminder,

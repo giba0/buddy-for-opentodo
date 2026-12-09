@@ -49,6 +49,7 @@ Both can be changed in Settings.
 | `j` / `k` or **↓ ↑** | Move |
 | **Enter** | Open the task |
 | `c` | Complete or reopen |
+| **⌫** | Move to the Trash, with its subtasks (**⌘ Z** undoes) |
 | `1`–`4` | Priority |
 | `s` | Schedule (do date) |
 | `d` | Deadline |
@@ -97,6 +98,7 @@ The same task keys work, plus:
 | Keys | Action |
 | --- | --- |
 | `+` | Add a deadline or a link |
+| `a` | Add a subtask |
 | **F2** | Edit the title |
 | **Enter** | Edit the description |
 | **⌘ Enter** | Save the text |
@@ -126,6 +128,7 @@ Type to filter, or write a date such as `next fri`. Arrows move, **Enter** choos
 | `j` / `k` or **↓ ↑** | Move |
 | **Enter** | Open the task |
 | `c` or **⌘ D** | Complete |
+| **⌘ ⌫** | Move to the Trash, with its subtasks |
 | `y` or **⌘ T** | Start or stop the timer |
 | `q` or **⌘ N** | Add a task |
 | **⌘ ,** | Settings |

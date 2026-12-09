@@ -116,7 +116,7 @@ export function plannerShortcuts(mod: string): ShortcutSection[] {
   return [
     {
       name: "Tasks in the list",
-      keys: [["j / k", "Move down and up"], ["Enter", "Open the task"], ...TASK_KEYS, ["F2", "Edit the title"], ["+", "In Anytime, show all of a project or fewer"]],
+      keys: [["j / k", "Move down and up"], ["Enter", "Open the task"], ["⌫", "Move to the Trash, with its subtasks"], ...TASK_KEYS, ["F2", "Edit the title"], ["+", "In Anytime, show all of a project or fewer"]],
     },
     {
       name: "Habits",
@@ -153,9 +153,9 @@ export function calendarShortcuts(mod: string): ShortcutSection[] {
   ];
 }
 
-export function taskShortcuts(mod: string): ShortcutSection[] {
+export function taskShortcuts(mod: string, deletable = false): ShortcutSection[] {
   return [
-    { name: "This task", keys: [...TASK_KEYS, ["+", "Add a deadline or link"]] },
+    { name: "This task", keys: [...TASK_KEYS, ["+", "Add a deadline or link"], ["a", "Add a subtask"], ...(deletable ? [[`${mod} ⌫`, "Move to the Trash, with its subtasks"] as [string, string]] : [])] },
     {
       name: "Text",
       keys: [["F2", "Edit the title"], ["Enter", "Edit the description"], ["Esc", "Leave the field, then go back"], [`${mod} Enter`, "Save"], [`${mod} O`, "Open in OpenTodo"]],
