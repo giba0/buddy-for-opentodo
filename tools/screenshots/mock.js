@@ -291,6 +291,10 @@ window.__TAURI_INTERNALS__ = {
         { at: Date.now() - 600e3, who: "You", lines: ["Due: 2026-12-09 → 2026-12-10 09:00"] },
         { at: Date.now() - 7200e3, who: "A teammate", lines: ["Priority: 4 → 1", "Description changed"] },
         { at: Date.now() - 86400e3, who: "An assistant", lines: ["Completed"] }] };
+      case "time_entries": return { minutes: 105, entries: [
+        { id: "t1", startedAt: Date.now() - 3 * 3600e3, endedAt: Date.now() - 2 * 3600e3, note: "Compared costs" },
+        { id: "t2", startedAt: Date.now() - 30 * 3600e3, endedAt: Date.now() - 29.25 * 3600e3, note: null }] };
+      case "edit_time_entry": case "delete_time_entry": case "restore_time_entry": return null;
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
       case "get_planner_window": return false;
       case "whats_new_due": return scene === "whatsnew";
