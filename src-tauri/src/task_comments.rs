@@ -14,8 +14,13 @@ const MAX_SHOWN: usize = 200;
 /// A comment's text is bounded before it is sent.
 const MAX_BODY: usize = 10_000;
 
-/// The server, task, and the comments of this user last listed.
-static LISTED: Mutex<Option<(String, String, Vec<String>)>> = Mutex::new(None);
+/// The server, task, the comments of this user last listed, and every comment listed.
+static LISTED: Mutex<Option<Listing>> = Mutex::new(None);
+
+type Listing = (String, String, Vec<String>, Vec<String>);
+
+/// The reactions OpenTodo offers, with the picture each is shown as.
+const REACTIONS: [&str; 6] = ["thumbs_up", "heart", "check", "eyes", "party", "question"];
 
 /// Forgets the listing, after signing out.
 pub fn forget() {
@@ -36,6 +41,42 @@ pub struct Comment {
     /// Unix milliseconds.
     created_at: Option<i64>,
     edited: bool,
+    /// The reactions that someone chose, in the server's order.
+    reactions: Vec<Reaction>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Reaction {
+    name: &'static str,
+    count: usize,
+    /// This account chose it.
+    mine: bool,
+}
+
+/// The reactions of a comment that at least one account chose.
+fn reactions(comment: &Value, user_id: &str) -> Vec<Reaction> {
+    let map = comment.get("reactions");
+    let own: Vec<&str> = comment
+        .get("my_reactions")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    REACTIONS
+        .iter()
+        .filter_map(|name| {
+            let chosen = map
+                .and_then(|map| map.get(*name))
+                .and_then(Value::as_array)?;
+            let mine = own.contains(name) || chosen.iter().any(|id| id.as_str() == Some(user_id));
+            (!chosen.is_empty()).then_some(Reaction {
+                name,
+                count: chosen.len(),
+                mine,
+            })
+        })
+        .collect()
 }
 
 fn parse(list: &Value, user_id: &str) -> Vec<Comment> {
@@ -57,6 +98,7 @@ fn parse(list: &Value, user_id: &str) -> Vec<Comment> {
                 mine: text("author_id") == Some(user_id),
                 created_at: comment.get("created_at").and_then(Value::as_i64),
                 edited: comment.get("edited_at").is_some_and(|at| !at.is_null()),
+                reactions: reactions(comment, user_id),
             })
         })
         .take(MAX_SHOWN)
@@ -75,13 +117,44 @@ fn clean(body: &str) -> Result<String, String> {
     Ok(body.to_owned())
 }
 
+/// Anyone who can read the task may react to any comment listed.
+fn require_shown(origin: &str, task_id: &str, comment_id: &str) -> Result<(), String> {
+    let shown = LISTED
+        .lock()
+        .map_err(|_| "Could not read the comments.")?
+        .as_ref()
+        .is_some_and(|(server, task, _, all)| {
+            server == origin && task == task_id && all.iter().any(|id| id == comment_id)
+        });
+    if shown {
+        Ok(())
+    } else {
+        Err("Reload the task to react to this comment.".into())
+    }
+}
+
+/// The reactions to send: known names, once each.
+fn clean_reactions(names: &[String]) -> Result<Vec<&'static str>, String> {
+    let mut chosen = Vec::new();
+    for name in names {
+        let known = REACTIONS
+            .iter()
+            .find(|known| **known == name.as_str())
+            .ok_or("This reaction is not offered.")?;
+        if !chosen.contains(known) {
+            chosen.push(*known);
+        }
+    }
+    Ok(chosen)
+}
+
 fn require_listed(origin: &str, task_id: &str, comment_id: &str) -> Result<(), String> {
     let listed = LISTED
         .lock()
         .map_err(|_| "Could not read the comments.")?
         .as_ref()
-        .is_some_and(|(server, task, ids)| {
-            server == origin && task == task_id && ids.iter().any(|id| id == comment_id)
+        .is_some_and(|(server, task, mine, _)| {
+            server == origin && task == task_id && mine.iter().any(|id| id == comment_id)
         });
     if listed {
         Ok(())
@@ -109,6 +182,7 @@ pub async fn task_comments(
             .filter(|comment| comment.mine)
             .map(|comment| comment.id.clone())
             .collect(),
+        found.iter().map(|comment| comment.id.clone()).collect(),
     ));
     Ok(found)
 }
@@ -163,6 +237,23 @@ pub async fn edit_comment(
     .await
 }
 
+/// Replaces the reactions of this account on a comment.
+#[tauri::command]
+pub async fn set_reactions(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    task_id: String,
+    comment_id: String,
+    reactions: Vec<String>,
+) -> Result<(), String> {
+    task_view::require_open(&window, &state, &task_id)?;
+    let account = state.require_active_account()?;
+    require_shown(&account.server_origin, &task_id, &comment_id)?;
+    let chosen = clean_reactions(&reactions)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    opentodo_api::put_comment_reactions(&account.server_origin, &token, &comment_id, &chosen).await
+}
+
 #[tauri::command]
 pub async fn delete_comment(
     window: WebviewWindow,
@@ -181,7 +272,7 @@ pub async fn delete_comment(
 mod tests {
     use serde_json::json;
 
-    use super::{clean, parse};
+    use super::{clean, clean_reactions, parse};
 
     #[test]
     fn lists_live_comments_in_thread_order_and_marks_mine() {
@@ -197,6 +288,23 @@ mod tests {
         assert!(found[0].mine && !found[1].mine);
         assert_eq!(found[1].parent_id.as_deref(), Some("a"));
         assert!(found[1].edited && !found[0].edited);
+    }
+
+    #[test]
+    fn reads_reactions_and_checks_the_names_to_send() {
+        let list = json!({ "comments": [ { "id": "a", "author_id": "bob", "body": "Hi",
+            "reactions": { "heart": ["me", "bob"], "eyes": [], "party": ["bob"] },
+            "my_reactions": ["heart"] } ] });
+        let found = parse(&list, "me");
+        let names: Vec<_> = found[0]
+            .reactions
+            .iter()
+            .map(|r| (r.name, r.count, r.mine))
+            .collect();
+        assert_eq!(names, [("heart", 2, true), ("party", 1, false)]);
+        let chosen = clean_reactions(&["heart".into(), "heart".into(), "eyes".into()]).unwrap();
+        assert_eq!(chosen, ["heart", "eyes"]);
+        assert!(clean_reactions(&["thumbsdown".into()]).is_err());
     }
 
     #[test]

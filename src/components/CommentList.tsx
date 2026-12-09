@@ -2,7 +2,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
 import { instantText } from "./timeFormat";
 
-type Comment = { id: string; parentId: string | null; body: string; mine: boolean; createdAt: number | null; edited: boolean };
+type Reaction = { name: string; count: number; mine: boolean };
+type Comment = { id: string; parentId: string | null; body: string; mine: boolean; createdAt: number | null; edited: boolean; reactions: Reaction[] };
+
+/** The six reactions OpenTodo offers. */
+const PICTURES: [string, string, string][] = [
+  ["thumbs_up", "👍", "Thumbs up"],
+  ["heart", "❤️", "Heart"],
+  ["check", "✅", "Done"],
+  ["eyes", "👀", "Looking"],
+  ["party", "🎉", "Celebrate"],
+  ["question", "❓", "Question"],
+];
 
 /** "Dec 9, 16:36", for display. */
 function when(ms: number | null): string {
@@ -25,6 +36,8 @@ export function CommentList({ taskId, onProblem }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
+  /** The comment whose six reactions are shown to pick from. */
+  const [picking, setPicking] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -68,6 +81,16 @@ export function CommentList({ taskId, onProblem }: Props) {
       await invoke("edit_comment", { taskId, commentId: comment.id, body: draft });
     }, "Could not change the comment.");
     if (saved) { setEditing(null); setDraft(""); }
+  };
+
+  /** Adds or takes away one of this account's reactions, keeping the others. */
+  const react = (comment: Comment, name: string) => {
+    const mine = comment.reactions.filter((reaction) => reaction.mine).map((reaction) => reaction.name);
+    const next = mine.includes(name) ? mine.filter((item) => item !== name) : [...mine, name];
+    setPicking(null);
+    void run(async () => {
+      await invoke("set_reactions", { taskId, commentId: comment.id, reactions: next });
+    }, "Could not save the reaction.");
   };
 
   const remove = (comment: Comment) => void run(async () => {
@@ -116,6 +139,28 @@ export function CommentList({ taskId, onProblem }: Props) {
             </>
           ) : (
             <p className="comment-body">{comment.body}</p>
+          )}
+          {editing !== comment.id && (
+            <div className="comment-reactions">
+              {comment.reactions.map((reaction) => (
+                <button
+                  type="button"
+                  key={reaction.name}
+                  className="comment-reaction"
+                  data-mine={reaction.mine || undefined}
+                  aria-pressed={reaction.mine}
+                  aria-label={`${PICTURES.find(([name]) => name === reaction.name)?.[2] ?? reaction.name}, ${reaction.count}`}
+                  disabled={busy}
+                  onClick={() => react(comment, reaction.name)}
+                >
+                  {PICTURES.find(([name]) => name === reaction.name)?.[1]} {reaction.count}
+                </button>
+              ))}
+              <button type="button" className="comment-reaction" aria-label="Add a reaction" aria-expanded={picking === comment.id} disabled={busy} onClick={() => setPicking(picking === comment.id ? null : comment.id)}>＋</button>
+              {picking === comment.id && PICTURES.map(([name, picture, label]) => (
+                <button type="button" key={name} className="comment-reaction" title={label} aria-label={label} onClick={() => react(comment, name)}>{picture}</button>
+              ))}
+            </div>
           )}
           {editing !== comment.id && (
             <div className="comment-actions">
