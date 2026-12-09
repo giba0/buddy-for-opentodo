@@ -258,6 +258,8 @@ Press **Enter** on a task.
 
 You can change the title, description, do date and time, priority, labels, project, and deadline; add files and links; start or stop its timer; and complete or reopen it. **⌘ O** opens it in OpenTodo.
 
-Subtasks, comments, reminders, repetition rules, and deletion stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
+**⌘ ⌫** (or **Delete** in the footer) moves the task to the OpenTodo Trash, with its subtasks. In a list, select it and press **⌫**. Both offer **Undo** (**⌘ Z**) for a few seconds, which brings the task and its subtasks back. After that, restore it from the Trash in OpenTodo. Quick Add's task screen does not offer this.
+
+Subtasks, comments, reminders, and repetition rules stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
 
 If a description changed on the server while you were editing, the companion does not overwrite it silently.

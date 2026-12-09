@@ -28,6 +28,8 @@ type TaskViewProps = {
   onUnsaved: (unsaved: boolean) => void;
   onBack: () => void;
   onChanged: () => void;
+  /** Offers Delete; the caller shows the Undo, so Quick Add leaves it out. */
+  onDeleted?: (taskId: string, count: number) => void;
   onOpenInWeb: (taskId: string) => void;
   onDismiss: () => void;
   /** In the Planner's own window, which has the system's close button. */
@@ -40,7 +42,7 @@ function problem(reason: unknown, fallback: string): string {
   return typeof reason === "string" ? reason : fallback;
 }
 
-export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTogglePin, onUnsaved, onBack, onChanged, onOpenInWeb, onDismiss, windowed = false }: TaskViewProps) {
+export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTogglePin, onUnsaved, onBack, onChanged, onDeleted, onOpenInWeb, onDismiss, windowed = false }: TaskViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
@@ -188,6 +190,14 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
     if (await saveText()) then();
   }, [saveText]);
 
+  const trash = useCallback(() => {
+    if (!onDeleted) return;
+    void leave(() => void enqueue(async () => {
+      const { count } = await invoke<{ count: number }>("delete_task", { taskId });
+      onDeleted(taskId, count);
+    }, "Could not delete the task."));
+  }, [enqueue, leave, onDeleted, taskId]);
+
   const toggleCompleted = useCallback(() => void enqueue(async () => {
     const task = draftRef.current?.task;
     if (!task) return;
@@ -300,13 +310,14 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
       else if (command && key === "d") toggleCompleted();
       else if (command && key === "t") toggleTimer();
       else if (command && key === "o") void leave(() => onOpenInWeb(taskId));
+      else if (command && onDeleted && (event.key === "Backspace" || event.key === "Delete")) trash();
       else return;
       event.preventDefault();
       event.stopImmediatePropagation();
     };
     window.addEventListener("keydown", handleKeyDown, true);
     return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [closeMenu, edit, help, leave, menu, onBack, onOpenInWeb, openMenu, saveText, taskId, toggleCompleted, toggleTimer]);
+  }, [closeMenu, edit, help, leave, menu, onBack, onDeleted, onOpenInWeb, openMenu, saveText, trash, taskId, toggleCompleted, toggleTimer]);
 
   useLayoutEffect(() => {
     const title = titleRef.current;
@@ -423,11 +434,16 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
         <button className="note-footer-button" type="button" onClick={() => void leave(() => onOpenInWeb(taskId))}>
           Open in OpenTodo <kbd>{MOD_KEY}O</kbd>
         </button>
+        {onDeleted && (
+          <button className="note-footer-button" type="button" disabled={!task || pending > 0} onClick={trash}>
+            Delete <kbd>{MOD_KEY}⌫</kbd>
+          </button>
+        )}
         <span className="capture-spacer" />
         <AttachmentControls disabled={!task} pinned={pinned} onTogglePin={onTogglePin} onFiles={addFiles} />
         <button type="button" className="note-footer-button" onClick={() => setHelp(true)}>Keys <kbd>?</kbd></button>
       </footer>
-      {help && <ShortcutSheet sections={taskShortcuts(MOD_KEY)} onClose={() => setHelp(false)} />}
+      {help && <ShortcutSheet sections={taskShortcuts(MOD_KEY, Boolean(onDeleted))} onClose={() => setHelp(false)} />}
     </div>
   );
 }
