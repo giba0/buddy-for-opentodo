@@ -3,10 +3,13 @@ import { pulled, type Point } from "./dragModel";
 import { edgeScroll } from "./dropTarget";
 
 /** A task being dragged, and the section under the pointer: its id, or "none". */
-export type SectionDrag = { id: string; over: string | null };
+export type SectionDrag = { id: string; over: string | null; near: Near | null };
+
+/** The task under the pointer, and whether the pointer is in its lower half. */
+export type Near = { id: string; after: boolean };
 
 /** Pointer-event drag of a task onto an element holding `data-section`. The write is the caller's. Escape cancels. */
-export function useSectionDrag(onDrop: (id: string, section: string) => void) {
+export function useSectionDrag(onDrop: (id: string, section: string | null, near: Near | null) => void) {
   const [drag, setDrag] = useState<SectionDrag | null>(null);
   const press = useRef<{ id: string; at: Point; pointer: number } | null>(null);
   // A drag ends in a click on the same button; that click must not open the task.
@@ -14,6 +17,13 @@ export function useSectionDrag(onDrop: (id: string, section: string) => void) {
   const active = useRef(false);
 
   const sectionAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-section]")?.dataset.section ?? null;
+
+  const nearAt = (x: number, y: number): Near | null => {
+    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-row]");
+    if (!row?.dataset.row) return null;
+    const { top, height } = row.getBoundingClientRect();
+    return { id: row.dataset.row, after: y > top + height / 2 };
+  };
 
   const finish = () => {
     press.current = null;
@@ -50,15 +60,17 @@ export function useSectionDrag(onDrop: (id: string, section: string) => void) {
       if (!active.current && !pulled(held.at, { x: event.clientX, y: event.clientY })) return;
       active.current = true;
       edgeScroll(event.currentTarget.closest<HTMLElement>(".planner-main"), event.clientY);
-      setDrag({ id: held.id, over: sectionAt(event.clientX, event.clientY) });
+      setDrag({ id: held.id, over: sectionAt(event.clientX, event.clientY), near: nearAt(event.clientX, event.clientY) });
     },
     onPointerUp: (event: PointerEvent<HTMLElement>) => {
       const held = press.current;
       if (!held || held.pointer !== event.pointerId) return;
-      const section = active.current ? sectionAt(event.clientX, event.clientY) : null;
-      swallow.current = active.current;
+      const moved = active.current;
+      const section = moved ? sectionAt(event.clientX, event.clientY) : null;
+      const near = moved ? nearAt(event.clientX, event.clientY) : null;
+      swallow.current = moved;
       finish();
-      if (section) onDrop(held.id, section);
+      if (section || near) onDrop(held.id, section, near);
     },
     onPointerCancel: finish,
     onClickCapture: (event: { stopPropagation: () => void; preventDefault: () => void }) => {

@@ -23,6 +23,7 @@ import { Habits, type HabitsHandle } from "./Habits";
 import { Notes, type NotesHandle } from "./Notes";
 import { SectionPicker } from "./SectionPicker";
 import { useSectionDrag } from "./useSectionDrag";
+import { slotForStep, slotNear, type Slot, type Step } from "./reorderModel";
 import { editList, newLabel, newProject, newSection, renameSection, type ListForm as Form } from "./manageModel";
 import { isFavourite, listToken, pathText, readSidebar, subProjects, toggleFavourite, writeSidebar, type Finding, type ListCounts, type ListRef, type SidebarChoices } from "./sidebarModel";
 import { formatDay, type TaskMenu } from "./TaskProperties";
@@ -93,6 +94,8 @@ type Group = {
 };
 
 type Toast = {
+  /** A task put in another place of its list, and where it was. */
+  placed?: { id: string; from: number; to: number };
   /** A task moved to another section, and where it was. */
   filed?: { row: PlanRow; back: string | null };
   text: string;
@@ -381,9 +384,17 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   // Where a task of this list can be filed: a project's sections, or the Inbox's.
   const sections = view === "inbox" || (view === "list" && list?.kind === "project") ? groups.filter((group) => group.section) : [];
   const sectionChoices = sections.length === 0 ? [] : [{ id: null, name: "No section" }, ...sections.map((group) => ({ id: group.key, name: group.name }))];
-  const sectionDrag = useSectionDrag((id, section) => {
-    const row = groups.flatMap((group) => group.rows).find((item) => item.id === id);
-    if (row) fileUnder(row, section === "none" ? null : section);
+  // Lists OpenTodo keeps in a manual order: the Inbox, projects, labels, and Anytime.
+  const reorderable = view === "inbox" || view === "list" || view === "anytime";
+  const sectionDrag = useSectionDrag((id, section, near) => {
+    const group = groups.find((entry) => entry.rows.some((item) => item.id === id));
+    const row = group?.rows.find((item) => item.id === id);
+    if (!group || !row) return;
+    // Over a task of its own group is a new place; over another section is a new section.
+    if (reorderable && near && group.rows.some((item) => item.id === near.id) && (section === null || section === group.key)) {
+      const slot = slotNear(group.rows, id, near.id, near.after);
+      if (slot) place(id, slot);
+    } else if (section) fileUnder(row, section === "none" ? null : section);
   });
   const shown = readList(data, asked);
   useEffect(() => {
@@ -460,6 +471,25 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
       await invoke("update_task", { taskId: row.id, edit });
       return { text: deadline ? "Deadline saved." : "Date saved." };
     }, "Could not change the date.");
+  };
+
+  const place = (id: string, slot: Slot) => {
+    void act(id, async () => {
+      const result = await invoke<{ from: number; to: number }>("place_task", { taskId: id, previous: slot.previous, next: slot.next });
+      return { text: "Moved.", placed: { id, ...result } };
+    }, "Could not move the task.");
+  };
+
+  const reorder = (id: string, step: Step): boolean => {
+    const group = groups.find((entry) => entry.rows.some((item) => item.id === id));
+    if (!group || busy.has(id)) return true;
+    if (!reorderable) {
+      setToast({ text: "This list is ordered by date. Open the Inbox, a project, or a label to reorder." });
+      return true;
+    }
+    const slot = slotForStep(group.rows, id, step);
+    if (slot) place(id, slot);
+    return true;
   };
 
   const fileUnder = (row: PlanRow, section: string | null) => {
@@ -680,13 +710,21 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   const addTask = () => onQuickAdd(list && data ? listToken(data.suggestions, list) : undefined);
 
   const undo = () => {
-    const { undo: row, back, reopen, unplan, filed, trashed } = toast ?? {};
+    const { undo: row, back, reopen, unplan, filed, trashed, placed } = toast ?? {};
     if (trashed) {
       setToast(null);
       void act(trashed, async () => {
         await invoke("restore_task", { taskId: trashed });
         return { text: "Task restored." };
       }, "Could not restore the task.");
+      return;
+    }
+    if (placed) {
+      setToast(null);
+      void act(placed.id, async () => {
+        const applied = await invoke<boolean>("restore_position", { taskId: placed.id, expected: placed.to, position: placed.from });
+        return { text: applied ? "Moved back." : "This task had changed elsewhere. Nothing was written." };
+      }, "Could not move the task back.");
       return;
     }
     if (filed) {
@@ -782,9 +820,11 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
         else if (key === "r") void load(true);
         // Undo in a text field is the field's own.
         else if (key === "z" && isTyping(event.target)) return;
-        else if (key === "z" && (toast?.undo || toast?.back || toast?.reopen || toast?.unplan || toast?.filed || toast?.trashed)) undo();
+        else if (key === "z" && (toast?.undo || toast?.back || toast?.reopen || toast?.unplan || toast?.filed || toast?.trashed || toast?.placed)) undo();
         else return;
       // Alt with Shift and an arrow changes the first day of a task on the calendar.
+      } else if (event.altKey && !mode && !isTyping(event.target) && (event.key === "ArrowUp" || event.key === "ArrowDown") && row) {
+        reorder(row.id, event.key === "ArrowUp" ? (event.shiftKey ? "top" : "up") : (event.shiftKey ? "bottom" : "down"));
       } else if ((event.altKey && !(mode && event.shiftKey && event.key.startsWith("Arrow"))) || isTyping(event.target)) return;
       // A move in progress takes every key, "g" included.
       else if (calendar?.moving()) calendar.handle(event);
@@ -883,7 +923,8 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   } as React.CSSProperties;
 
   const renderRow = (row: PlanRow) => {
-    const draggable = sectionChoices.length > 1 && !busy.has(row.id);
+    const draggable = (sectionChoices.length > 1 || reorderable) && !busy.has(row.id);
+    const near = sectionDrag.drag?.near?.id === row.id && sectionDrag.drag.id !== row.id ? sectionDrag.drag.near : null;
     const late = !row.completed && data !== null && row.date !== null && row.date < data.today;
     const timed = data?.timer?.taskId === row.id;
     const dueDay = row.due?.slice(0, 10) ?? null;
@@ -892,6 +933,9 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
         key={row.id}
         id={`plan-${row.id}`}
         className="plan-row"
+        data-row={row.id}
+        data-drop-before={(near && !near.after) || undefined}
+        data-drop-after={near?.after || undefined}
         data-selected={row.id === selected || undefined}
         style={row.depth ? { "--depth": Math.min(row.depth, 4) } as React.CSSProperties : undefined}
         data-nested={row.depth ? true : undefined}
@@ -1337,7 +1381,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
       {toast && (
         <div className="tray-toast planner-toast" role="status" data-failed={toast.failed || undefined}>
           <span>{toast.text}</span>
-          {(toast.undo || toast.back || toast.reopen || toast.unplan || toast.filed || toast.trashed) && <button type="button" onClick={undo}>Undo <kbd>{MOD_KEY}Z</kbd></button>}
+          {(toast.undo || toast.back || toast.reopen || toast.unplan || toast.filed || toast.trashed || toast.placed) && <button type="button" onClick={undo}>Undo <kbd>{MOD_KEY}Z</kbd></button>}
         </div>
       )}
     </div>

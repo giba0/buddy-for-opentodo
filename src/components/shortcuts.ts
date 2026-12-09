@@ -109,6 +109,7 @@ const TASK_KEYS: ShortcutSection["keys"] = [
   ["⇧ L", "Labels"],
   ["m", "Move to a project"],
   ["⇧ M", "Move to a section, in a project or the Inbox"],
+  ["Alt ↑ ↓", "Move the task up or down its list; with Shift, to the top or bottom (Option on a Mac)"],
   ["y", "Start or stop the timer"],
 ];
 

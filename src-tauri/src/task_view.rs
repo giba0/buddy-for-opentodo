@@ -751,6 +751,107 @@ pub async fn file_task(
     Ok(true)
 }
 
+/// The sort position between two neighbours, the way OpenTodo's own app moves a task: the number
+/// midway between them, one past the last at the end, one before the first at the top.
+fn midway(previous: Option<f64>, next: Option<f64>) -> Result<f64, String> {
+    const STALE: &str = "The list changed elsewhere. Refresh the Planner and try again.";
+    let position = match (previous, next) {
+        (Some(before), Some(after)) if before < after => (before + after) / 2.0,
+        (Some(_), Some(_)) | (None, None) => return Err(STALE.into()),
+        (Some(before), None) => before + 1.0,
+        (None, Some(after)) => after - 1.0,
+    };
+    let between = previous.is_none_or(|before| position > before)
+        && next.is_none_or(|after| position < after);
+    if position.is_finite() && between {
+        Ok(position)
+    } else {
+        Err(STALE.into())
+    }
+}
+
+fn position_of(task: &Value) -> Option<f64> {
+    task.get("position")
+        .and_then(Value::as_f64)
+        .filter(|position| position.is_finite())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Placed {
+    /// Where the task sat, so Undo can put it back.
+    from: f64,
+    to: f64,
+}
+
+/// Puts a task between two neighbours of its list. The window names the neighbours; their positions
+/// are read here, never taken from the window. Only `position` is written.
+#[tauri::command]
+pub async fn place_task(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    task_id: String,
+    previous: Option<String>,
+    next: Option<String>,
+) -> Result<Placed, String> {
+    let mut neighbours = [None, None];
+    for (slot, id) in neighbours.iter_mut().zip([&previous, &next]) {
+        if let Some(id) = id {
+            if id == &task_id {
+                return Err("A task cannot go next to itself.".into());
+            }
+            let fetched = fetch(&window, &state, id).await?;
+            *slot = Some(
+                position_of(&fetched.raw)
+                    .ok_or_else(|| "This list cannot be reordered here.".to_string())?,
+            );
+        }
+    }
+    let fetched = fetch(&window, &state, &task_id).await?;
+    let from = position_of(&fetched.raw).ok_or("This task cannot be reordered here.")?;
+    let to = midway(neighbours[0], neighbours[1])?;
+    let response = opentodo_api::patch_task(
+        &fetched.account.server_origin,
+        &fetched.token,
+        &task_id,
+        &serde_json::json!({ "position": to }),
+        None,
+    )
+    .await?;
+    updated(&app, &response)?;
+    Ok(Placed { from, to })
+}
+
+/// Undo of `place_task`: writes the old position back, only while the task is still where it was put.
+#[tauri::command]
+pub async fn restore_position(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    task_id: String,
+    expected: f64,
+    position: f64,
+) -> Result<bool, String> {
+    if !expected.is_finite() || !position.is_finite() {
+        return Err("That position is not valid.".into());
+    }
+    let fetched = fetch(&window, &state, &task_id).await?;
+    if position_of(&fetched.raw) != Some(expected) {
+        return Ok(false);
+    }
+    let response = opentodo_api::patch_task(
+        &fetched.account.server_origin,
+        &fetched.token,
+        &task_id,
+        &serde_json::json!({ "position": position }),
+        None,
+    )
+    .await?;
+    updated(&app, &response)?;
+    Ok(true)
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum DateAction {
@@ -942,6 +1043,23 @@ pub async fn set_task_completed(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_task_goes_midway_between_its_neighbours() {
+        assert_eq!(super::midway(Some(1.0), Some(3.0)), Ok(2.0));
+        assert_eq!(super::midway(Some(5.0), None), Ok(6.0));
+        assert_eq!(super::midway(None, Some(5.0)), Ok(4.0));
+    }
+
+    #[test]
+    fn neighbours_that_changed_or_have_no_room_write_nothing() {
+        assert!(super::midway(None, None).is_err());
+        assert!(super::midway(Some(3.0), Some(1.0)).is_err());
+        assert!(super::midway(Some(2.0), Some(2.0)).is_err());
+        let close = 1.0_f64;
+        assert!(super::midway(Some(close), Some(f64::from_bits(close.to_bits() + 1))).is_err());
+        assert!(super::midway(Some(f64::NAN), Some(2.0)).is_err());
+    }
+
     #[test]
     fn deleting_takes_subtasks_and_leaves_deleted_ones() {
         let tasks = json!({ "tasks": [
