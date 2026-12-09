@@ -6,6 +6,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Changed
 
+- Lists show how many of a task's subtasks are done (for example `1/3`) next to its title.
 - In the calendar, the arrows now only **choose** a task or event, as they do in a list; **p** picks the selected task up, and then they move it. **Enter** saves, **Esc** puts it down, and **Enter** on a task that is not picked up opens it. **Shift** and **Alt** with an arrow still change the days of a task that spans several.
 - The Planner's sidebar follows the web's order: Inbox, Today, Upcoming, Calendar, Anytime, then Habits and Notes.
 

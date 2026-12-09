@@ -2,7 +2,10 @@
 //! the calendar. What it shows is read when the page asks, held only in memory, sent to that window
 //! alone, and released when it is dismissed.
 
-use std::{collections::HashSet, sync::Mutex};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::Mutex,
+};
 
 use chrono::{DateTime, Local, NaiveDate};
 use serde::Serialize;
@@ -50,10 +53,49 @@ pub struct Row {
     estimate: Option<u64>,
     /// The section it is filed under.
     section: Option<String>,
+    /// Its direct subtasks: how many are done, and how many there are.
+    subtasks: Option<Progress>,
     #[serde(skip)]
     pub position: f64,
     #[serde(skip)]
     completed_at: i64,
+}
+
+/// How many of a task's direct subtasks are done.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub struct Progress {
+    done: usize,
+    total: usize,
+}
+
+/// The progress of every task that has subtasks, from the whole list. A deleted
+/// subtask counts nowhere, and a subtask's own subtasks count toward it.
+pub fn child_counts(tasks: &[Value]) -> HashMap<String, Progress> {
+    let mut counts: HashMap<String, Progress> = HashMap::new();
+    for task in tasks {
+        let Some(parent) = task.get("parent_id").and_then(Value::as_str) else {
+            continue;
+        };
+        if task.get("deleted_at").is_some_and(|at| !at.is_null()) {
+            continue;
+        }
+        let entry = counts
+            .entry(parent.to_owned())
+            .or_insert(Progress { done: 0, total: 0 });
+        entry.total += 1;
+        if task.get("completed_at").is_some_and(|at| !at.is_null()) {
+            entry.done += 1;
+        }
+    }
+    counts
+}
+
+impl Row {
+    /// Notes how far along its subtasks are.
+    pub fn counted(mut self, counts: &HashMap<String, Progress>) -> Self {
+        self.subtasks = counts.get(&self.id).copied();
+        self
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -169,6 +211,7 @@ pub fn row(task: &Value, suggestions: &opentodo_api::CaptureSuggestions) -> Opti
         section: text("section_id")
             .filter(|id| !id.is_empty())
             .map(str::to_owned),
+        subtasks: None,
         has_description: text("description").is_some_and(|text| !text.trim().is_empty()),
         completed: present("completed_at"),
         project: project.map(|project| project.name.clone()),
@@ -230,12 +273,13 @@ fn plan(
         .and_then(Value::as_array)
         .ok_or("The OpenTodo server returned an invalid task list.")?;
     let today_text = today.format("%Y-%m-%d").to_string();
+    let counts = child_counts(tasks);
     let mut sections = Sections::default();
     for task in tasks {
         if !is_mine(task, user_id) {
             continue;
         }
-        let Some(row) = row(task, suggestions) else {
+        let Some(row) = row(task, suggestions).map(|row| row.counted(&counts)) else {
             continue;
         };
         if row.completed {
@@ -499,6 +543,21 @@ pub async fn planner_load(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn counts_direct_subtasks_and_skips_deleted_ones() {
+        let tasks = vec![
+            json!({ "id": "p" }),
+            json!({ "id": "a", "parent_id": "p", "completed_at": 5 }),
+            json!({ "id": "b", "parent_id": "p" }),
+            json!({ "id": "gone", "parent_id": "p", "deleted_at": 9 }),
+            json!({ "id": "deep", "parent_id": "b", "completed_at": 7 }),
+        ];
+        let counts = super::child_counts(&tasks);
+        assert_eq!(counts["p"], super::Progress { done: 1, total: 2 });
+        assert_eq!(counts["b"], super::Progress { done: 1, total: 1 });
+        assert!(!counts.contains_key("a"));
+    }
+
     use chrono::NaiveDate;
     use serde_json::json;
 

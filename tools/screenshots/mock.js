@@ -36,8 +36,8 @@ const planner = {
     row("b", "Water the plants", -1, { ...home, recurring: true, priority: 2, estimate: 15 }),
   ],
   dueToday: [
-    row("d", "Plan the sprint", 0, { ...work, time: "09:00", priority: 2, estimate: 45, labels: [{ name: "meeting", color: "#f59e0b" }, { name: "team", color: "#10b981" }] }),
-    row("e", "Review the release notes", 0, { ...work, priority: 3, deadline: day(10) }),
+    row("d", "Plan the sprint", 0, { ...work, time: "09:00", priority: 2, estimate: 45, subtasks: { done: 1, total: 3 }, labels: [{ name: "meeting", color: "#f59e0b" }, { name: "team", color: "#10b981" }] }),
+    row("e", "Review the release notes", 0, { ...work, priority: 3, deadline: day(10), subtasks: { done: 4, total: 4 } }),
     row("c", "Book the train tickets", 0, { ...home, time: "17:30", estimate: 30 }),
   ],
   done: [row("f", "Reply to the vendor", 0, { ...work, completed: true })],
