@@ -40,7 +40,7 @@ A pull request for a roadmap item says `Refs #123`, not `Closes #123`, which wou
 
 ### When the OpenTodo API is in the way
 
-If an idea needs an endpoint that is missing or awkward, open an issue on the [OpenTodo repository](https://github.com/OpenTodoApp/OpenTodo) and say it comes from Buddy; its maintainer asked for this. Share only what the request needs, never account, server, or task data. If an idea keeps coming up for both Buddy and OpenTodo itself, the maintainer and the owner talk before either builds it, so the work is not duplicated. Say so on the roadmap issue.
+If an idea needs an endpoint that is missing or awkward, open an issue on the [OpenTodo repository](https://github.com/OpenTodoApp/OpenTodo) and say it comes from Buddy; its maintainer asked for this. Share only what the request needs, never account, server, or task data. If an idea keeps coming up for both Buddy and OpenTodo itself, the maintainer and the owner talk before either builds it, so the work is not duplicated. Say so on the roadmap issue. In issues, pull requests, comments, and commit messages, write `OT#123` for issue 123 of the OpenTodo repository; the repository turns it into a link (a custom autolink reference). It does not work inside files such as this one, which need the full link.
 
 ## Local development
 
