@@ -21,6 +21,7 @@ mod reminders;
 mod search;
 mod subtasks;
 mod task_comments;
+mod task_reminders;
 mod task_view;
 mod time_format;
 mod timer;
@@ -188,6 +189,7 @@ fn sign_out(
     task_comments::forget();
     subtasks::forget();
     task_view::forget_deleted();
+    task_reminders::forget();
     name_cache::forget();
     habit_board::forget();
     tray_tasks::wake(&app);
@@ -548,6 +550,10 @@ pub fn run() {
             subtasks::add_subtask,
             task_view::delete_task,
             task_view::restore_task,
+            task_reminders::task_reminders,
+            task_reminders::add_reminder,
+            task_reminders::change_reminder,
+            task_reminders::remove_reminder,
             task_view::file_task,
             habit_board::habit_board,
             habit_board::log_habit_day,

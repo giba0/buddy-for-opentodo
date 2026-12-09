@@ -283,6 +283,52 @@ pub async fn list_reminders(server_origin: &str, token: &str) -> Result<Value, S
     Ok(reminders)
 }
 
+/// Adds a reminder to a task; the server checks its limits.
+pub async fn create_task_reminder(
+    server_origin: &str,
+    token: &str,
+    body: &Value,
+    idempotency_key: &str,
+) -> Result<(), String> {
+    validate_idempotency_key(idempotency_key)?;
+    send_json(
+        shared_client(server_origin)?
+            .post(endpoint(server_origin, "/reminders")?)
+            .bearer_auth(token)
+            .header("Idempotency-Key", idempotency_key)
+            .json(body),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
+/// Removes one of this user's reminders.
+pub async fn delete_reminder(
+    server_origin: &str,
+    token: &str,
+    reminder_id: &str,
+) -> Result<(), String> {
+    if !valid_path_id(reminder_id) {
+        return Err("The reminder identifier is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .delete(endpoint(
+            server_origin,
+            &format!("/reminders/{reminder_id}"),
+        )?)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    let body = read_response_with_limit(response, MAX_RESPONSE_BYTES).await?;
+    Err(describe_api_error(status, &body, token))
+}
+
 /// The comments of a task, in thread order.
 pub async fn list_task_comments(
     server_origin: &str,
