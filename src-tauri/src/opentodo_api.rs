@@ -166,6 +166,23 @@ pub async fn write_occurrence(
     Ok(task)
 }
 
+/// Whether the account keeps the open subtasks of a task that is completed,
+/// from `GET /api/v1/me`. A server that does not send the field completes them.
+pub async fn keeps_open_subtasks(server_origin: &str, token: &str) -> Result<bool, String> {
+    let (me, _) = send_json(
+        shared_client(server_origin)?
+            .get(endpoint(server_origin, "/me")?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(keeps_open_subtasks_of(&me))
+}
+
+fn keeps_open_subtasks_of(me: &Value) -> bool {
+    me.get("keep_open_subtasks") == Some(&Value::Bool(true))
+}
+
 /// The account's time format from `GET /api/v1/me`.
 pub async fn time_format(server_origin: &str, token: &str) -> Result<&'static str, String> {
     let client = shared_client(server_origin)?;
@@ -1975,6 +1992,18 @@ fn value_as_i64(value: &Value) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reads_whether_the_account_keeps_open_subtasks() {
+        assert!(super::keeps_open_subtasks_of(
+            &json!({ "keep_open_subtasks": true })
+        ));
+        assert!(!super::keeps_open_subtasks_of(
+            &json!({ "keep_open_subtasks": false })
+        ));
+        // An older server sends nothing, and completes them.
+        assert!(!super::keeps_open_subtasks_of(&json!({ "user": {} })));
+    }
+
     use serde_json::json;
 
     use super::{
