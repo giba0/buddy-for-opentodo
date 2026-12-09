@@ -277,6 +277,35 @@ export function onePerKey(items: readonly Item[]): Item[] {
   return items.filter((item) => !seen.has(item.key) && Boolean(seen.add(item.key)));
 }
 
+/**
+ * The item an arrow selects, with nothing picked up. Left and right go to the
+ * nearest day that has something, keeping the time of day; up and down go to
+ * the next item, or in Month and Plan to the day a week away.
+ */
+export function arrowTarget(items: readonly Item[], current: Item | undefined, arrow: Arrow, byDays: boolean): Item | undefined {
+  const walk = onePerKey(items);
+  if (!current) return walk[0];
+  const here = Date.parse(`${current.day}T00:00:00Z`) / 86_400_000;
+  const apart = (item: Item) => Date.parse(`${item.day}T00:00:00Z`) / 86_400_000 - here;
+  const others = walk.filter((item) => item.key !== current.key);
+  const sideways = arrow === "ArrowLeft" || arrow === "ArrowRight";
+  if (!sideways && !byDays) {
+    const index = walk.findIndex((item) => item.key === current.key);
+    return walk[Math.max(0, Math.min(index + (arrow === "ArrowDown" ? 1 : -1), walk.length - 1))];
+  }
+  const forward = arrow === "ArrowRight" || arrow === "ArrowDown";
+  const beyond = others.filter((item) => (forward ? apart(item) > 0 : apart(item) < 0));
+  if (beyond.length === 0) return current;
+  // A day away, or the day nearest to a week away.
+  const goal = sideways ? 1 : 7;
+  const day = Math.min(...beyond.map((item) => Math.abs(Math.abs(apart(item)) - goal)));
+  const there = beyond.filter((item) => Math.abs(Math.abs(apart(item)) - goal) === day);
+  const nearest = Math.min(...there.map((item) => Math.abs(apart(item))));
+  const column = there.filter((item) => Math.abs(apart(item)) === nearest);
+  const time = current.start ?? -1;
+  return column.reduce((best, item) => (Math.abs((item.start ?? -1) - time) < Math.abs((best.start ?? -1) - time) ? item : best));
+}
+
 const ORDER = { event: 0, deadline: 1, task: 2, repeat: 3 } as const;
 
 function compare(a: Item, b: Item): number {

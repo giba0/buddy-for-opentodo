@@ -126,11 +126,25 @@ Sub-projects and Inbox sections are made in OpenTodo. With a shared project, Ope
 
 **Week** (`g w`), **Day** (`g d`), [**Month**](#month) (`g m`), [**Quarter**](#quarter) (`g q`), and the [**Plan**](#plan) (`g ⇧C`) show your tasks by their do date. A task with a time is a block as long as its estimate, or 30 minutes with a dashed edge without one; a task with only a date waits in the **Any time** lane. Completed tasks are struck through. Weeks start on Monday unless you choose Sunday, and on a narrow screen **Calendar** opens on the day.
 
-`j` and `k` select, `[` and `]` go back and forward, `t` returns to today, and `q` opens Quick Add with the selected day already on the line. Day and week headers show planned estimates against the length of your day; **Settings** sets that length and whether a week starts on Monday or Sunday.
+The arrows or `j` and `k` choose a task or event, `[` and `]` go back and forward, `t` returns to today, and `q` opens Quick Add with the selected day already on the line. Day and week headers show planned estimates against the length of your day; **Settings** sets that length and whether a week starts on Monday or Sunday.
 
 <img src="images/day.png" alt="Moving a task in the Day calendar, with a preview of its new time" width="860">
 
-To move a task, press the arrows: a quarter of an hour up or down, a day left or right. Nothing is written until **Enter**; **Esc** leaves the task where it was. `u` removes the time and keeps the date, `s` opens the date picker, and **⌘ Z** undoes a move.
+### Choosing and moving a task
+
+Choosing and moving are two steps, so you can look around the calendar without changing anything.
+
+| Keys | What happens |
+| --- | --- |
+| **← →** | Choose the nearest day that has something, at about the same time |
+| **↑ ↓**, `j` `k` | Choose the next or previous item; in Month and Plan, **↑ ↓** go a week |
+| `p` | Pick up the chosen task |
+| **← → ↑ ↓**, once picked up | Move it a day left or right, or a quarter of an hour up or down (a week in Month and Plan) |
+| **Enter** | Save the move. On a task that is not picked up, open it |
+| **Esc** | Put the task down where it was. Nothing is written |
+| **⌘ Z** | Undo a saved move |
+
+`u` removes the time and keeps the date, and `s` opens the date picker.
 
 **⇧ ↑** and **⇧ ↓** make a task shorter or longer by a quarter of an hour, which changes its estimate. It is previewed and saved like a move.
 
@@ -148,7 +162,7 @@ At the foot of the sidebar, **Now** names what is under way today, or **Next** w
 
 The month is shown in whole weeks. A day lists its all-day events, then what has a time, then the other tasks, and folds the rest into **+N more**, which opens the day. From today on, a day shows the planned estimates against the length of your day: red when the tasks pass it, amber when only the meetings do.
 
-The arrows move the selected task a day left or right, or a week up or down, keeping its time; **Enter** saves. `[` and `]` change the month. Lengths are changed in Day or Week.
+The arrows choose a task; once you pick it up with `p`, they move it a day left or right, or a week up or down, keeping its time, and **Enter** saves. `[` and `]` change the month. Lengths are changed in Day or Week.
 
 ### Quarter
 
@@ -174,7 +188,7 @@ A task that [spans days](https://open-todo.app/docs/tasks-that-span-days/) in Op
 
 | Key | Action |
 | --- | --- |
-| **← →**, and **↑ ↓** in Month and Plan | Move all its days, by a day or a week |
+| `p`, then **← →** (and **↑ ↓** in Month and Plan) | Move all its days, by a day or a week |
 | **⇧ ← →** | Move the last day |
 | **⌥ ⇧ ← →** (**Alt ⇧ ← →** on Windows and Linux) | Move the first day |
 
@@ -204,7 +218,7 @@ The coming dates of a repeating task are drawn with a dashed edge, as the server
 | --- | --- |
 | `c` | Complete it |
 | **⇧ K** | Skip it |
-| Arrows, then **Enter** | Move it |
+| `p`, arrows, then **Enter** | Move it |
 
 **⌘ Z** opens a completed or skipped date again, or moves a moved one back. The date then stays as an item of its own on that day, no longer dashed.
 

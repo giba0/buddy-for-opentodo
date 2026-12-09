@@ -69,16 +69,14 @@ Both can be changed in Settings.
 
 | Keys | Action |
 | --- | --- |
-| `j` / `k` | Select tasks and events |
+| **← →** | Select the nearest day that has something, at about the same time |
+| **↑ ↓**, `j` / `k` | Select the previous or next item; in Month and Plan, **↑ ↓** go a week |
 | **Enter** | Open, or save a move |
-| **↑ ↓** | Move the task 15 minutes |
-| **← →** | Move the task a day |
-| **↑ ↓** in Month and Plan | Move the task a week |
+| `p` | Pick up the selected task. Then **↑ ↓** move it 15 minutes, **← →** a day, and **↑ ↓** in Month and Plan a week |
 | **⇧ ↑ ↓** | Shorter or longer by 15 minutes |
 | **⇧ ← →** | Last day of a task over several days |
 | **⌥ ⇧ ← →** · **Alt ⇧ ← →** | Its first day |
-| `p` | Start a move without changing anything yet |
-| **Esc** | Cancel a move or a change of length |
+| **Esc** | Put the task down where it was, or cancel a change of length |
 | **⇧ K** | Skip a date of a repeating task |
 | `u` | Remove the time |
 | `[` / `]` | Previous or next day, week, month, quarter, or Plan page |
