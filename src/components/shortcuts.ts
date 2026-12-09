@@ -155,7 +155,7 @@ export function calendarShortcuts(mod: string): ShortcutSection[] {
 
 export function taskShortcuts(mod: string): ShortcutSection[] {
   return [
-    { name: "This task", keys: [...TASK_KEYS, ["+", "Add a deadline or link"]] },
+    { name: "This task", keys: [...TASK_KEYS, ["+", "Add a deadline or link"], ["a", "Add a subtask"]] },
     {
       name: "Text",
       keys: [["F2", "Edit the title"], ["Enter", "Edit the description"], ["Esc", "Leave the field, then go back"], [`${mod} Enter`, "Save"], [`${mod} O`, "Open in OpenTodo"]],

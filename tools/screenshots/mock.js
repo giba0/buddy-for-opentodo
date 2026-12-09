@@ -268,6 +268,11 @@ window.__TAURI_INTERNALS__ = {
       case "capture_suggestions": return structuredClone(suggestions);
       case "capture_timer": return null;
       case "preview_quick_add": return { title: "Prepare the demo", chips: chips(args.line), fields: {}, unmatched: [] };
+      case "subtasks": return { done: 1, total: 3, items: [
+        { id: "s1", title: "Read the changelog", completed: true, due: null },
+        { id: "s2", title: "Compare every option", completed: false, due: null },
+        { id: "s3", title: "Write the summary for the team", completed: false, due: null }] };
+      case "add_subtask": return { id: "s9", title: args.title, completed: false, due: null };
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
       case "get_planner_window": return false;
       case "whats_new_due": return scene === "whatsnew";

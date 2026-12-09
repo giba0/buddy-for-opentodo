@@ -244,6 +244,12 @@ Press **Enter** on a task.
 
 You can change the title, description, do date and time, priority, labels, project, and deadline; add files and links; start or stop its timer; and complete or reopen it. **⌘ O** opens it in OpenTodo.
 
-Subtasks, comments, reminders, repetition rules, and deletion stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
+### Subtasks
+
+Under the properties, **Subtasks** lists the direct subtasks of the task with how many are done, such as **1 of 3**. Click the circle to complete or reopen one, click its title to open it (**Esc** goes back to the task), and type in **Add a subtask** and press **Enter** to add another; the line stays ready for the next. **a** jumps to that line. A subtask is added in the same project as its task.
+
+Completing a task also completes its open subtasks, as OpenTodo does by default, and the message says how many. **⌘ Z** reopens the task and those subtasks. If you turned off OpenTodo's **Complete subtasks with parent**, Buddy cannot see that setting and still completes them; use **⌘ Z** to put them back.
+
+Comments, reminders, and repetition rules stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
 
 If a description changed on the server while you were editing, the companion does not overwrite it silently.

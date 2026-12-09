@@ -242,7 +242,8 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
   const [toast, setToast] = useState<Toast | null>(null);
-  const [opened, setOpened] = useState<{ id: string; start?: TaskMenu | "title" } | null>(null);
+  /** `from` is the task a subtask was opened from, to go back to. */
+  const [opened, setOpened] = useState<{ id: string; start?: TaskMenu | "title"; from?: string } | null>(null);
   const [dating, setDating] = useState<{ id: string; top: number; left: number; deadline: boolean } | null>(null);
   const [help, setHelp] = useState(false);
   const chord = useGoChord();
@@ -416,13 +417,14 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   }, [load]);
 
   const setCompleted = (row: PlanRow, completed: boolean) => void act(row.id, async () => {
-    const change = await invoke<{ applied: boolean; task: { completed: boolean; due: string | null }; progress: string | null }>(
+    const change = await invoke<{ applied: boolean; task: { completed: boolean; due: string | null }; progress: string | null; subtasks: number }>(
       "set_task_completed", { taskId: row.id, completed, expectedDue: row.due });
     if (!change.applied) return { text: "This task had changed elsewhere. Nothing was written." };
     if (!completed) return { text: "Task reopened." };
     if (change.progress) return { text: `Checked in: ${change.progress}.` };
     if (!change.task.completed) return { text: `Done. Next: ${change.task.due ? dueTimeText(change.task.due) : "no date"}. A series cannot be moved back.` };
-    return { text: "Task completed.", undo: { ...row, due: change.task.due, completed: true } };
+    const text = change.subtasks > 0 ? `Task and ${change.subtasks} ${change.subtasks === 1 ? "subtask" : "subtasks"} completed.` : "Task completed.";
+    return { text, undo: { ...row, due: change.task.due, completed: true } };
   }, "Could not update the task.");
 
   const toggleTimer = (row: PlanRow) => timersOff && data?.timer?.taskId !== row.id ? setToast({ text: "Time tracking is off in this workspace." }) : void act(row.id, async () => {
@@ -578,7 +580,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   };
 
   const closeTask = useCallback(() => {
-    setOpened(null);
+    setOpened((current) => (current?.from ? { id: current.from } : null));
     void load();
   }, [load]);
 
@@ -1289,6 +1291,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
               }}
               onDismiss={onClose}
               onChanged={() => undefined}
+              onOpenSubtask={(id) => setOpened({ id, from: opened.id })}
               onOpenInWeb={openInWeb}
             />
           </section>

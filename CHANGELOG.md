@@ -10,6 +10,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- **Subtasks** on the task screen: see them with their progress, complete, reopen, open, and add one (**a**). Completing a task completes its open subtasks, as OpenTodo does by default, and **Undo** reopens them. ([#73](https://github.com/giba0/buddy-for-opentodo/issues/73))
 - **Sign out** in Settings removes the account and its token from this computer. Connecting another account now also removes the earlier one's token.
 - **Settings** has a **Buy me a coffee** button that opens the author's page in your browser.
 - A note can be created, renamed, given a project and labels, and moved to the Trash (with Undo) on the Notes page, and the list filtered by project or label.

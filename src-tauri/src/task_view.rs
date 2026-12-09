@@ -86,6 +86,8 @@ pub struct CompletionChange {
     task: TaskDetail,
     /// Today's count, when completing added to a habit counted by amount.
     progress: Option<String>,
+    /// Open subtasks completed with the task, or reopened with it.
+    subtasks: usize,
 }
 
 pub fn task_detail(task: &Value) -> Result<TaskDetail, String> {
@@ -716,20 +718,28 @@ pub async fn set_task_completed(
             applied: false,
             task: current,
             progress: None,
+            subtasks: 0,
         });
     }
     let (origin, token) = (&fetched.account.server_origin, &fetched.token);
-    let (response, progress) = if completed {
+    let (response, progress, subtasks) = if completed {
         let done = habits::complete(origin, token, &task_id, &fetched.raw).await?;
-        (done.task, done.progress)
+        (done.task, done.progress, done.subtasks)
     } else {
         let task = opentodo_api::set_task_completed(origin, token, &task_id, false).await?;
-        (task, None)
+        // Reopening a parent reopens the subtasks that were completed with it.
+        crate::subtasks::reopen_with_parent(origin, token, &task_id).await;
+        (task, None, 0)
     };
+    let task = updated(&app, &response)?;
+    if subtasks > 0 {
+        tray_tasks::wake(&app);
+    }
     Ok(CompletionChange {
         applied: true,
-        task: updated(&app, &response)?,
+        task,
         progress,
+        subtasks,
     })
 }
 
