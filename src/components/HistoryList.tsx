@@ -11,8 +11,8 @@ function when(ms: number | null): string {
   return `${day}, ${instantText(ms)}`;
 }
 
-/** What changed in the task, read from the server only when asked for. */
-export function HistoryList({ taskId }: { taskId: string }) {
+/** What changed in a task or a note, read from the server only when asked for. */
+export function HistoryList({ entity = "task", id }: { entity?: "task" | "note"; id: string }) {
   const [history, setHistory] = useState<History | null>(null);
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<"idle" | "loading" | "failed">("idle");
@@ -23,7 +23,7 @@ export function HistoryList({ taskId }: { taskId: string }) {
     if (history) return;
     setState("loading");
     try {
-      setHistory(await invoke<History>("task_history", { taskId }));
+      setHistory(await invoke<History>(entity === "note" ? "note_history" : "task_history", entity === "note" ? { noteId: id } : { taskId: id }));
       setState("idle");
     } catch {
       setState("failed");
