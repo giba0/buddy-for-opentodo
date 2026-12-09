@@ -80,7 +80,9 @@ fn direct(list: &Value, parent: &str) -> Subtasks {
                 id: text(task, "id")?.to_owned(),
                 title: text(task, "title").unwrap_or_default().to_owned(),
                 completed: completed(task),
-                due: task_view::task_detail(task).ok().and_then(|detail| detail.due),
+                due: task_view::task_detail(task)
+                    .ok()
+                    .and_then(|detail| detail.due),
             })
         })
         .take(MAX_SHOWN)
