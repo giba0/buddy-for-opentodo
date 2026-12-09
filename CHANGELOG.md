@@ -29,6 +29,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Fixed
 
+- Completing a task leaves its open subtasks alone when your OpenTodo account is set to keep them, as the web does.
 - Tables are drawn while you edit a note, not only in Preview, with the formatting and links of their cells.
 - A note is no longer reported as changed elsewhere when only its version changed and its text did not.
 
