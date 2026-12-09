@@ -102,6 +102,7 @@ Buddy looks like one app because the same choice looks and behaves the same ever
 | A task's reminders, with a menu to add or change one | `ReminderList` | The task screen |
 | A task's comment thread, with add, reply, edit, and delete | `CommentList` | The task screen |
 | A task's history, opened on request | `HistoryList` | The task screen |
+| A task's time entries, with edit and delete | `TimeLog` | The task screen |
 | Markdown, read or written | `MarkdownEditor`, loaded through `LazyMarkdownEditor` | Notes, descriptions |
 | A choice that writes Markdown | Add it to `COMMANDS` (`markdownCommands.ts`) and `ICONS` (`commandIcons.ts`) and to a group in `formattingLayout.ts`; the bar and the `/` menu follow | Notes |
 | Colours | The tokens in `src/styles.css` (`--surface`, `--border`, `--text`, `--muted`, `--faint`, `--accent`, `--danger`) and `data-hue`, so that dark mode works | Everywhere |

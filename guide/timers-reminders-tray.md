@@ -4,6 +4,8 @@
 
 ## Timers
 
+**Time spent**, at the bottom of a task, is closed until you open it. It lists the time entries of the task, newest first, with their total. **Edit** changes the start, end, or note of a finished entry; **Delete** removes it and **Undo** puts it back for a few seconds. A running timer is shown but changed only by stopping it.
+
 Start one with `y` on a task, with **⌘ T** on a search result, or with `>t` in Quick Add. Stop it with the same key, with `>s`, or from the tray panel. Timers are OpenTodo's own, so they also show in the web app.
 
 The running timer appears beside the tray icon on macOS and in the icon's tooltip on Windows. You can turn that off in Settings.
