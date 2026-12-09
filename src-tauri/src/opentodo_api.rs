@@ -454,6 +454,45 @@ pub async fn delete_comment(
     Err(describe_api_error(status, &body, token))
 }
 
+/// The account's in-app notifications, newest first, with the unread count.
+pub async fn list_notifications(server_origin: &str, token: &str) -> Result<Value, String> {
+    let (notifications, _) = send_json_with_limit(
+        shared_client(server_origin)?
+            .get(endpoint(server_origin, "/notifications")?)
+            .bearer_auth(token),
+        token,
+        MAX_TASK_LIST_BYTES,
+    )
+    .await?;
+    Ok(notifications)
+}
+
+/// Marks one notification read; marking it twice changes nothing.
+pub async fn mark_notification_read(
+    server_origin: &str,
+    token: &str,
+    notification_id: &str,
+) -> Result<(), String> {
+    if !valid_path_id(notification_id) {
+        return Err("The notification identifier is invalid.".into());
+    }
+    let response = shared_client(server_origin)?
+        .post(endpoint(
+            server_origin,
+            &format!("/notifications/{notification_id}/read"),
+        )?)
+        .bearer_auth(token)
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
+    }
+    let body = read_response_with_limit(response, MAX_RESPONSE_BYTES).await?;
+    Err(describe_api_error(status, &body, token))
+}
+
 /// The latest change sets of a task or a note (`collection` is `tasks` or
 /// `notes`), oldest first.
 pub async fn history(

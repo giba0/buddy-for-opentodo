@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - "site/**"
-      - "guide/images/**"
+      - "guide/**"
       - "src-tauri/icons/buddy-app-icon.svg"
       - ".github/workflows/pages.yml"
   workflow_dispatch:

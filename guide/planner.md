@@ -92,6 +92,10 @@ Under it, the week of the chosen day lists its tasks and events: check a task of
 
 A note has a **History** at the bottom, closed until you open it. It reads from OpenTodo only then and lists who changed the note and when, as a task's history does. Only that the text changed is shown, not the text.
 
+## Notifications
+
+The **bell** at the foot of the sidebar shows how many notifications you have not read. Open it to see what OpenTodo told you: a task assigned to you, or a mention in a comment, with the project or the start of the comment. Click one to open its task and mark it read. An invitation to a project is listed but answered in OpenTodo. Buddy reads the list when the Planner opens, when you open the bell, and when you come back to the window after a minute; it keeps nothing.
+
 ## Projects and labels
 
 The sidebar lists your projects, as a tree, and your labels, in the order OpenTodo keeps them. Open one to work on its open tasks with the same keys as the other lists: a project by section, with its sub-projects linked above and deferred and Someday tasks under **Later**; a label by project. `q` starts a task already filed there.
