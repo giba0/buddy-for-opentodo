@@ -284,6 +284,10 @@ window.__TAURI_INTERNALS__ = {
         { id: "c1", parentId: null, body: "Whole or skimmed? Let's decide before Friday.", mine: false, createdAt: Date.now() - 7200e3, edited: false },
         { id: "c2", parentId: "c1", body: "Whole. I will compare the costs tonight.", mine: true, createdAt: Date.now() - 3600e3, edited: true }];
       case "add_comment": case "edit_comment": case "delete_comment": return null;
+      case "task_history": return { more: true, entries: [
+        { at: Date.now() - 600e3, who: "You", lines: ["Due: 2026-12-09 → 2026-12-10 09:00"] },
+        { at: Date.now() - 7200e3, who: "A teammate", lines: ["Priority: 4 → 1", "Description changed"] },
+        { at: Date.now() - 86400e3, who: "An assistant", lines: ["Completed"] }] };
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
       case "get_planner_window": return false;
       case "whats_new_due": return scene === "whatsnew";
