@@ -99,6 +99,7 @@ Buddy looks like one app because the same choice looks and behaves the same ever
 | One of a few settings | `Choice`, never a native `<select>`, which cannot be clicked in the floating panel over a full-screen app | Settings |
 | Close an open menu on Escape or a click elsewhere | `useDismiss` | Notes |
 | A task's subtasks, with a line to add one | `SubtaskList` | The task screen |
+| A task's reminders, with a menu to add or change one | `ReminderList` | The task screen |
 | Markdown, read or written | `MarkdownEditor`, loaded through `LazyMarkdownEditor` | Notes, descriptions |
 | A choice that writes Markdown | Add it to `COMMANDS` (`markdownCommands.ts`) and `ICONS` (`commandIcons.ts`) and to a group in `formattingLayout.ts`; the bar and the `/` menu follow | Notes |
 | Colours | The tokens in `src/styles.css` (`--surface`, `--border`, `--text`, `--muted`, `--faint`, `--accent`, `--danger`) and `data-hue`, so that dark mode works | Everywhere |
