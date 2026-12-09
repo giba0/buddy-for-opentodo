@@ -73,6 +73,11 @@ pub enum TaskEdit {
     Deadline {
         value: Option<String>,
     },
+    /// Words such as "every weekday" for OpenTodo to read into its own rule, or `None`
+    /// to stop repeating.
+    Repeat {
+        value: Option<String>,
+    },
 }
 
 #[derive(Serialize)]
@@ -179,6 +184,42 @@ fn resolve_date(value: &str, parsed_due: Option<&Value>) -> Result<String, Strin
         .ok_or_else(|| "That is not a valid date.".to_owned())
 }
 
+const NOT_A_RULE: &str =
+    "OpenTodo did not read that as a repeat. Try “every weekday” or “every 2 weeks”.";
+const MAX_RULE_CHARS: usize = 500;
+
+/// The fields that make a task repeat, from OpenTodo's reading (`parsed`, the `fields`
+/// of its Quick Add parser) of the words. Buddy never builds a rule itself.
+fn repeat_fields(
+    words: Option<&str>,
+    task: &Value,
+    parsed: Option<&Value>,
+) -> Result<Value, String> {
+    let Some(words) = words else {
+        return Ok(json!({ "recurrence": null }));
+    };
+    if words.trim().is_empty() {
+        return Err(NOT_A_RULE.into());
+    }
+    let rule = parsed
+        .and_then(|fields| fields.get("recurrence"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|rule| !rule.is_empty() && rule.chars().count() <= MAX_RULE_CHARS)
+        .ok_or_else(|| NOT_A_RULE.to_owned())?;
+    let mut fields = json!({ "recurrence": rule });
+    // A rule counts from a day: a task with no do date takes the one OpenTodo read.
+    if !task.get("due").is_some_and(Value::is_object) {
+        if let Some(due) = parsed
+            .and_then(|fields| fields.get("due"))
+            .filter(|due| due.is_object())
+        {
+            fields["due"] = due.clone();
+        }
+    }
+    Ok(fields)
+}
+
 /// The fields to write for an edit, based on the task as it is now.
 /// `parsed_due` is OpenTodo's reading of date words.
 fn edit_fields(edit: &TaskEdit, task: &Value, parsed_due: Option<&Value>) -> Result<Value, String> {
@@ -275,6 +316,8 @@ fn edit_fields(edit: &TaskEdit, task: &Value, parsed_due: Option<&Value>) -> Res
             reschedule(due)
         }
         TaskEdit::DueClear => reschedule(Value::Null),
+        // Written by `repeat_fields`, which needs OpenTodo's reading of the words.
+        TaskEdit::Repeat { .. } => Err("Choose how the task repeats.".into()),
         TaskEdit::Deadline { value } => {
             let date = match value {
                 Some(value) => Some(resolve_date(value, parsed_due)?),
@@ -358,6 +401,15 @@ pub async fn update_task(
     let fetched = fetch(&window, &state, &task_id).await?;
     let origin = &fetched.account.server_origin;
     let mut parsed_due = None;
+    let mut parsed_fields = None;
+    if let TaskEdit::Repeat { value: Some(words) } = &edit {
+        if words.chars().count() > MAX_DUE_WORDS_CHARS {
+            return Err(NOT_A_RULE.into());
+        }
+        let parsed =
+            opentodo_api::parse_quick_add(origin, &fetched.token, &format!("task {words}")).await?;
+        parsed_fields = parsed.get("fields").cloned();
+    }
     let date = match &edit {
         TaskEdit::DueDate { value }
         | TaskEdit::Deadline {
@@ -392,7 +444,12 @@ pub async fn update_task(
         }
         _ => None,
     };
-    let fields = edit_fields(&edit, &fetched.raw, parsed_due.as_ref())?;
+    let fields = match &edit {
+        TaskEdit::Repeat { value } => {
+            repeat_fields(value.as_deref(), &fetched.raw, parsed_fields.as_ref())?
+        }
+        _ => edit_fields(&edit, &fetched.raw, parsed_due.as_ref())?,
+    };
     let response =
         opentodo_api::patch_task(origin, &fetched.token, &task_id, &fields, version).await?;
     updated(&app, &response)
@@ -901,7 +958,7 @@ mod tests {
 
     use serde_json::json;
 
-    use super::{edit_fields, has_subtasks, is_date_words, task_detail, TaskEdit};
+    use super::{edit_fields, has_subtasks, is_date_words, repeat_fields, task_detail, TaskEdit};
 
     #[test]
     fn only_written_calendar_dates_skip_the_parser() {
@@ -961,5 +1018,38 @@ mod tests {
         assert_eq!(task.label_ids, ["l1"]);
         assert!(!task.completed && task.recurrence.is_none());
         assert!(task_detail(&json!({ "id": "t1", "title": "x", "deleted_at": 1 })).is_err());
+    }
+
+    #[test]
+    fn a_repeat_is_the_rule_opentodo_read() {
+        let task = json!({ "due": { "date": "2026-12-07" } });
+        let parsed = json!({ "recurrence": "every weekday", "due": { "date": "2026-12-08" } });
+        assert_eq!(
+            repeat_fields(Some("every weekday"), &task, Some(&parsed)).unwrap(),
+            json!({ "recurrence": "every weekday" }),
+            "a task that has a day keeps it"
+        );
+        assert_eq!(
+            repeat_fields(Some("every weekday"), &json!({}), Some(&parsed)).unwrap(),
+            json!({ "recurrence": "every weekday", "due": { "date": "2026-12-08" } }),
+            "a task without one takes the day OpenTodo read"
+        );
+        assert_eq!(
+            repeat_fields(None, &task, None).unwrap(),
+            json!({ "recurrence": null })
+        );
+    }
+
+    #[test]
+    fn words_that_are_not_a_repeat_write_nothing() {
+        let task = json!({});
+        assert!(repeat_fields(Some("buy milk"), &task, Some(&json!({}))).is_err());
+        assert!(
+            repeat_fields(Some("every day"), &task, Some(&json!({ "recurrence": "" }))).is_err()
+        );
+        assert!(
+            repeat_fields(Some("every day"), &task, Some(&json!({ "recurrence": 3 }))).is_err()
+        );
+        assert!(repeat_fields(Some("  "), &task, None).is_err());
     }
 }

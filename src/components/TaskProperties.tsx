@@ -7,7 +7,7 @@ import { arrowFocus } from "./ShortcutHelp";
 import type { TaskDetail, TaskEdit } from "./taskModel";
 import { timeText } from "./timeFormat";
 
-export type TaskMenu = "date" | "priority" | "label" | "project" | "add" | "deadline" | "link";
+export type TaskMenu = "date" | "priority" | "label" | "project" | "add" | "deadline" | "link" | "repeat";
 
 export type TaskChange = { row: TaskMenu; saved: boolean };
 
@@ -19,6 +19,7 @@ export const EDIT_ROWS: Partial<Record<TaskEdit["field"], TaskMenu>> = {
   label: "label",
   project: "project",
   deadline: "deadline",
+  repeat: "repeat",
 };
 
 export const ROW_NAMES: Partial<Record<TaskMenu, string>> = {
@@ -27,6 +28,7 @@ export const ROW_NAMES: Partial<Record<TaskMenu, string>> = {
   label: "Labels",
   project: "Project",
   deadline: "Deadline",
+  repeat: "Repeat",
 };
 
 const TITLES: Record<TaskMenu, string> = {
@@ -37,7 +39,11 @@ const TITLES: Record<TaskMenu, string> = {
   add: "Add",
   deadline: "Deadline",
   link: "Add a link",
+  repeat: "Repeat",
 };
+
+/** Words OpenTodo reads into its own rules; Buddy sends them as they are and never builds a rule. */
+const REPEATS = ["Every day", "Every weekday", "Every week", "Every 2 weeks", "Every month", "Every year"];
 
 export function formatDay(date: string): string {
   const [year, month, day] = date.split("-").map(Number);
@@ -99,12 +105,7 @@ export function PropertyList({ task, change, suggestions, timer, onTimer, onOpen
         : empty("None"), "⇧L")}
       {row("project", "Project", project ? <><Dot color={project.color} />{project.name}</> : empty(task.projectId ? "Unknown project" : "Inbox"), "m")}
       {task.deadline && row("deadline", "Deadline", formatDay(task.deadline), "d")}
-      {task.recurrence && (
-        <div className="task-property">
-          <span>Repeat</span>
-          <span>{task.recurrence}</span>
-        </div>
-      )}
+      {row("repeat", "Repeat", task.recurrence ? <b>{task.recurrence}</b> : empty("Never"), "r")}
       <button type="button" className="task-property" disabled={timer === null} onClick={onTimer}>
         <span>Timer</span>
         <span>{timer ? <b data-running>● Running · Stop</b> : <em>Start</em>}<kbd>y</kbd></span>
@@ -128,13 +129,14 @@ type SheetProps = {
 /** The picker for one property, shown in place of the task body. */
 export function PropertySheet({ menu, task, suggestions, onClose, onOpen, onEdit, onLink, onOpenInWeb }: SheetProps) {
   const [link, setLink] = useState("");
+  const [repeat, setRepeat] = useState("");
   const [adding, setAdding] = useState(false);
   const linkKey = useRef("");
   const listRef = useRef<HTMLDivElement>(null);
 
   // Lists without a field of their own start on the saved choice.
   useEffect(() => {
-    if (menu !== "priority" && menu !== "add") return;
+    if (menu !== "priority" && menu !== "add" && menu !== "repeat") return;
     const list = listRef.current;
     (list?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? list?.querySelector<HTMLElement>("button"))?.focus();
   }, [menu]);
@@ -151,6 +153,7 @@ export function PropertySheet({ menu, task, suggestions, onClose, onOpen, onEdit
   };
   const [dueDay = null, dueTime = null] = task.due?.split(" ") ?? [];
   const current = menu === "date" ? (task.due ? formatDue(task.due) : "No date")
+    : menu === "repeat" ? (task.recurrence ?? "Never repeats")
     : menu === "deadline" ? (task.deadline ? formatDay(task.deadline) : "No deadline")
     : null;
   const asChoice = (item: { id: string; name: string; color: string | null }) => ({ id: item.id, label: item.name, token: "", color: item.color });
@@ -175,7 +178,7 @@ export function PropertySheet({ menu, task, suggestions, onClose, onOpen, onEdit
           if (menu === "priority" && ["1", "2", "3", "4"].includes(event.key) && !event.metaKey && !event.ctrlKey) {
             event.preventDefault();
             choose({ field: "priority", value: Number(event.key) });
-          } else if (menu === "priority" || menu === "add") arrowFocus(event);
+          } else if (menu === "priority" || menu === "add" || menu === "repeat") arrowFocus(event);
         }}
       >
         {menu === "date" && <DateMenu autoFocus onDue={due} selected={{ date: dueDay, time: dueTime }} />}
@@ -208,8 +211,32 @@ export function PropertySheet({ menu, task, suggestions, onClose, onOpen, onEdit
             <button type="button" className="toolbar-item" onClick={() => onOpen("deadline")}><span>Deadline</span></button>
             <button type="button" className="toolbar-item" onClick={() => onOpen("link")}><span>Add a link</span></button>
             <button type="button" className="toolbar-item" onClick={onOpenInWeb}>
-              <span>Repeat and more</span><small>OpenTodo {MOD_KEY}O</small>
+              <span>More in OpenTodo</span><small>{MOD_KEY}O</small>
             </button>
+          </>
+        )}
+        {menu === "repeat" && (
+          <>
+            {REPEATS.map((words) => (
+              <button type="button" className="toolbar-item" key={words} onClick={() => choose({ field: "repeat", value: words })}>
+                <span>{words}</span>
+              </button>
+            ))}
+            <form
+              className="date-custom task-link"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (repeat.trim()) choose({ field: "repeat", value: repeat.trim() });
+              }}
+            >
+              <input type="text" aria-label="Another repeat, in words" placeholder="Every Monday and Thursday…" maxLength={100} value={repeat} onChange={(event) => setRepeat(event.currentTarget.value)} />
+              <button type="submit" disabled={!repeat.trim()}>Repeat</button>
+            </form>
+            {task.recurrence && (
+              <button type="button" className="toolbar-item" onClick={() => choose({ field: "repeat", value: null })}>
+                <span>Stop repeating</span>
+              </button>
+            )}
           </>
         )}
         {menu === "deadline" && (

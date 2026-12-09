@@ -14,6 +14,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- **Repeat** on the task screen (`r`): choose how a task repeats, such as every weekday or every 2 weeks, or write it in words. OpenTodo reads the words into its own rule, and **Stop repeating** ends it.
 - **History** of a note, at the bottom of the note, read from OpenTodo only when you open it. ([#107](https://github.com/giba0/buddy-for-opentodo/issues/107))
 - **Time spent** on the task screen: the time entries of a task with their total, and a way to correct their start, end, and note, or delete one, with **Undo**. ([#110](https://github.com/giba0/buddy-for-opentodo/issues/110))
 - **Notifications** in the Planner: a bell at the foot of the sidebar with the unread count, and a list of what OpenTodo tells you (assigned to you, mentioned). Click one to open its task and mark it read. ([#129](https://github.com/giba0/buddy-for-opentodo/issues/129))

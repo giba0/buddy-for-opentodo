@@ -184,7 +184,7 @@ const take = (id) => lists().forEach((list) => { const at = list.findIndex((entr
 const taskFor = (id) => {
   const found = find(id);
   if (!found || id === task.id) return structuredClone(task);
-  return { ...task, id, title: found.title, description: "", due: found.due, deadline: found.deadline, priority: found.priority, projectId: found.project === "Home" ? "p2" : found.project ? "p1" : null, labelIds: [] };
+  return { ...task, id, title: found.title, recurrence: found.recurrence ?? null, description: "", due: found.due, deadline: found.deadline, priority: found.priority, projectId: found.project === "Home" ? "p2" : found.project ? "p1" : null, labelIds: [] };
 };
 const complete = (id, completed) => {
   const found = find(id);
@@ -193,6 +193,11 @@ const complete = (id, completed) => {
 };
 const update = (id, change) => {
   const found = find(id);
+  if (change?.field === "repeat") {
+    const rule = change.value === null ? null : change.value.toLowerCase();
+    if (!found || id === task.id) task.recurrence = rule;
+    else found.recurrence = rule;
+  }
   if (found && change?.field === "priority") found.priority = change.value;
   if (found && change?.field === "project") {
     const project = suggestions.projects.find((entry) => entry.id === change.id);

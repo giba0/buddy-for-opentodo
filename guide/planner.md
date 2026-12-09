@@ -262,7 +262,9 @@ Press **Enter** on a task.
 
 <img src="images/task.png" alt="A task with its description and properties" width="860">
 
-You can change the title, description, do date and time, priority, labels, project, and deadline; add files and links; start or stop its timer; and complete or reopen it. **⌘ O** opens it in OpenTodo.
+You can change the title, description, do date and time, priority, labels, project, deadline, and how the task repeats; add files and links; start or stop its timer; and complete or reopen it. **⌘ O** opens it in OpenTodo.
+
+**Repeat** (`r`) offers common choices, such as every weekday or every 2 weeks, or you can write your own, such as “every Monday and Thursday”. OpenTodo reads your words and writes its own rule, which Buddy then shows; if it does not recognise them, nothing changes. **Stop repeating** ends it. The dates of a repeating task are still changed in OpenTodo.
 
 **⌘ ⌫** (or **Delete** in the footer) moves the task to the OpenTodo Trash, with its subtasks. In a list, select it and press **⌫**. Both offer **Undo** (**⌘ Z**) for a few seconds, which brings the task and its subtasks back. After that, restore it from the Trash in OpenTodo. Quick Add's task screen does not offer this.
 
