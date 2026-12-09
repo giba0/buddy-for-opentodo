@@ -413,7 +413,7 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
           />
           <ReminderList key={`${taskId}:${task.due}:${task.deadline}`} taskId={taskId} due={task.due} deadline={task.deadline} onProblem={setError} />
           <CommentList key={taskId} taskId={taskId} onProblem={setError} />
-          <HistoryList key={taskId} taskId={taskId} />
+          <HistoryList key={taskId} id={taskId} />
           {linked.length > 0 && (
             <section className="task-notes" aria-label="Notes that link to this task">
               <h3>Linked notes</h3>
