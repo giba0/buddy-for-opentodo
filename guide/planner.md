@@ -262,6 +262,8 @@ You can change the title, description, do date and time, priority, labels, proje
 
 ### Subtasks
 
+In every list, a task with subtasks shows how many are done, such as `1/3`, next to its title.
+
 Under the properties, **Subtasks** lists the direct subtasks of the task with how many are done, such as **1 of 3**. Click the circle to complete or reopen one, click its title to open it (**Esc** goes back to the task), and type in **Add a subtask** and press **Enter** to add another; the line stays ready for the next. **a** jumps to that line. A subtask is added in the same project as its task.
 
 Completing a task also completes its open subtasks, as OpenTodo does by default, and the message says how many. **⌘ Z** reopens the task and those subtasks. If you turned off OpenTodo's **Complete subtasks with parent**, Buddy cannot see that setting and still completes them; use **⌘ Z** to put them back.

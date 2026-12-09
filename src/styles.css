@@ -740,6 +740,7 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .plan-title > span { overflow-wrap: anywhere; font-size: 13.5px; line-height: 18px; }
 .plan-title i { margin-left: 7px; color: var(--faint); font-size: 12px; font-style: normal; }
 .plan-title small { color: var(--muted); font-size: 11px; }
+.plan-title i.plan-progress { padding: 1px 6px; border-radius: 999px; background: var(--sunken); color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .plan-row[data-completed] .plan-title > span { color: var(--muted); text-decoration: line-through; }
 .plan-project { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: 12px; }
 .plan-project i { width: 8px; height: 8px; flex: 0 0 auto; border-radius: 50%; background: var(--faint); }

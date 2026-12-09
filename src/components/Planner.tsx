@@ -917,6 +917,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
             {row.title}
             {row.recurring && <i title="Repeats" aria-label="Repeats">↻</i>}
             {row.hasDescription && <i title="Has a description" aria-label="Has a description">≡</i>}
+            {row.subtasks && <i className="plan-progress" title={`${row.subtasks.done} of ${row.subtasks.total} subtasks done`} aria-label={`${row.subtasks.done} of ${row.subtasks.total} subtasks done`}>{row.subtasks.done}/{row.subtasks.total}</i>}
           </span>
           {(row.deadline || row.subtask) && (
             <small>{[row.subtask ? "Subtask" : null, row.deadline ? `Deadline ${formatDay(row.deadline)}` : null].filter(Boolean).join(" · ")}</small>

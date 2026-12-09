@@ -251,6 +251,7 @@ pub fn list(
         .iter()
         .filter_map(|task| Some((text(task, "id")?, task)))
         .collect();
+    let counts = planner::child_counts(tasks(response)?);
     let mut grouped: HashMap<String, Vec<Entry>> = HashMap::new();
     let mut later = Vec::new();
     let (mut open, mut done) = (0, 0);
@@ -269,7 +270,7 @@ pub fn list(
         if !belongs {
             continue;
         }
-        let Some(row) = planner::row(task, suggestions) else {
+        let Some(row) = planner::row(task, suggestions).map(|row| row.counted(&counts)) else {
             continue;
         };
         if row.completed {
