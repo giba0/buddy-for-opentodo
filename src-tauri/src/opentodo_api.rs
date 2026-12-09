@@ -329,6 +329,29 @@ pub async fn delete_reminder(
     Err(describe_api_error(status, &body, token))
 }
 
+/// The latest change sets of a task, oldest first.
+pub async fn task_history(
+    server_origin: &str,
+    token: &str,
+    task_id: &str,
+) -> Result<Value, String> {
+    if !valid_path_id(task_id) {
+        return Err("The task identifier is invalid.".into());
+    }
+    let (history, _) = send_json_with_limit(
+        shared_client(server_origin)?
+            .get(endpoint(
+                server_origin,
+                &format!("/tasks/{task_id}/history?limit=50"),
+            )?)
+            .bearer_auth(token),
+        token,
+        MAX_TASK_LIST_BYTES,
+    )
+    .await?;
+    Ok(history)
+}
+
 pub async fn patch_reminder(
     server_origin: &str,
     token: &str,

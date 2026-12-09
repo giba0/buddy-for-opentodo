@@ -20,6 +20,7 @@ mod pointer;
 mod reminders;
 mod search;
 mod subtasks;
+mod task_history;
 mod task_reminders;
 mod task_view;
 mod time_format;
@@ -540,6 +541,7 @@ pub fn run() {
             manage::manage_list,
             task_view::move_task,
             task_view::unplan_task,
+            task_history::task_history,
             subtasks::subtasks,
             subtasks::add_subtask,
             task_view::delete_task,

@@ -8,6 +8,7 @@ import { usePictures } from "./usePictures";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { MOD_KEY } from "./platform";
 import { ShortcutSheet } from "./ShortcutHelp";
+import { HistoryList } from "./HistoryList";
 import { SubtaskList } from "./SubtaskList";
 import { ReminderList } from "./ReminderList";
 import { isTyping, taskShortcuts } from "./shortcuts";
@@ -410,6 +411,7 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
             onProblem={setError}
           />
           <ReminderList key={`${taskId}:${task.due}:${task.deadline}`} taskId={taskId} due={task.due} deadline={task.deadline} onProblem={setError} />
+          <HistoryList key={taskId} taskId={taskId} />
           {linked.length > 0 && (
             <section className="task-notes" aria-label="Notes that link to this task">
               <h3>Linked notes</h3>

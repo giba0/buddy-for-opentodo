@@ -280,6 +280,10 @@ window.__TAURI_INTERNALS__ = {
         { id: "r2", kind: "absolute", offsetMinutes: null, fireAt: Date.now() + 86400e3, editable: true },
         { id: "r3", kind: "arrive", offsetMinutes: null, fireAt: null, editable: false }];
       case "add_reminder": case "change_reminder": case "remove_reminder": return null;
+      case "task_history": return { more: true, entries: [
+        { at: Date.now() - 600e3, who: "You", lines: ["Due: 2026-12-09 → 2026-12-10 09:00"] },
+        { at: Date.now() - 7200e3, who: "A teammate", lines: ["Priority: 4 → 1", "Description changed"] },
+        { at: Date.now() - 86400e3, who: "An assistant", lines: ["Completed"] }] };
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
       case "get_planner_window": return false;
       case "whats_new_due": return scene === "whatsnew";
