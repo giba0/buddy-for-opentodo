@@ -183,6 +183,7 @@ fn sign_out(
     search::clear(&app);
     planner::release(&app);
     notes::forget();
+    task_view::forget_deleted();
     name_cache::forget();
     habit_board::forget();
     tray_tasks::wake(&app);

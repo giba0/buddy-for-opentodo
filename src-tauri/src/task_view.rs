@@ -517,6 +517,13 @@ pub async fn unplan_task(
 static DELETED: std::sync::Mutex<Option<(String, String, Vec<String>)>> =
     std::sync::Mutex::new(None);
 
+/// Forgets what was deleted, after signing out.
+pub fn forget_deleted() {
+    if let Ok(mut deleted) = DELETED.lock() {
+        *deleted = None;
+    }
+}
+
 /// The ids of the task and of everything under it that is not deleted yet,
 /// the task last. The REST API writes only what it is sent, so the web's
 /// cascade is made here.
