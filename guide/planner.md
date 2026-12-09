@@ -90,6 +90,8 @@ Under it, the week of the chosen day lists its tasks and events: check a task of
 
 <img src="images/notes.png" alt="The Notes screen with a list of notes and one open to read" width="860">
 
+A note has a **History** at the bottom, closed until you open it. It reads from OpenTodo only then and lists who changed the note and when, as a task's history does. Only that the text changed is shown, not the text.
+
 ## Projects and labels
 
 The sidebar lists your projects, as a tree, and your labels, in the order OpenTodo keeps them. Open one to work on its open tasks with the same keys as the other lists: a project by section, with its sub-projects linked above and deferred and Someday tasks under **Later**; a label by project. `q` starts a task already filed there.
