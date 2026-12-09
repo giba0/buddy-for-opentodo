@@ -7,6 +7,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 ### Changed
 
 - Lists show how many of a task's subtasks are done (for example `1/3`) next to its title.
+- Quick Add's task search can move the task you opened to the Trash, with **Undo**, as the Planner does.
 - In the calendar, the arrows now only **choose** a task or event, as they do in a list; **p** picks the selected task up, and then they move it. **Enter** saves, **Esc** puts it down, and **Enter** on a task that is not picked up opens it. **Shift** and **Alt** with an arrow still change the days of a task that spans several.
 - The Planner's sidebar follows the web's order: Inbox, Today, Upcoming, Calendar, Anytime, then Habits and Notes.
 
@@ -14,6 +15,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 - **Settings** shows whether your OpenTodo server answers, the version it reports, and its response time, with **Check again**. ([#157](https://github.com/giba0/buddy-for-opentodo/issues/157))
 - **Comments** on the task screen: read the thread, add a comment, reply, and edit or delete your own. Mentions and reactions are not offered yet. ([#74](https://github.com/giba0/buddy-for-opentodo/issues/74))
+- **History** on the task screen: who changed what and when, read from OpenTodo only when you open it. ([#82](https://github.com/giba0/buddy-for-opentodo/issues/82))
 - **Subtasks** on the task screen: see them with their progress, complete, reopen, open, and add one (**a**). Completing a task completes its open subtasks, as OpenTodo does by default, and **Undo** reopens them. ([#73](https://github.com/giba0/buddy-for-opentodo/issues/73))
 - **Delete a task** from the Planner: **⌫** on a list row, or **⌘ ⌫** on the task screen. It goes to the OpenTodo Trash with its subtasks, and **Undo** brings it all back. ([#76](https://github.com/giba0/buddy-for-opentodo/issues/76))
 - **Reminders** on the task screen: see them, add one before the due time or the deadline or at a chosen time, change it, and remove it, with Undo. ([#75](https://github.com/giba0/buddy-for-opentodo/issues/75))

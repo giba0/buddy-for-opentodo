@@ -52,6 +52,8 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, timed
   const [activeIndex, setActiveIndex] = useState(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  /** The task just moved to the Trash, which Undo brings back. */
+  const [trashed, setTrashed] = useState<string | null>(null);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -171,6 +173,13 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, timed
         onUnsaved={reportUnsaved}
         onBack={() => { setViewing(null); onTimerChanged(); }}
         onChanged={refreshResults}
+        onDeleted={(id, count) => {
+          setViewing(null);
+          setTrashed(id);
+          setNotice(count > 1 ? `Task and ${count - 1} ${count === 2 ? "subtask" : "subtasks"} moved to the Trash.` : "Task moved to the Trash.");
+          refreshResults();
+          onTimerChanged();
+        }}
         onOpenInWeb={(taskId) => void openInWeb(taskId)}
         onDismiss={() => { onExit(); void onDismiss(); }}
       />
@@ -186,7 +195,7 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, timed
             ref={inputRef}
             className="note-title-input"
             value={query}
-            onChange={(event) => { setNotice(""); setQuery(event.currentTarget.value); }}
+            onChange={(event) => { setNotice(""); setTrashed(null); setQuery(event.currentTarget.value); }}
             onKeyDown={handleKeyDown}
             placeholder="Search tasks…"
             aria-label="Search tasks"
@@ -205,7 +214,27 @@ export function SearchPanel({ initialQuery, accountConnected, suggestions, timed
         </button>
       </div>
 
-      {hint && <p className={`search-hint${error ? " capture-inline-error" : ""}`} role="status">{hint}</p>}
+      {hint && (
+        <p className={`search-hint${error ? " capture-inline-error" : ""}`} role="status">
+          {hint}
+          {trashed && notice && !error && (
+            <button
+              type="button"
+              className="search-undo"
+              onClick={() => {
+                const id = trashed;
+                setTrashed(null);
+                setNotice("");
+                invoke("restore_task", { taskId: id })
+                  .then(() => { setNotice("Task restored."); refreshResults(); })
+                  .catch(() => setError("Could not restore the task."));
+              }}
+            >
+              Undo
+            </button>
+          )}
+        </p>
+      )}
       <ul className="search-results" id={LIST_ID} role="listbox" aria-label="Matching tasks" hidden={results.length === 0}>
         {results.map((result, index) => (
           <li key={result.id} role="presentation" className="search-row">
