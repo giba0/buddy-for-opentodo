@@ -561,6 +561,7 @@ pub fn run() {
             notifications::list_notifications,
             notifications::mark_notification_read,
             server_status::server_status,
+            task_comments::set_reactions,
             subtasks::subtasks,
             subtasks::add_subtask,
             task_view::delete_task,

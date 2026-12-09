@@ -282,7 +282,7 @@ A reminder that follows the date moves with it. If the task has no date, it is l
 
 ### Comments
 
-**Comments** shows the thread of the task. Write in the box and press **⌘ Enter** (or **Comment**) to add one. **Reply** answers a comment (one level). **Edit** and **Delete** appear on your own comments only. Other people appear as *A teammate*, because OpenTodo sends only an account number with each comment. Mentions and reactions are not offered yet.
+**Comments** shows the thread of the task. Write in the box and press **⌘ Enter** (or **Comment**) to add one. **Reply** answers a comment (one level). **Edit** and **Delete** appear on your own comments only. Other people appear as *A teammate*, because OpenTodo sends only an account number with each comment. Under each comment, the reactions people chose show with a count; click one to add or take away yours, or **＋** to pick from the six OpenTodo offers (👍 ❤️ ✅ 👀 🎉 ❓). Mentions are not offered yet.
 
 Repetition rules stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
 

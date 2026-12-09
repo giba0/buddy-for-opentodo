@@ -281,9 +281,9 @@ window.__TAURI_INTERNALS__ = {
         { id: "r3", kind: "arrive", offsetMinutes: null, fireAt: null, editable: false }];
       case "add_reminder": case "change_reminder": case "remove_reminder": return null;
       case "task_comments": return [
-        { id: "c1", parentId: null, body: "Whole or skimmed? Let's decide before Friday.", mine: false, createdAt: Date.now() - 7200e3, edited: false },
-        { id: "c2", parentId: "c1", body: "Whole. I will compare the costs tonight.", mine: true, createdAt: Date.now() - 3600e3, edited: true }];
-      case "add_comment": case "edit_comment": case "delete_comment": return null;
+        { id: "c1", parentId: null, body: "Whole or skimmed? Let's decide before Friday.", mine: false, createdAt: Date.now() - 7200e3, edited: false, reactions: [{ name: "thumbs_up", count: 2, mine: true }, { name: "eyes", count: 1, mine: false }] },
+        { id: "c2", parentId: "c1", body: "Whole. I will compare the costs tonight.", mine: true, createdAt: Date.now() - 3600e3, edited: true, reactions: [] }];
+      case "add_comment": case "edit_comment": case "delete_comment": case "set_reactions": return null;
       case "note_history": return { more: false, entries: [
         { at: Date.now() - 3600e3, who: "You", lines: ["Description changed"] },
         { at: Date.now() - 172800e3, who: "A teammate", lines: ["Title: Meeting notes → Meeting: landing page"] }] };

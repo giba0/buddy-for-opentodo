@@ -431,6 +431,30 @@ pub async fn patch_comment(
     Ok(())
 }
 
+/// Replaces this user's reactions to a comment (an empty list removes them).
+pub async fn put_comment_reactions(
+    server_origin: &str,
+    token: &str,
+    comment_id: &str,
+    reactions: &[&str],
+) -> Result<(), String> {
+    if !valid_path_id(comment_id) {
+        return Err("The comment identifier is invalid.".into());
+    }
+    send_json(
+        shared_client(server_origin)?
+            .put(endpoint(
+                server_origin,
+                &format!("/comments/{comment_id}/reactions"),
+            )?)
+            .bearer_auth(token)
+            .json(&json!({ "reactions": reactions })),
+        token,
+    )
+    .await?;
+    Ok(())
+}
+
 /// Deletes one of this user's comments.
 pub async fn delete_comment(
     server_origin: &str,
