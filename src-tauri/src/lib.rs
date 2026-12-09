@@ -20,6 +20,7 @@ mod planner_window;
 mod pointer;
 mod reminders;
 mod search;
+mod server_status;
 mod subtasks;
 mod task_comments;
 mod task_history;
@@ -559,6 +560,7 @@ pub fn run() {
             task_history::note_history,
             notifications::list_notifications,
             notifications::mark_notification_read,
+            server_status::server_status,
             subtasks::subtasks,
             subtasks::add_subtask,
             task_view::delete_task,

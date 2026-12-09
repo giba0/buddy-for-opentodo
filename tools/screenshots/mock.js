@@ -300,6 +300,7 @@ window.__TAURI_INTERNALS__ = {
         { id: "n2", text: "Ana mentioned you in “Review the release notes”", detail: "Can you check the deadline?", taskId: "e", at: Date.now() - 7200e3, read: false },
         { id: "n3", text: "You were invited to join a project", detail: null, taskId: null, at: Date.now() - 86400e3, read: true }] };
       case "mark_notification_read": return null;
+      case "server_status": return { status: "ok", version: "v1.17.2", milliseconds: 84 };
       case "unplan_task": return { applied: true, task: { ...taskFor(args.taskId), due: null } };
       case "get_planner_window": return false;
       case "whats_new_due": return scene === "whatsnew";
