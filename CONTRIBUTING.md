@@ -130,6 +130,8 @@ python3 tools/screenshots/capture.py today tray   # only some
 
 The scenes and the invented data are in `tools/screenshots/mock.js`. Never publish a picture that contains real tasks, names, server addresses, or tokens.
 
+The guide is also published as pages of the website, with a menu, an "on this page" list, and previous/next links. `site/build.py` renders `guide/*.md` (headings, lists, tables, images, links) with no dependency beyond Python; run `python3 site/build.py` and open `_site/guide/index.html` to see them. Write the guide as before: a new page goes in `PAGES` in `site/build.py` and in `guide/README.md`, and links between pages stay `page.md#section`.
+
 ## Commits
 
 Follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/):
