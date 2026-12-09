@@ -17,6 +17,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 - **History** of a note, at the bottom of the note, read from OpenTodo only when you open it. ([#107](https://github.com/giba0/buddy-for-opentodo/issues/107))
 - **Time spent** on the task screen: the time entries of a task with their total, and a way to correct their start, end, and note, or delete one, with **Undo**. ([#110](https://github.com/giba0/buddy-for-opentodo/issues/110))
 - **Notifications** in the Planner: a bell at the foot of the sidebar with the unread count, and a list of what OpenTodo tells you (assigned to you, mentioned). Click one to open its task and mark it read. ([#129](https://github.com/giba0/buddy-for-opentodo/issues/129))
+- **Settings** shows whether your OpenTodo server answers, the version it reports, and its response time, with **Check again**. ([#157](https://github.com/giba0/buddy-for-opentodo/issues/157))
 - **Reactions** on comments: see who reacted with which of the six reactions, and add or take away yours. ([#105](https://github.com/giba0/buddy-for-opentodo/issues/105))
 - **Comments** on the task screen: read the thread, add a comment, reply, and edit or delete your own. Mentions and reactions are not offered yet. ([#74](https://github.com/giba0/buddy-for-opentodo/issues/74))
 - **History** on the task screen: who changed what and when, read from OpenTodo only when you open it. ([#82](https://github.com/giba0/buddy-for-opentodo/issues/82))

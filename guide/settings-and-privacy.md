@@ -8,7 +8,7 @@ Open Settings with `g s`, `>gs`, or the tray menu.
 
 | Setting | What it does |
 | --- | --- |
-| **OpenTodo account** | Shows the connected server; open OpenTodo or change the account |
+| **OpenTodo account** | Shows the connected server and whether it answers, with its version; open OpenTodo or change the account |
 | **Quick Add shortcut** | The global shortcut for Quick Add |
 | **Open OpenTodo shortcut** | The global shortcut that opens your OpenTodo |
 | **Open OpenTodo in** | The [installed app](#opening-opentodo), if there is one, or your default browser |
@@ -49,6 +49,8 @@ While it runs, Buddy asks GitHub once a day for the latest releases of this proj
 The request carries no token, server address, or task data. As with any web request, GitHub sees your IP address, and the request names the app (`buddy-for-opentodo`). Clear **Check for new versions** in Settings to turn it off.
 
 ## Sign out
+
+Under **OpenTodo account**, a line says whether the server answers, which version it reports, and how long it took. Buddy asks your server's public health address (`/api/v1/health`) when Settings opens and when you press **Check again**. No account, token, or task is sent.
 
 **Sign out…** under **OpenTodo account** removes the token and the account from this computer, after a confirmation. It also forgets the server address, your Favourites, the workspace shown, and the folded and hidden items; preferences such as shortcuts and the week start stay. The token itself keeps working until you revoke it in OpenTodo under **Settings → Integrations → API tokens**.
 
