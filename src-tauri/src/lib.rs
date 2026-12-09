@@ -22,6 +22,7 @@ mod reminders;
 mod search;
 mod subtasks;
 mod task_comments;
+mod task_history;
 mod task_reminders;
 mod task_view;
 mod time_format;
@@ -548,6 +549,7 @@ pub fn run() {
             task_comments::add_comment,
             task_comments::edit_comment,
             task_comments::delete_comment,
+            task_history::task_history,
             notifications::list_notifications,
             notifications::mark_notification_read,
             subtasks::subtasks,

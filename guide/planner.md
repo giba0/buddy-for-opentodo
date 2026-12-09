@@ -284,4 +284,8 @@ A reminder that follows the date moves with it. If the task has no date, it is l
 
 Repetition rules stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
 
+### History
+
+**History**, at the bottom of the task, is closed until you open it, and Buddy reads it from OpenTodo only then. It lists the latest changes newest first: who (*You*, *A teammate*, or *An assistant*), when, and a line for each change, such as `Priority: 4 → 1`. A description shows only that it changed. If the server has older changes, a line says they are in OpenTodo.
+
 If a description changed on the server while you were editing, the companion does not overwrite it silently.
