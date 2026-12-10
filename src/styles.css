@@ -214,6 +214,8 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .daily-file { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .daily-file .daily-file-open { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; padding: 0; cursor: pointer; }
 .daily-file .daily-file-yes { color: var(--danger, #b42318); font-weight: 600; }
+.daily-file > button:not(.daily-file-open):not([aria-label]) { padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--raised); color: var(--text); font-size: 12px; }
+.daily-file > .daily-file-yes { border-color: color-mix(in oklab, var(--danger, #b42318) 50%, transparent); color: var(--danger, #b42318); font-weight: 600; }
 .daily-file button { cursor: pointer; }
 .daily-file small { flex: none; color: var(--muted); font-size: 11px; }
 .daily-send-hint { align-self: center; margin-left: 4px; color: var(--muted); font-size: 12px; }
@@ -656,12 +658,12 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .notes-files button { display: grid; gap: 1px; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .notes-files button:hover { background: color-mix(in oklab, var(--accent) 8%, var(--surface)); }
 .notes-files span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.notes-file { display: flex; align-items: center; gap: 6px; }
+.notes-file { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
 .notes-file > button:first-child { flex: 1; min-width: 0; text-align: left; }
 .notes-file-x { flex: none; padding: 2px 8px; color: var(--muted); font-size: 16px; line-height: 1; }
-.notes-file-ask { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
-.notes-file-ask button { padding: 2px 8px; font-size: 12px; }
-.notes-file-yes { color: var(--danger, #b42318); font-weight: 600; }
+.notes-file-ask { display: flex; flex: 1 0 100%; align-items: center; gap: 8px; padding: 2px 8px 8px; color: var(--muted); font-size: 12px; }
+.notes-file-ask button { display: inline-block; padding: 3px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--raised); color: var(--text); font-size: 12px; }
+.notes-file-ask .notes-file-yes { border-color: color-mix(in oklab, var(--danger, #b42318) 50%, transparent); color: var(--danger, #b42318); font-weight: 600; }
 .notes-files small { color: var(--muted); font-size: 11px; }
 .notes-reading img.cm-preview-image[data-attachment] { cursor: default; }
 .drawing { position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--surface); }

@@ -246,7 +246,7 @@ const [removing, setRemoving] = useState<string | null>(null);
               <span className="capture-chip note-attachment daily-file" data-hue="slate" key={file.id}>
                 {removing === file.id ? (
                   <>
-                    <span>Remove {file.name} from OpenTodo?</span>
+                    <span title={`Remove ${file.name} from OpenTodo?`}>Remove?</span>
                     <button type="button" className="daily-file-yes" onClick={() => void removeFile(file.id)}>Remove</button>
                     <button type="button" onClick={() => setRemoving(null)}>Keep</button>
                   </>
