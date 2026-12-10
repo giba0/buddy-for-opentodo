@@ -1,8 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { Suspense, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { AttachmentChips, AttachmentControls } from "./AttachmentControls";
 import { MarkdownEditor } from "./LazyMarkdownEditor";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
+import { imageEmbed } from "./noteAttachments";
 import { MOD_KEY } from "./platform";
+import { useAttachments } from "./useAttachments";
+import { usePictures } from "./usePictures";
 
 type Daily = { id: string | null; title: string; text: string };
 
@@ -42,14 +46,21 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
   const [daily, setDaily] = useState<Daily | null>(null);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
+  const { attachments, addFiles, remove, clear, upload } = useAttachments({
+    active: !saving,
+    count: (held) => held.length,
+    onAdded: () => setStatus(""),
+    onProblem: (message) => setStatus(message),
+  });
+  const pictures = usePictures(daily?.text ?? "");
 
   useEffect(() => {
     if (notice) setStatus(notice.text);
   }, [notice]);
 
   useEffect(() => {
-    onEmpty?.(!line.trim());
-  }, [line, onEmpty]);
+    onEmpty?.(!line.trim() && attachments.length === 0);
+  }, [line, attachments.length, onEmpty]);
 
   const load = () => {
     if (!accountConnected) return;
@@ -92,7 +103,7 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
       setStatus("Connect your OpenTodo account before adding to today's note.");
       return;
     }
-    if (!line.trim()) {
+    if (!line.trim() && attachments.length === 0) {
       if (closeAfter) void onDismiss();
       else setStatus("Write something to add.");
       return;
@@ -102,8 +113,29 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
     setStatus("");
     try {
       const { day, time } = now();
-      const updated = await invoke<Daily>("add_daily_entry", { day, time, text: line, entryId: entryKey.current });
+      let text = line.trim();
+      if (attachments.length > 0) {
+        // The files go to the note first, so that the line can show them.
+        const note = await invoke<Daily>("daily_note_for_files", { day, entryId: entryKey.current });
+        const result = await upload("note", note.id!, attachments);
+        if (result.failures.length > 0) {
+          setStatus(`Not everything was attached. Add again to retry. ${result.failures[0]}`);
+          setSaving(false);
+          return;
+        }
+        const stored = new Map(attachments.flatMap((file) => file.serverId ? [[file.id, file.serverId] as const] : []));
+        for (const file of result.uploaded) stored.set(file.id, file.serverId!);
+        const images = attachments.filter((file) => file.url);
+        const others = attachments.filter((file) => !file.url);
+        text = [
+          text || attachments.map((file) => file.name).join(", "),
+          ...images.map((file) => imageEmbed(file.name, stored.get(file.id)!)),
+          ...(text && others.length > 0 ? [`Attached: ${others.map((file) => file.name).join(", ")}`] : []),
+        ].join("\n");
+      }
+      const updated = await invoke<Daily>("add_daily_entry", { day, time, text, entryId: entryKey.current });
       entryKey.current = null;
+      clear();
       setDaily(updated);
       setLine("");
       setSaving(false);
@@ -152,7 +184,7 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
         <button className="capture-icon-button" type="button" onClick={() => void onDismiss()} aria-label="Close Quick Add" title="Close (Escape)">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9m0-9-9 9" /></svg>
         </button>
-        <button className="capture-submit" type="button" onClick={() => void add(false)} disabled={saving || !accountConnected || !line.trim()} title="Add to today’s note">
+        <button className="capture-submit" type="button" onClick={() => void add(false)} disabled={saving || !accountConnected || (!line.trim() && attachments.length === 0)} title="Add to today’s note">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 5v3.5a3 3 0 0 1-3 3h-8m0 0L8 8m-3.5 3.5L8 15" /></svg>
           <span className="visually-hidden">Add</span>
         </button>
@@ -162,7 +194,8 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
         <Suspense fallback={null}>
           <MarkdownEditor
             handle={editorRef}
-            resolveImage={() => undefined}
+            resolveImage={pictures.resolve}
+            pictures={pictures.version}
             value={daily?.text ?? ""}
             follow
             readOnly
@@ -175,26 +208,20 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
         {daily && !daily.text && <p className="daily-empty">Nothing yet today. What you add here goes to “{daily.title}”.</p>}
       </div>
 
-      {status && (
+      {(status || attachments.length > 0) && (
         <div className="capture-preview note-details" aria-live="polite">
-          <p className="capture-inline-error">{status}</p>
+          {status && <p className="capture-inline-error">{status}</p>}
+          {attachments.length > 0 && (
+            <div className="capture-chips" aria-label="Files for this entry">
+              <AttachmentChips attachments={attachments} locked={saving} onRemove={(file) => remove(file.id)} />
+            </div>
+          )}
         </div>
       )}
 
       <footer className="capture-footer">
-        <div className="capture-attach">
-          {daily?.id && <button className="note-footer-button" type="button" onClick={openNote}>Open</button>}
-          <button
-            className="note-footer-button capture-pin"
-            type="button"
-            aria-pressed={pinned}
-            aria-label="Keep Quick Add open"
-            title={`Keep Quick Add open while you use other windows (${MOD_KEY}+Shift+P)`}
-            onClick={onTogglePin}
-          >
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3h6l-1 5 3 3v1.5H5V11l3-3-1-5Zm3 9.5V18" /></svg>
-          </button>
-        </div>
+        <AttachmentControls disabled={saving} pinned={pinned} onTogglePin={onTogglePin} onFiles={addFiles} />
+        {daily?.id && <button className="note-footer-button" type="button" onClick={openNote}>Open</button>}
         {daily && entries > 0 && <span className="capture-key-help">{entries} {entries === 1 ? "entry" : "entries"} today</span>}
         <span className="capture-key-help"><kbd>Enter</kbd> Add</span>
         <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> Add and close</span>

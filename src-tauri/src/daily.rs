@@ -106,6 +106,45 @@ pub async fn daily_note(
     }
 }
 
+/// The note of the day, made empty if it does not exist yet, so that files can
+/// be attached to it before the line that shows them is written.
+#[tauri::command]
+pub async fn daily_note_for_files(
+    app: AppHandle,
+    window: WebviewWindow,
+    day: String,
+    entry_id: String,
+) -> Result<Daily, String> {
+    desktop::require_capture_window(&window)?;
+    if !desktop::is_day(&day) || !opentodo_api::valid_path_id(&entry_id) {
+        return Err("The day is invalid.".into());
+    }
+    let state = app.state::<AppState>();
+    let account = state.require_active_account()?;
+    let server = account.server_origin.as_str();
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    crate::lookup::release();
+    let listed = opentodo_api::list_notes(server, &token).await?;
+    let id = match find(&listed, &day) {
+        Some(id) => id,
+        None => {
+            let note = opentodo_api::NewNote {
+                title: title_for(&day),
+                body: String::new(),
+                project_id: None,
+                label_ids: Vec::new(),
+                has_attachments: true,
+            };
+            opentodo_api::create_note(server, &token, &note, &entry_id)
+                .await?
+                .id
+        }
+    };
+    // Found by its title among this account's notes: files may be added to it.
+    state.remember_created(&account, Owner::Note, &id)?;
+    read(server, &token, &id, &day).await
+}
+
 /// Adds one line to the note of the day, creating the note with the first.
 ///
 /// The text is rewritten, only while it is the version read, so that nothing
@@ -191,6 +230,17 @@ mod tests {
         assert_eq!(
             entry_line("14:30", "idea\n\nsecond line\nthird"),
             "- 14:30 idea\n  second line\n  third"
+        );
+    }
+
+    #[test]
+    fn keeps_a_picture_inside_its_entry() {
+        assert_eq!(
+            entry_line(
+                "10:15",
+                "see the plan\n![plan.png](attachment:abc)\nAttached: notes.txt"
+            ),
+            "- 10:15 see the plan\n  ![plan.png](attachment:abc)\n  Attached: notes.txt"
         );
     }
 

@@ -99,6 +99,8 @@ Press the **Daily note shortcut** (**⌘ ⌥ J** on a Mac, **Ctrl Alt J** elsewh
 2. **⌘ Enter** adds and closes. **Open** opens the note in OpenTodo. **Esc** closes.
 3. At the end of the day, read the whole note: it is an ordinary note called `Daily · 2026-12-11`, made on the first entry of the day.
 
+Paste (**⌘ V**), drop, or **Attach** files with an entry. Pictures appear in the note below the line; other files are attached to the note and named in the entry. A file alone, with no text, is added under its own name.
+
 A task you were typing becomes the entry when you press the shortcut. Buddy finds the note by its title, so if you rename it, the next entry starts a new one. For one note per idea, use the New note shortcut instead.
 
 ## Add a line to a note
