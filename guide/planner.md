@@ -129,6 +129,10 @@ A task with subtasks moves together with them, and a subtask is ordered among th
 
 Anytime keeps a fixed order, as in OpenTodo. A label is a special case: OpenTodo's web keeps a separate order for each label, which its API does not offer, so moving a task on a label also moves it in its project.
 
+#### Sections and labels
+
+A section moves like a task. Point at its heading and drag the grip at the left, or focus the grip with the keyboard and press **Alt ↑** or **Alt ↓** (with **Shift**, to the top or bottom); a line shows where it lands. In the sidebar, drag a label above or below another, or focus it and use the same keys. **⌘ Z** puts it back. Only the item's position is written, the way OpenTodo's app writes it, so the order is the one the web shows. Projects keep their order from OpenTodo: its API does not offer a way to move them.
+
 #### Today and Upcoming
 
 These two lists start ordered by date and priority, as the button at the top right says (**By date**). Press it to switch to **Manual order**, the order OpenTodo shares between Today and Upcoming, then drag or use **Alt ↑ / ↓** as above. Today moves within its own group, and Upcoming within its day; Earlier and Done today keep their order. Your choice is remembered on this computer. If you try to move a task while the list is ordered by date, Buddy switches to Manual order and asks you to move it again, because only then do the positions match what you see.

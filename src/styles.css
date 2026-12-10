@@ -588,6 +588,13 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .plan-group[data-drop], .plan-drop-none[data-drop] { outline: 2px dashed var(--accent); outline-offset: -2px; border-radius: 9px; }
 .plan-group[data-drop] .plan-group-header { background: color-mix(in oklab, var(--accent) 16%, var(--surface)); }
 .plan-drop-none { margin-top: 8px; padding: 12px; border: 1px dashed var(--border); border-radius: 9px; color: var(--muted); font-size: 12.5px; text-align: center; }
+.plan-row[data-dragged], .plan-group-header[data-dragged], .side-list li[data-dragged], li[data-label][data-dragged] { opacity: .45; }
+.plan-group-header[data-drop-before], li[data-label][data-drop-before] { box-shadow: 0 -2px 0 0 var(--accent, #10b981); }
+.plan-group-header[data-drop-after], li[data-label][data-drop-after] { box-shadow: 0 2px 0 0 var(--accent, #10b981); }
+.plan-group-grip { display: grid; width: 22px; height: 26px; place-items: center; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--faint); cursor: grab; opacity: 0; touch-action: none; }
+.plan-group-header:hover .plan-group-grip, .plan-group-grip:focus-visible { opacity: 1; }
+.plan-group-grip:hover { background: var(--sunken); color: var(--text); }
+.plan-group-grip svg { width: 16px; height: 16px; stroke-width: 2.6; }
 .plan-row[data-dragged] { opacity: .45; }
 .plan-row[data-drop-before] { box-shadow: 0 -2px 0 0 var(--accent, #10b981); }
 .plan-row[data-drop-after] { box-shadow: 0 2px 0 0 var(--accent, #10b981); }

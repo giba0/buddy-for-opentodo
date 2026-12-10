@@ -243,6 +243,48 @@ pub async fn server_health(server_origin: &str) -> Result<Value, String> {
     Ok(health)
 }
 
+/// One label or section (`collection` is `labels` or `sections`), as the server stores it.
+pub async fn get_list_item(
+    server_origin: &str,
+    token: &str,
+    collection: &str,
+    id: &str,
+) -> Result<Value, String> {
+    if !matches!(collection, "labels" | "sections") || !valid_path_id(id) {
+        return Err("The identifier is invalid.".into());
+    }
+    let (item, _) = send_json(
+        shared_client(server_origin)?
+            .get(endpoint(server_origin, &format!("/{collection}/{id}"))?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(item)
+}
+
+/// Writes only the sort position of a label or a section.
+pub async fn write_list_position(
+    server_origin: &str,
+    token: &str,
+    collection: &str,
+    id: &str,
+    position: f64,
+) -> Result<(), String> {
+    if !matches!(collection, "labels" | "sections") || !valid_path_id(id) {
+        return Err("The identifier is invalid.".into());
+    }
+    send_json(
+        shared_client(server_origin)?
+            .patch(endpoint(server_origin, &format!("/{collection}/{id}"))?)
+            .bearer_auth(token)
+            .json(&json!({ "position": position })),
+        token,
+    )
+    .await
+    .map(|_| ())
+}
+
 /// The id of the token a request is made with, from `GET /api/v1/me`.
 pub async fn current_token_id(server_origin: &str, token: &str) -> Result<Option<String>, String> {
     let (me, _) = send_json(

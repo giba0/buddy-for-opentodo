@@ -897,7 +897,7 @@ pub async fn file_task(
 
 /// The sort position between two neighbours, the way OpenTodo's own app moves a task: the number
 /// midway between them, one past the last at the end, one before the first at the top.
-fn midway(previous: Option<f64>, next: Option<f64>) -> Result<f64, String> {
+pub(crate) fn midway(previous: Option<f64>, next: Option<f64>) -> Result<f64, String> {
     const STALE: &str = "The list changed elsewhere. Refresh the Planner and try again.";
     let position = match (previous, next) {
         (Some(before), Some(after)) if before < after => (before + after) / 2.0,

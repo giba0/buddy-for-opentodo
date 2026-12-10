@@ -272,6 +272,7 @@ window.__TAURI_INTERNALS__ = {
       case "reach_task": return null;
       case "peek_note": return { title: "Thursday", text: "## Calls\n- [x] Printer: proofs on Monday\n- [ ] Send the **final** file\n- Ask about paper\n\nSecond page of notes\nA seventh line\nAn eighth line" };
       case "transcribe_voice": return "Call Ana tomorrow at 9 #Home";
+      case "place_item": return { from: 1, to: 2 }; case "restore_item": return true;
       case "list_api_tokens": return [
         { id: "k1", name: "Buddy on this Mac", scope: "full", createdAt: Date.now() - 9e8, lastUsedAt: Date.now() - 20e3, current: true },
         { id: "k2", name: "desk-assistant", scope: "agent", createdAt: Date.now() - 5e8, lastUsedAt: Date.now() - 3 * 3600e3, current: false },

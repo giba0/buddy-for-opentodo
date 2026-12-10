@@ -98,7 +98,7 @@ type Group = {
 
 type Toast = {
   /** A task put in another place of its list, and where it was. */
-  placed?: { id: string; from: number; to: number };
+  placed?: { id: string; from: number; to: number; kind?: "label" | "section" };
   /** A task moved to another section, and where it was. */
   filed?: { row: PlanRow; back: string | null };
   text: string;
@@ -505,6 +505,19 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
     }, "Could not move the task.");
   };
 
+  // A label or a section moves between its neighbours the same way, and is put back the same way.
+  const placeItem = (kind: "label" | "section", id: string, slot: Slot) => {
+    void act(`${kind}:${id}`, async () => {
+      const result = await invoke<{ from: number; to: number }>("place_item", { kind, id, previous: slot.previous, next: slot.next });
+      return { text: "Moved.", placed: { id, kind, ...result } };
+    }, "Could not move it.");
+  };
+  const sectionSlots = groups.filter((group) => group.section).map((group) => ({ id: group.key }));
+  const sectionOrder = useSectionDrag((id, _section, near) => {
+    const slot = near && slotNear(sectionSlots, id, near.id, near.after);
+    if (slot) placeItem("section", id, slot);
+  }, "slot");
+
   const reorder = (id: string, step: Step): boolean => {
     const group = groups.find((entry) => entry.rows.some((item) => item.id === id));
     if (!group || busy.has(id)) return true;
@@ -748,7 +761,9 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
     if (placed) {
       setToast(null);
       void act(placed.id, async () => {
-        const applied = await invoke<boolean>("restore_position", { taskId: placed.id, expected: placed.to, position: placed.from });
+        const applied = placed.kind
+          ? await invoke<boolean>("restore_item", { kind: placed.kind, id: placed.id, expected: placed.to, position: placed.from })
+          : await invoke<boolean>("restore_position", { taskId: placed.id, expected: placed.to, position: placed.from });
         return { text: applied ? "Moved back." : "This task had changed elsewhere. Nothing was written." };
       }, "Could not move the task back.");
       return;
@@ -1111,6 +1126,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
           onOpen={openList}
           onFinding={setFinding}
           onNew={(kind) => data && setForm(kind === "project" ? newProject(otherWorkspace !== undefined) : newLabel(data.suggestions, otherWorkspace))}
+          onPlaceLabel={(id, slot) => placeItem("label", id, slot)}
         >
           <button type="button" className="planner-add" onClick={addTask}>
             <Icon path="M10 4v12M4 10h12" />
@@ -1298,7 +1314,32 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
             ) : groups.filter((group) => group.rows.length > 0 || group.section).map((group) => (
               <section className="plan-group" key={group.key} data-section={group.section || group.key === "none" ? group.key : undefined} data-drop={sectionDrag.drag?.over === group.key || undefined}>
                 {group.key !== "inbox" && (
-                  <div className="plan-group-header" data-tone={group.tone}>
+                  <div
+                    className="plan-group-header"
+                    data-tone={group.tone}
+                    data-slot={group.section ? group.key : undefined}
+                    data-dragged={sectionOrder.drag?.id === group.key || undefined}
+                    data-drop-before={(sectionOrder.drag?.near?.id === group.key && sectionOrder.drag.id !== group.key && !sectionOrder.drag.near.after) || undefined}
+                    data-drop-after={(sectionOrder.drag?.near?.id === group.key && sectionOrder.drag.id !== group.key && sectionOrder.drag.near.after) || undefined}
+                  >
+                    {group.section && sectionSlots.length > 1 && (
+                      <button
+                        type="button"
+                        className="plan-group-grip"
+                        aria-label={`Move the section ${group.name}`}
+                        title="Drag to move the section, or Alt ↑ ↓"
+                        {...sectionOrder.handlers(group.key)}
+                        onKeyDown={(event) => {
+                          if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const slot = slotForStep(sectionSlots, group.key, event.shiftKey ? (event.key === "ArrowUp" ? "top" : "bottom") : event.key === "ArrowUp" ? "up" : "down");
+                          if (slot) placeItem("section", group.key, slot);
+                        }}
+                      >
+                        <Icon path="M7 5h.01M13 5h.01M7 10h.01M13 10h.01M7 15h.01M13 15h.01" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="plan-group-toggle"
