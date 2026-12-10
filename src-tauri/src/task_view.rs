@@ -35,6 +35,8 @@ pub struct TaskDetail {
     pub label_ids: Vec<String>,
     pub recurrence: Option<String>,
     pub subtask: bool,
+    /// The account the task is assigned to.
+    pub assignee_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -55,6 +57,10 @@ pub enum TaskEdit {
         value: u8,
     },
     Project {
+        id: Option<String>,
+    },
+    /// A member of the task's project, or nobody. The server refuses anyone else.
+    Assignee {
         id: Option<String>,
     },
     Label {
@@ -135,6 +141,9 @@ pub fn task_detail(task: &Value) -> Result<TaskDetail, String> {
             .filter(|rule| !rule.is_empty())
             .map(|rule| rule.chars().take(200).collect()),
         subtask: present("parent_id"),
+        assignee_id: text("assignee_id")
+            .filter(|id| opentodo_api::valid_path_id(id))
+            .map(str::to_owned),
     })
 }
 
@@ -270,6 +279,12 @@ fn edit_fields(edit: &TaskEdit, task: &Value, parsed_due: Option<&Value>) -> Res
             }
             Ok(json!({ "project_id": id }))
         }
+        TaskEdit::Assignee { id } => {
+            if let Some(id) = id {
+                valid_id(id)?;
+            }
+            Ok(json!({ "assignee_id": id }))
+        }
         TaskEdit::Label { id, selected } => {
             valid_id(id)?;
             let mut labels: Vec<&str> = task
@@ -376,6 +391,82 @@ fn updated(app: &AppHandle, response: &Value) -> Result<TaskDetail, String> {
     search::refresh(app, &task, desktop::shows_completed_in_search(app));
     tray_tasks::wake(app);
     Ok(task)
+}
+
+/// Someone a task can be given to.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Person {
+    id: String,
+    name: String,
+    you: bool,
+}
+
+/// The people listed by a project, you first and the rest by name. Only names go to the window,
+/// never the addresses the list also carries. You are always there: a personal task can only be yours.
+fn people(members: &Value, me: &str) -> Vec<Person> {
+    let mut others: Vec<Person> = members
+        .get("members")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|member| {
+            let id = member.get("userId").and_then(Value::as_str)?;
+            if !opentodo_api::valid_path_id(id) {
+                return None;
+            }
+            let name = member
+                .get("name")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|name| !name.is_empty())
+                .unwrap_or("Member");
+            Some(Person {
+                id: id.to_owned(),
+                name: name.chars().take(80).collect(),
+                you: id == me,
+            })
+        })
+        .take(200)
+        .collect();
+    others.sort_by(|a, b| {
+        b.you
+            .cmp(&a.you)
+            .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
+    others.dedup_by(|a, b| a.id == b.id);
+    if !others.iter().any(|person| person.you) {
+        others.insert(
+            0,
+            Person {
+                id: me.to_owned(),
+                name: "You".into(),
+                you: true,
+            },
+        );
+    }
+    others
+}
+
+/// Who the task can be assigned to: the members of its project, or only you for a task that is not in a shared project.
+#[tauri::command]
+pub async fn task_people(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    task_id: String,
+) -> Result<Vec<Person>, String> {
+    let fetched = fetch(&window, &state, &task_id).await?;
+    let me = fetched.account.user_id.clone();
+    let members = match &fetched.task.project_id {
+        Some(project) => opentodo_api::list_project_members(
+            &fetched.account.server_origin,
+            &fetched.token,
+            project,
+        )
+        .await
+        .unwrap_or(Value::Null),
+        None => Value::Null,
+    };
+    Ok(people(&members, &me))
 }
 
 #[tauri::command]
@@ -1058,6 +1149,37 @@ mod tests {
         let close = 1.0_f64;
         assert!(super::midway(Some(close), Some(f64::from_bits(close.to_bits() + 1))).is_err());
         assert!(super::midway(Some(f64::NAN), Some(2.0)).is_err());
+    }
+
+    #[test]
+    fn people_are_named_without_their_addresses_and_you_come_first() {
+        let members = serde_json::json!({ "members": [
+            { "userId": "zed", "name": "zed", "email": "zed@example.com", "role": "editor" },
+            { "userId": "me", "name": "Me", "email": "me@example.com", "role": "owner" },
+            { "userId": "amy", "name": "Amy", "email": "amy@example.com", "role": "viewer" },
+            { "userId": "bad id!", "name": "Nope" },
+            { "userId": "blank", "name": "  " }
+        ] });
+        let names: Vec<_> = super::people(&members, "me")
+            .into_iter()
+            .map(|person| (person.id, person.name, person.you))
+            .collect();
+        assert_eq!(
+            names,
+            vec![
+                ("me".into(), "Me".into(), true),
+                ("amy".into(), "Amy".into(), false),
+                ("blank".into(), "Member".into(), false),
+                ("zed".into(), "zed".into(), false),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_task_outside_a_shared_project_can_only_be_yours() {
+        let people = super::people(&serde_json::Value::Null, "me");
+        assert_eq!(people.len(), 1);
+        assert!(people[0].you);
     }
 
     #[test]

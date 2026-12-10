@@ -268,9 +268,14 @@ Press **Enter** on a task.
 
 <img src="images/task.png" alt="A task with its description and properties" width="860">
 
-You can change the title, description, do date and time, priority, labels, project, deadline, and how the task repeats; add files and links; start or stop its timer; and complete or reopen it. **⌘ O** opens it in OpenTodo.
+You can change the title, description, do date and time, priority, labels, project, deadline, how the task repeats, and who it is assigned to; add files and links; start or stop its timer; and complete or reopen it. **⌘ O** opens it in OpenTodo.
 
 **Repeat** (`r`) offers common choices, or you can write your own words. OpenTodo reads them and writes its own rule, which Buddy then shows; if it does not recognise the words, nothing changes. **Stop repeating** ends it.
+
+
+### Assign a task
+
+In a shared project, press **⇧ A** on the task screen, or choose **Assignee**, and pick a member of the project; **Nobody** takes the assignment off. A task in your Inbox or in a project you have not shared can only be yours, so the row appears only when there is someone else to choose. OpenTodo tells the person it was given to, and it refuses anyone who is not a member of the project. Buddy lists names only, never email addresses, and a viewer of a project cannot assign.
 
 ### Writing a repeat
 
