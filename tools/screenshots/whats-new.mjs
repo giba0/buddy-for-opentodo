@@ -18,6 +18,9 @@ const root = join(here, "..", "..");
 const out = join(root, "public", "whats-new");
 const chrome = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const [WIDTH, HEIGHT, CLIP] = [1120, 760, 840];
+// HI_DIR also writes each clip as a 1440 px wide video there, for the launch film.
+const HI_DIR = process.env.HI_DIR;
+const SCALE = HI_DIR ? 1440 / WIDTH : 1;
 const wait = (milliseconds) => new Promise((done) => setTimeout(done, milliseconds));
 
 const work = mkdtempSync(join(tmpdir(), "buddy-clips-"));
@@ -317,6 +320,48 @@ const clips = {
       await wait(2600);
     },
   },
+  capture: {
+    ready: async () => {
+      await evaluate(`document.getElementById("root").style.cssText = "width: 880px; margin: 120px auto 0"`);
+      await evaluate(`window.__buddyCaptureMode = "note"; window.dispatchEvent(new Event("buddy-for-opentodo-activate-capture"))`);
+      await wait(900);
+    },
+    film: async () => {
+      await wait(900);
+      await write("Landing page: lead with the shortcut", 60);
+      await wait(700);
+      await key("Enter", 8);
+      await wait(500);
+      await write("Show the key on the first screen, then the tour.", 50);
+      await wait(900);
+      await key("Enter", 4);
+      await wait(2200);
+    },
+  },
+  daily: {
+    ready: async () => {
+      await evaluate(`document.getElementById("root").style.cssText = "width: 880px; margin: 80px auto 0"`);
+      await evaluate(`window.__buddyCaptureMode = "daily"; window.dispatchEvent(new Event("buddy-for-opentodo-activate-capture"))`);
+      await wait(900);
+    },
+    film: async () => {
+      await wait(900);
+      await write("Call with Ana: ship the video on Wednesday", 55);
+      await wait(500);
+      await key("Enter");
+      await wait(1100);
+      await write("Idea: a shortcut for notes, another for tasks", 55);
+      await wait(500);
+      await key("Enter");
+      await wait(1100);
+      await evaluate(`(() => { const dt = new DataTransfer(); dt.items.add(new File(["x"], "launch-brief.pdf", { type: "application/pdf" })); window.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); })()`);
+      await wait(1200);
+      await write("Brief from the team", 55);
+      await wait(400);
+      await key("Enter");
+      await wait(2400);
+    },
+  },
   append: {
     ready: async () => {
       await evaluate(`document.getElementById("root").style.cssText = "width: 720px; margin: 190px auto 0"`);
@@ -486,7 +531,7 @@ async function record(name) {
   await send("Page.navigate", { url: "about:blank" });
   // Each clip starts from the settings of a new installation.
   await send("Storage.clearDataForOrigin", { origin: `http://127.0.0.1:${server.address().port}`, storageTypes: "local_storage" });
-  await send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: SCALE, mobile: false });
   await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/index.html#clip-${name}` });
   await wait(2500);
   await evaluate(pointer);
@@ -520,6 +565,10 @@ async function record(name) {
   mkdirSync(out, { recursive: true });
   const filters = `fps=10,scale=${CLIP}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128:stats_mode=diff[p];[b][p]paletteuse=dither=none:diff_mode=rectangle`;
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(frames, "frames.txt"), "-filter_complex", filters, "-loop", "0", join(out, `${name}.gif`)]);
+  if (HI_DIR) {
+    mkdirSync(HI_DIR, { recursive: true });
+    execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(frames, "frames.txt"), "-vf", "fps=25,scale=1440:978:flags=lanczos,format=yuv420p", "-c:v", "libx264", "-crf", "20", join(HI_DIR, `${name}.mp4`)]);
+  }
   // The still shown to those who asked the system for less motion.
   execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-i", shots.at(-1).file, "-vf", `scale=${CLIP}:-1:flags=lanczos`, "-q:v", "4", join(out, `${name}.jpg`)]);
   console.log(name);

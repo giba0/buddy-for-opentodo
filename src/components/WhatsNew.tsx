@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const SLIDES = [
+  { clip: "capture", title: "A note or a task, one shortcut each", text: "Press Command Option Space, type a title, and Shift Enter for the text. Drop or paste files to attach them. Command Option X turns it into a task, and back. Both shortcuts are yours to choose in Settings." },
+  { clip: "daily", title: "One note for your whole day", text: "Press Command Option J all day long. Each line joins today's note with its time, and you see the day grow below it. Files you paste or drop are attached." },
   { clip: "task", title: "Everything about a task, in one screen", text: "Subtasks with their progress, comments, reminders, and the time you spent, without opening the browser. Press Enter on any task." },
   { clip: "mention", title: "Mention a teammate", text: "Type @ in a comment and pick a member of a shared project. OpenTodo tells them, and comments now show who wrote them." },
   { clip: "assign", title: "Hand a task over", text: "Press Shift A to give a task in a shared project to one of its members, or to nobody." },
