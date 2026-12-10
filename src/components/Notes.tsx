@@ -89,6 +89,7 @@ function localDay(): string {
 export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, projects, suggestions, workspace, inDefault, actions, alert, onMessage, week, onWeek, pinned, onUnsaved, initial, onOpenTask, onOpenProject }, ref) {
   const [list, setList] = useState<{ notes: NoteRow[]; more: number } | null>(null);
   const [error, setError] = useState("");
+  const [removingFile, setRemovingFile] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [note, setNote] = useState<Note | null>(null);
   const [problem, setProblem] = useState("");
@@ -330,6 +331,17 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
     } catch (reason) {
       onMessage(String(reason), true);
     }
+  };
+
+  const removeFile = async (noteId: string, attachmentId: string) => {
+    try {
+      await invoke("remove_note_file", { noteId, attachmentId });
+      onMessage("File removed. Text that mentions it stays.");
+      await readFiles(noteId);
+    } catch (reason) {
+      onMessage(String(reason), true);
+    }
+    setRemovingFile(null);
   };
 
   const openInWeb = () => {
@@ -623,10 +635,21 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
                     <section className="notes-files" aria-label="Attachments">
                       <h3>Attachments {attached.length}</h3>
                       {attached.map((file) => (
-                        <button type="button" key={file.id} onClick={() => (file.drawing && writable ? void openDrawing(shown.id, file) : openInWeb())}>
-                          <span>{file.name.endsWith(DRAWING_SUFFIX) ? file.name.slice(0, -DRAWING_SUFFIX.length) : file.name}</span>
-                          <small>{file.drawing && writable ? "Edit drawing" : "Open in OpenTodo"} · {Math.max(1, Math.round(file.size / 1024))} KB</small>
-                        </button>
+                        <div className="notes-file" key={file.id}>
+                          <button type="button" onClick={() => (file.drawing && writable ? void openDrawing(shown.id, file) : openInWeb())}>
+                            <span>{file.name.endsWith(DRAWING_SUFFIX) ? file.name.slice(0, -DRAWING_SUFFIX.length) : file.name}</span>
+                            <small>{file.drawing && writable ? "Edit drawing" : "Open in OpenTodo"} · {Math.max(1, Math.round(file.size / 1024))} KB</small>
+                          </button>
+                          {removingFile === file.id ? (
+                            <span className="notes-file-ask">
+                              Remove from OpenTodo?
+                              <button type="button" className="notes-file-yes" onClick={() => void removeFile(shown.id, file.id)}>Remove</button>
+                              <button type="button" onClick={() => setRemovingFile(null)}>Keep</button>
+                            </span>
+                          ) : (
+                            <button type="button" className="notes-file-x" aria-label={`Remove ${file.name}`} title="Remove from the note" onClick={() => setRemovingFile(file.id)}>×</button>
+                          )}
+                        </div>
                       ))}
                     </section>
                   )}

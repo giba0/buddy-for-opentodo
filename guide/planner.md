@@ -82,7 +82,7 @@ While writing, the small button beside a link to a note switches between **link*
 
 **New drawing** opens [Excalidraw](https://excalidraw.com) inside Buddy. **Save to note** attaches the drawing as an `.excalidraw.png` picture and puts it at the end of the text, so the web app shows it too. Choose it under **Attachments**, or click it in Preview, to draw on it again: Buddy attaches the new version, puts it where the old one was, and only then removes the old one (which needs you to be its author, or an owner or admin of the project). A drawing is stored only when you save, needs attachments turned on at your server, and can be up to 10 MB. Excalidraw loads when first used and fetches nothing from other sites; the Chinese and Japanese handwriting font is not included, and Mermaid import is not available.
 
-Drop files from your desktop on an open note to attach them (up to 25 MB each; your server may set a lower limit). They appear under **Attachments** and open in OpenTodo. On the task screen, dropping files attaches them to the task.
+Drop files from your desktop on an open note to attach them (up to 25 MB each; your server may set a lower limit). They appear under **Attachments** and open in OpenTodo. On the task screen, dropping files attaches them to the task. Each file has a **×**: Buddy asks "Remove from OpenTodo?" and, on **Remove**, deletes the file from the note. OpenTodo cannot take that back, and text in the note that mentions the file stays.
 
 <img src="images/drawing.png" alt="The drawing editor opened from a note" width="860">
 

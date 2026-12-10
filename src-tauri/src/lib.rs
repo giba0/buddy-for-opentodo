@@ -675,6 +675,7 @@ pub fn run() {
             notes::trash_note,
             notes::restore_note,
             notes::remove_note_drawing,
+            notes::remove_note_file,
             planner_window::open_planner_window,
             planner_window::take_planner_view,
             planner_window::set_planner_unsaved,

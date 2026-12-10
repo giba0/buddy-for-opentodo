@@ -381,6 +381,7 @@ window.__TAURI_INTERNALS__ = {
       case "get_note_shortcut": return "alt+super+Space";
       case "get_daily_shortcut": return "alt+super+KeyJ";
       case "return_to_planner_window": return false;
+      case "remove_note_file": window.__removed = [...(window.__removed ?? []), args.attachmentId]; return null;
       case "remove_daily_file": dailyToday.files = dailyToday.files.filter((file) => file.id !== args.attachmentId); return null;
       case "check_daily_files": return (args.ids ?? []).map((id) => ({ id, uploaded: true, size: 1 }));
       case "daily_note_for_files": dailyToday = dailyToday.id ? dailyToday : { id: "daily-1", title: `Daily · ${args.day}`, text: "", files: [] }; return structuredClone(dailyToday);

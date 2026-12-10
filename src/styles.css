@@ -656,6 +656,12 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .notes-files button { display: grid; gap: 1px; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .notes-files button:hover { background: color-mix(in oklab, var(--accent) 8%, var(--surface)); }
 .notes-files span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.notes-file { display: flex; align-items: center; gap: 6px; }
+.notes-file > button:first-child { flex: 1; min-width: 0; text-align: left; }
+.notes-file-x { flex: none; padding: 2px 8px; color: var(--muted); font-size: 16px; line-height: 1; }
+.notes-file-ask { display: inline-flex; flex: none; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+.notes-file-ask button { padding: 2px 8px; font-size: 12px; }
+.notes-file-yes { color: var(--danger, #b42318); font-weight: 600; }
 .notes-files small { color: var(--muted); font-size: 11px; }
 .notes-reading img.cm-preview-image[data-attachment] { cursor: default; }
 .drawing { position: absolute; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--surface); }
