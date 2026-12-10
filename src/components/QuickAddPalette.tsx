@@ -27,6 +27,7 @@ import { type Running, RunningLine } from "./RunningTimer";
 import { TIMER_MATCHES_ID, TimerMatches, useTimerMatches } from "./TimerMatches";
 import { duration } from "./timerText";
 import { QuickToolbar, type DueChange, type ToolbarMenu } from "./QuickToolbar";
+import { AppendPanel } from "./AppendPanel";
 import { SearchPanel } from "./SearchPanel";
 import { SettingsPage } from "./SettingsPage";
 import { TaskView } from "./TaskView";
@@ -228,6 +229,8 @@ export function QuickAddPalette() {
   const [previewRetry, setPreviewRetry] = useState(0);
   // Null while capturing a task; a note keeps its own draft until it is saved or left.
   const [noteTitle, setNoteTitle] = useState<string | null>(null);
+  // The search mode adds a line to a note or task instead of viewing one.
+  const [appending, setAppending] = useState(false);
   // Null outside search; otherwise the text the search started with.
   const [searchStart, setSearchStart] = useState<string | null>(null);
   // A task chosen in the tray panel, shown without going through search.
@@ -745,7 +748,10 @@ export function QuickAddPalette() {
     setStatus("");
     setTimed(command.id === "timer");
     if (command.id === "note") setNoteTitle(rest);
-    else if (command.id === "find") setSearchStart(rest);
+    else if (command.id === "find" || command.id === "append") {
+      setAppending(command.id === "append");
+      setSearchStart(rest);
+    }
     else if (command.id === "stop") void stopTimer();
     else if (command.id === "planner" || command.id === "today") openPlanner("today");
     else if (command.id === "upcoming" || command.id === "inbox" || command.id === "anytime" || command.id === "agenda" || command.id === "day" || command.id === "week" || command.id === "month" || command.id === "quarter" || command.id === "plan" || command.id === "workspaces") openPlanner(command.id);
@@ -756,6 +762,7 @@ export function QuickAddPalette() {
   const leaveMode = useCallback((nextStatus = "") => {
     refocusAfterNote.current = true;
     setSearchStart(null);
+    setAppending(false);
     setNoteTitle(null);
     setStatus(nextStatus);
   }, []);
@@ -1092,6 +1099,14 @@ export function QuickAddPalette() {
             pinned={pinned}
             onTogglePin={() => changePin(!pinned)}
             onSaved={() => changePin(false)}
+          />
+        ) : searchStart !== null && appending ? (
+          <AppendPanel
+            initialQuery={searchStart}
+            accountConnected={accountConnected === true}
+            suggestions={suggestions}
+            onExit={leaveMode}
+            onDismiss={dismiss}
           />
         ) : searchStart !== null ? (
           <SearchPanel

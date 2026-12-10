@@ -60,6 +60,7 @@ Type `>` to see them.
 | Command | Does |
 | --- | --- |
 | `>n` | Write a note |
+| `>a` | Add a line to a note, or to a task's note |
 | `>f` | Find a task |
 | `>t` | Start a timer on a task of yours, or on a new one |
 | `>s` | Stop the running timer |
@@ -84,6 +85,10 @@ When you have two or more workspaces and a workspace other than your default is 
 | Body | **⌘ Enter** | **⌘ Shift Enter** |
 
 An unsaved note stays while the app is running. It is not written to disk, so quitting the app discards it.
+
+## Add a line to a note
+
+Type `>a` and some words from the title of a note or an open task, choose it with the arrows and **Enter**, then write the line and press **Enter**. OpenTodo adds it at the end without replacing anything, so it is safe even when the note is open elsewhere. The line stays ready for another until you press **Esc**. For a task, the line goes to the task's own note, its description. If many lines are still waiting to be merged, Buddy asks you to open it in OpenTodo first.
 
 ## Find a task
 

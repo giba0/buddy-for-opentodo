@@ -1418,6 +1418,52 @@ pub async fn transcribe_voice(
         .collect())
 }
 
+fn append_path(owner: Owner, owner_id: &str) -> String {
+    match owner {
+        Owner::Note => format!("/notes/{owner_id}/append"),
+        Owner::Task => format!("/tasks/{owner_id}/note/append"),
+    }
+}
+
+/// Adds Markdown at the end of a note, or of a task's note, without replacing what is there.
+/// `append_id` makes a retry safe: the server keeps the first of two with the same id.
+pub async fn append_text(
+    server_origin: &str,
+    token: &str,
+    owner: Owner,
+    owner_id: &str,
+    text: &str,
+    append_id: &str,
+) -> Result<(), String> {
+    if !valid_path_id(owner_id) || !valid_path_id(append_id) {
+        return Err("The item identifier is invalid.".into());
+    }
+    if text.trim().is_empty() {
+        return Err("Write something to add.".into());
+    }
+    if text.chars().count() > MAX_NOTE_BODY_CHARS {
+        return Err("A line accepts up to 20,000 characters.".into());
+    }
+    let path = append_path(owner, owner_id);
+    let client = shared_client(server_origin)?;
+    send_json(
+        client
+            .post(endpoint(server_origin, &path)?)
+            .bearer_auth(token)
+            .json(&json!({ "id": append_id, "text": text })),
+        token,
+    )
+    .await
+    .map(|_| ())
+    .map_err(|message| {
+        if message.contains("too_many_appends") || message.contains("HTTP 409") {
+            "Too many lines are waiting to be merged. Open it in OpenTodo first.".to_owned()
+        } else {
+            message
+        }
+    })
+}
+
 pub fn validate_description(text: &str) -> Result<(), String> {
     if text.chars().count() > MAX_NOTE_BODY_CHARS {
         return Err("A description accepts up to 20,000 characters.".into());
@@ -2265,6 +2311,18 @@ fn value_as_i64(value: &Value) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_line_is_added_to_the_note_or_to_the_notes_of_a_task() {
+        assert_eq!(
+            super::append_path(super::Owner::Note, "n1"),
+            "/notes/n1/append"
+        );
+        assert_eq!(
+            super::append_path(super::Owner::Task, "t1"),
+            "/tasks/t1/note/append"
+        );
+    }
+
     #[test]
     fn only_the_audio_types_the_server_reads_are_sent() {
         assert_eq!(
