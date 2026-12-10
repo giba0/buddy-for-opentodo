@@ -14,6 +14,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- **Mentions** in comments: type **@** and a name to name a member of a shared project, who is told by OpenTodo, and comments show the author's name instead of *A teammate*. ([#106](https://github.com/giba0/buddy-for-opentodo/issues/106))
 - **API tokens** in Settings: see what has access to your account and when each token was last used, and revoke the ones you no longer use.
 - A **Trash** page (**g x**) lists deleted tasks and notes, restores them, deletes one for good, or empties the Trash, after a question.
 - **Activity** of a project (the clock beside its title, or `i`) and of a task (below History): who did what, comments included, newest first.
@@ -28,7 +29,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 - **Notifications** in the Planner: a bell at the foot of the sidebar with the unread count, and a list of what OpenTodo tells you (assigned to you, mentioned). Click one to open its task and mark it read. ([#129](https://github.com/giba0/buddy-for-opentodo/issues/129))
 - **Settings** shows whether your OpenTodo server answers, the version it reports, and its response time, with **Check again**. ([#157](https://github.com/giba0/buddy-for-opentodo/issues/157))
 - **Reactions** on comments: see who reacted with which of the six reactions, and add or take away yours. ([#105](https://github.com/giba0/buddy-for-opentodo/issues/105))
-- **Comments** on the task screen: read the thread, add a comment, reply, and edit or delete your own. Mentions and reactions are not offered yet. ([#74](https://github.com/giba0/buddy-for-opentodo/issues/74))
+- **Comments** on the task screen: read the thread, add a comment, reply, and edit or delete your own. ([#74](https://github.com/giba0/buddy-for-opentodo/issues/74))
 - **History** on the task screen: who changed what and when, read from OpenTodo only when you open it. ([#82](https://github.com/giba0/buddy-for-opentodo/issues/82))
 - **Subtasks** on the task screen: see them with their progress, complete, reopen, open, and add one (**a**). Completing a task completes its open subtasks, as OpenTodo does by default, and **Undo** reopens them. ([#73](https://github.com/giba0/buddy-for-opentodo/issues/73))
 - **Delete a task** from the Planner: **⌫** on a list row, or **⌘ ⌫** on the task screen. It goes to the OpenTodo Trash with its subtasks, and **Undo** brings it all back. ([#76](https://github.com/giba0/buddy-for-opentodo/issues/76))
