@@ -23,6 +23,8 @@ pub struct Daily {
     id: Option<String>,
     title: String,
     text: String,
+    /// The files attached to the note; links are left to OpenTodo.
+    files: Vec<notes::Attachment>,
 }
 
 fn title_for(day: &str) -> String {
@@ -75,10 +77,16 @@ fn with_line(current: &str, line: &str) -> String {
 
 async fn read(server: &str, token: &str, id: &str, day: &str) -> Result<Daily, String> {
     let note = opentodo_api::get_note(server, token, id).await?;
+    // The list is a courtesy: the note is still shown if it cannot be read.
+    let files = opentodo_api::note_attachments(server, token, id)
+        .await
+        .map(|found| notes::attachments(&found))
+        .unwrap_or_default();
     Ok(Daily {
         id: Some(id.to_owned()),
         title: title_for(day),
         text: notes::text(&note),
+        files,
     })
 }
 
@@ -102,8 +110,125 @@ pub async fn daily_note(
             id: None,
             title: title_for(&day),
             text: String::new(),
+            files: Vec::new(),
         }),
     }
+}
+
+/// The note of the day, made empty if it does not exist yet, so that files can
+/// be attached to it before the line that shows them is written.
+#[tauri::command]
+pub async fn daily_note_for_files(
+    app: AppHandle,
+    window: WebviewWindow,
+    day: String,
+    entry_id: String,
+) -> Result<Daily, String> {
+    desktop::require_capture_window(&window)?;
+    if !desktop::is_day(&day) || !opentodo_api::valid_path_id(&entry_id) {
+        return Err("The day is invalid.".into());
+    }
+    let state = app.state::<AppState>();
+    let account = state.require_active_account()?;
+    let server = account.server_origin.as_str();
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    crate::lookup::release();
+    let listed = opentodo_api::list_notes(server, &token).await?;
+    let id = match find(&listed, &day) {
+        Some(id) => id,
+        None => {
+            let note = opentodo_api::NewNote {
+                title: title_for(&day),
+                body: String::new(),
+                project_id: None,
+                label_ids: Vec::new(),
+                has_attachments: true,
+            };
+            opentodo_api::create_note(server, &token, &note, &entry_id)
+                .await?
+                .id
+        }
+    };
+    // Found by its title among this account's notes: files may be added to it.
+    state.remember_created(&account, Owner::Note, &id)?;
+    read(server, &token, &id, &day).await
+}
+
+/// Removes one file from the note of the day. OpenTodo cannot take this back,
+/// so the window asks first; only a file listed on that note is removed.
+#[tauri::command]
+pub async fn remove_daily_file(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+    attachment_id: String,
+) -> Result<(), String> {
+    desktop::require_capture_window(&window)?;
+    if !opentodo_api::valid_path_id(&note_id) || !opentodo_api::valid_path_id(&attachment_id) {
+        return Err("The file is invalid.".into());
+    }
+    let account = app.state::<AppState>().require_active_account()?;
+    let server = account.server_origin.as_str();
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let found = opentodo_api::note_attachments(server, &token, &note_id).await?;
+    if !notes::attachments(&found)
+        .iter()
+        .any(|file| file.id == attachment_id)
+    {
+        return Err("That file is not on this note.".into());
+    }
+    opentodo_api::delete_attachment(server, &token, &attachment_id).await
+}
+
+/// What the server says about a file just uploaded.
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Stored {
+    id: String,
+    /// False when the server has the record but not the bytes.
+    uploaded: bool,
+    size: u64,
+}
+
+/// Reads the note's files back, so that the line is written only for files the
+/// server keeps. A file it does not list is left out of the answer.
+#[tauri::command]
+pub async fn check_daily_files(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+    ids: Vec<String>,
+) -> Result<Vec<Stored>, String> {
+    desktop::require_capture_window(&window)?;
+    if !opentodo_api::valid_path_id(&note_id)
+        || ids.len() > 10
+        || !ids.iter().all(|id| opentodo_api::valid_path_id(id))
+    {
+        return Err("The files are invalid.".into());
+    }
+    let account = app.state::<AppState>().require_active_account()?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let found = opentodo_api::note_attachments(&account.server_origin, &token, &note_id).await?;
+    Ok(stored(&found, &ids))
+}
+
+fn stored(found: &Value, ids: &[String]) -> Vec<Stored> {
+    found
+        .get("attachments")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|file| file.get("deleted_at").is_none_or(Value::is_null))
+        .filter_map(|file| {
+            let id = file.get("id").and_then(Value::as_str)?;
+            ids.iter().any(|wanted| wanted == id).then(|| Stored {
+                id: id.to_owned(),
+                // A server that does not say is taken to have stored it.
+                uploaded: file.get("uploaded").and_then(Value::as_bool) != Some(false),
+                size: file.get("size").and_then(Value::as_u64).unwrap_or(0),
+            })
+        })
+        .collect()
 }
 
 /// Adds one line to the note of the day, creating the note with the first.
@@ -192,6 +317,39 @@ mod tests {
             entry_line("14:30", "idea\n\nsecond line\nthird"),
             "- 14:30 idea\n  second line\n  third"
         );
+    }
+
+    #[test]
+    fn keeps_a_picture_inside_its_entry() {
+        assert_eq!(
+            entry_line(
+                "10:15",
+                "see the plan\n![plan.png](attachment:abc)\nAttached: notes.txt"
+            ),
+            "- 10:15 see the plan\n  ![plan.png](attachment:abc)\n  Attached: notes.txt"
+        );
+    }
+
+    #[test]
+    fn reads_back_what_the_server_keeps() {
+        let found = json!({ "attachments": [
+            { "id": "a", "name": "one.png", "size": 7, "uploaded": true },
+            { "id": "b", "name": "two.png", "deleted_at": 3 },
+            { "id": "d", "name": "four.png", "uploaded": false },
+            { "id": "e", "name": "other.png" },
+        ] });
+        let ids = vec![
+            "a".to_owned(),
+            "b".to_owned(),
+            "c".to_owned(),
+            "d".to_owned(),
+        ];
+        let kept = stored(&found, &ids);
+        let ids: Vec<&str> = kept.iter().map(|file| file.id.as_str()).collect();
+        assert_eq!(ids, ["a", "d"]);
+        assert!(kept[0].uploaded && kept[0].size == 7);
+        assert!(!kept[1].uploaded);
+        assert!(stored(&json!({}), &["a".to_owned()]).is_empty());
     }
 
     #[test]

@@ -39,7 +39,7 @@ A task with a date gets the default reminder from your OpenTodo settings, as in 
 
 ## Attachments
 
-Choose **Attach**, paste, or drop files on the window: up to 10 files of 25 MB each (your server may set a lower limit). Files upload after the task is created. If one fails, the task is kept and you can retry or skip the missing files.
+Choose **Attach**, paste, or drop files on the window: up to 10 files of 25 MB each (your server may set a lower limit). **Nothing is sent when you choose a file.** The file waits as a chip under the line, and it goes to OpenTodo when you press **Enter** (or the green button) to add the task or note. Remove the chip with its **×** to leave the file out. Files upload after the task is created. If one fails, the task is kept and you can retry or skip the missing files.
 
 ## Dictate
 
@@ -98,6 +98,10 @@ Press the **Daily note shortcut** (**⌘ ⌥ J** on a Mac, **Ctrl Alt J** elsewh
 1. Write what you want to keep and press **Enter**. It is added to the end of the note with the time, as `- 14:32 your text`, and the line is ready for the next one.
 2. **⌘ Enter** adds and closes. **Open** opens the note in OpenTodo. **Esc** closes.
 3. At the end of the day, read the whole note: it is an ordinary note called `Daily · 2026-12-11`, made on the first entry of the day.
+
+Paste (**⌘ V**), drop, or **Attach** files with an entry. **They are sent when you press Enter**, not when you choose them: until then they wait as chips under the line, with "Not sent yet", and the footer reads "Add with 2 files". Pictures appear in the note below the line; other files are attached to the note and named in the entry (`Attached: report.pdf`). A file alone, with no text, is added under its own name. Every file of the note is listed as a chip after **Attachments**, under the text; choose one to open the note in OpenTodo, or press its **×** to remove the file from the note. Buddy asks first ("Remove … from OpenTodo?"), because OpenTodo cannot take it back; the line that mentions the file stays in the text.
+
+Before writing the entry, Buddy reads the files back from the server and adds the entry only if it kept every one. If it did not, the entry is not written and the message names the file; press Enter to try again.
 
 A task you were typing becomes the entry when you press the shortcut. Buddy finds the note by its title, so if you rename it, the next entry starts a new one. For one note per idea, use the New note shortcut instead.
 

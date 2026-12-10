@@ -490,14 +490,14 @@ pub async fn open_note_link(
 
 #[derive(Debug, Serialize)]
 pub struct Attachment {
-    id: String,
+    pub(crate) id: String,
     name: String,
     size: u64,
     drawing: bool,
 }
 
 /// The files of a note; links are left to OpenTodo.
-fn attachments(response: &Value) -> Vec<Attachment> {
+pub(crate) fn attachments(response: &Value) -> Vec<Attachment> {
     response
         .get("attachments")
         .and_then(Value::as_array)
@@ -620,6 +620,29 @@ pub async fn attach_note_file(
         &idempotency_key,
     )
     .await
+}
+
+/// Removes one file from a note the window listed, when the user asks. The
+/// server cannot take it back, so the page asks first.
+#[tauri::command]
+pub async fn remove_note_file(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+    attachment_id: String,
+) -> Result<(), String> {
+    desktop::require_task_window(&window)?;
+    let account = app.state::<AppState>().require_active_account()?;
+    require_listed(&account.key(), &note_id)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let found = opentodo_api::note_attachments(&account.server_origin, &token, &note_id).await?;
+    if !attachments(&found)
+        .iter()
+        .any(|file| file.id == attachment_id)
+    {
+        return Err("That file is not on this note.".into());
+    }
+    opentodo_api::delete_attachment(&account.server_origin, &token, &attachment_id).await
 }
 
 /// Removes a drawing that a newer one replaced. Nothing else can be removed.

@@ -1,3 +1,4 @@
+import { refocus } from "./refocus";
 import { invoke } from "@tauri-apps/api/core";
 import { Suspense, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { captureTokenAtCaret, suggestionsForToken, type CaptureSuggestion, type CaptureSuggestions } from "./captureSuggestions";
@@ -105,7 +106,7 @@ export function NoteComposer({ initialTitle, initialBody = "", onSwitchToTask, o
   }
 
   useEffect(() => {
-    const focusTitle = () => requestAnimationFrame(() => titleRef.current?.focus());
+    const focusTitle = () => requestAnimationFrame(() => refocus(titleRef.current));
     focusTitle();
     if (expanded) return;
     window.addEventListener("buddy-for-opentodo-activate-capture", focusTitle);
