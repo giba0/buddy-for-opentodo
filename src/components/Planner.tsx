@@ -23,7 +23,7 @@ import { Habits, type HabitsHandle } from "./Habits";
 import { Notes, type NotesHandle } from "./Notes";
 import { SectionPicker } from "./SectionPicker";
 import { useSectionDrag } from "./useSectionDrag";
-import { slotForStep, slotNear, type Slot, type Step } from "./reorderModel";
+import { manualOrder, slotForStep, slotNear, type Slot, type Step } from "./reorderModel";
 import { editList, newLabel, newProject, newSection, renameSection, type ListForm as Form } from "./manageModel";
 import { isFavourite, listToken, pathText, readSidebar, subProjects, toggleFavourite, writeSidebar, type Finding, type ListCounts, type ListRef, type SidebarChoices } from "./sidebarModel";
 import { formatDay, type TaskMenu } from "./TaskProperties";
@@ -58,6 +58,7 @@ type PlannerData = {
 type Wanted = ListRef | { kind: "anytime"; id: "" };
 
 const ANYTIME: Wanted = { kind: "anytime", id: "" };
+const MANUAL_KEY = "buddy.plannerManualOrder";
 const FOLDED_KEY = "buddy.anytimeFolded";
 
 function readFolded(): ReadonlySet<string> {
@@ -232,6 +233,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<View>(isFinding(initialView) || initialView === "workspaces" ? "today" : initialView);
   const [workspace, setWorkspace] = useState<string | null>(readWorkspace);
+  const [manual, setManual] = useState(() => localStorage.getItem(MANUAL_KEY) === "1");
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
   const [switching, setSwitching] = useState(initialView === "workspaces");
@@ -380,18 +382,24 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   const inWorkspace = workspaces.find((entry) => entry.id === data?.workspace);
   const calendarOff = inWorkspace?.calendar === false;
   const timersOff = inWorkspace?.timeTracking === false;
-  const groups = data ? groupsFor(view, data, asked) : [];
+  const dated = view === "today" || view === "upcoming";
+  const plain = data ? groupsFor(view, data, asked) : [];
+  // Today and Upcoming share one manual order. Earlier and Done keep theirs.
+  const dayGroup = (group: Group) => view === "upcoming" || group.key === "today";
+  const groups = dated && manual ? plain.map((group) => (dayGroup(group) ? { ...group, rows: manualOrder(group.rows) } : group)) : plain;
   // Where a task of this list can be filed: a project's sections, or the Inbox's.
   const sections = view === "inbox" || (view === "list" && list?.kind === "project") ? groups.filter((group) => group.section) : [];
   const sectionChoices = sections.length === 0 ? [] : [{ id: null, name: "No section" }, ...sections.map((group) => ({ id: group.key, name: group.name }))];
   // Lists OpenTodo keeps in a manual order: the Inbox, projects, and labels. Anytime has a fixed order there.
-  const reorderable = view === "inbox" || view === "list";
+  const canOrder = (group: Group) => (dated ? dayGroup(group) : view === "inbox" || view === "list");
+  const orderable = new Set(groups.filter(canOrder).flatMap((group) => group.rows.map((row) => row.id)));
   const sectionDrag = useSectionDrag((id, section, near) => {
     const group = groups.find((entry) => entry.rows.some((item) => item.id === id));
     const row = group?.rows.find((item) => item.id === id);
     if (!group || !row) return;
     // Over a task of its own group is a new place; over another section is a new section.
-    if (reorderable && near && group.rows.some((item) => item.id === near.id) && (section === null || section === group.key)) {
+    if (canOrder(group) && near && group.rows.some((item) => item.id === near.id) && (section === null || section === group.key)) {
+      if (needManual()) return;
       const slot = slotNear(group.rows, id, near.id, near.after);
       if (slot) place(id, slot);
     } else if (section) fileUnder(row, section === "none" ? null : section);
@@ -473,6 +481,18 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
     }, "Could not change the date.");
   };
 
+  const chooseManual = (on: boolean) => {
+    setManual(on);
+    localStorage.setItem(MANUAL_KEY, on ? "1" : "0");
+  };
+  // Positions are only a safe guide to a neighbour when the list is drawn in that order.
+  const needManual = () => {
+    if (!dated || manual) return false;
+    chooseManual(true);
+    setToast({ text: "Manual order is on: this list now follows the order set in OpenTodo. Move the task again." });
+    return true;
+  };
+
   const place = (id: string, slot: Slot) => {
     void act(id, async () => {
       const result = await invoke<{ from: number; to: number }>("place_task", { taskId: id, previous: slot.previous, next: slot.next });
@@ -483,10 +503,11 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   const reorder = (id: string, step: Step): boolean => {
     const group = groups.find((entry) => entry.rows.some((item) => item.id === id));
     if (!group || busy.has(id)) return true;
-    if (!reorderable) {
-      setToast({ text: "This list is ordered by date. Open the Inbox, a project, or a label to reorder." });
+    if (!canOrder(group)) {
+      setToast({ text: dated ? "Earlier and Done today keep their order." : "This list has a fixed order. Open the Inbox, a project, or a label to reorder." });
       return true;
     }
+    if (needManual()) return true;
     const slot = slotForStep(group.rows, id, step);
     if (slot) place(id, slot);
     return true;
@@ -923,7 +944,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   } as React.CSSProperties;
 
   const renderRow = (row: PlanRow) => {
-    const draggable = (sectionChoices.length > 1 || reorderable) && !busy.has(row.id);
+    const draggable = (sectionChoices.length > 1 || orderable.has(row.id)) && !busy.has(row.id);
     const near = sectionDrag.drag?.near?.id === row.id && sectionDrag.drag.id !== row.id ? sectionDrag.drag.near : null;
     const late = !row.completed && data !== null && row.date !== null && row.date < data.today;
     const timed = data?.timer?.taskId === row.id;
@@ -1041,6 +1062,11 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
             return { text: "Timer stopped." };
           }, "Could not stop the timer.")}
         />
+      )}
+      {dated && (
+        <button type="button" className="planner-order" aria-pressed={manual} title={manual ? "Following the manual order. Switch back to date and priority." : "Ordered by date and priority. Switch to the manual order."} onClick={() => chooseManual(!manual)}>
+          {manual ? "Manual order" : "By date"}
+        </button>
       )}
       <button type="button" className="planner-refresh" data-loading={loading || undefined} aria-label="Refresh" title={`Refresh (${MOD_KEY}R)`} onClick={() => void load(true)}>
         <Icon path="M15.500 8A6 6 0 1 0 16 11M15.800 4v4.200h-4.200" />

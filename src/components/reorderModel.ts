@@ -48,3 +48,9 @@ export function slotNear(rows: Ordered[], id: string, target: string, after: boo
   if (place < 0 || order.indexOf(id) < 0) return null;
   return slotAt(order, id, place + (after ? 1 : 0));
 }
+
+/** Tasks in OpenTodo's manual order: by position, ties by title. Those with no position keep their place at the end. */
+export function manualOrder<T extends { position?: number; title: string }>(rows: readonly T[]): T[] {
+  const at = (row: T) => row.position ?? Number.POSITIVE_INFINITY;
+  return [...rows].sort((a, b) => (at(a) === at(b) ? a.title.localeCompare(b.title) : at(a) < at(b) ? -1 : 1));
+}

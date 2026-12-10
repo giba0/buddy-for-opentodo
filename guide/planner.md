@@ -124,7 +124,13 @@ In a project, or in an Inbox with sections, press **⇧ M** on a task and choose
 
 In the Inbox, a project, and a label, put a task where you want it. Drag it by its title and drop it above or below another task of the same group; a line shows where it will land. Or select it and press **Alt ↑** or **Alt ↓** (**Option** on a Mac) to move it one place, and add **Shift** to send it to the top or bottom of its group. **⌘ Z** puts it back.
 
-A task with subtasks moves together with them, and a subtask is ordered among the subtasks of its parent. Only the task's position is written, the way OpenTodo's own app writes it, so the order you make here is the order the web shows in the same project. Today and Upcoming are ordered by date, so they cannot be reordered.
+A task with subtasks moves together with them, and a subtask is ordered among the subtasks of its parent. Only the task's position is written, the way OpenTodo's own app writes it, so the order you make here is the order the web shows in the same project.
+
+Anytime keeps a fixed order, as in OpenTodo. A label is a special case: OpenTodo's web keeps a separate order for each label, which its API does not offer, so moving a task on a label also moves it in its project.
+
+#### Today and Upcoming
+
+These two lists start ordered by date and priority, as the button at the top right says (**By date**). Press it to switch to **Manual order**, the order OpenTodo shares between Today and Upcoming, then drag or use **Alt ↑ / ↓** as above. Today moves within its own group, and Upcoming within its day; Earlier and Done today keep their order. Your choice is remembered on this computer. If you try to move a task while the list is ordered by date, Buddy switches to Manual order and asks you to move it again, because only then do the positions match what you see.
 
 ### Create and change
 

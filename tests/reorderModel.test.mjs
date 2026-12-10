@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { siblings, slotForStep, slotNear } from "../src/components/reorderModel.ts";
+import { manualOrder, siblings, slotForStep, slotNear } from "../src/components/reorderModel.ts";
 
 const rows = (...spec) => spec.map((item) => ({ id: item.replace(/^-+/, ""), depth: item.match(/^-*/)[0].length }));
 const list = rows("a", "-a1", "-a2", "b", "-b1", "c");
@@ -35,4 +35,10 @@ test("a drop that moves nothing, or lands among other siblings, is refused", () 
   assert.equal(slotNear(list, "a", "b", false), null);
   assert.equal(slotNear(list, "b", "b", true), null);
   assert.equal(slotNear(list, "a1", "b1", false), null);
+});
+
+test("the manual order follows position, then title, and puts the unplaced last", () => {
+  const tasks = [{ title: "b", position: 2 }, { title: "z" }, { title: "a", position: 2 }, { title: "c", position: 1 }];
+  assert.deepEqual(manualOrder(tasks).map((task) => task.title), ["c", "a", "b", "z"]);
+  assert.equal(tasks[0].title, "b");
 });
