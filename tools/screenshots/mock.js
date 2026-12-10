@@ -178,6 +178,7 @@ const inSpaces = (data, wanted) => {
 };
 
 let asked = false;
+let dailyToday = { id: null, title: "Daily", text: "" };
 const lists = () => [planner.earlier, planner.dueToday, planner.done, planner.upcoming, planner.inbox];
 const find = (id) => lists().flat().find((entry) => entry.id === id);
 const take = (id) => lists().forEach((list) => { const at = list.findIndex((entry) => entry.id === id); if (at >= 0) list.splice(at, 1); });
@@ -377,7 +378,15 @@ window.__TAURI_INTERNALS__ = {
       case "get_saved_server_url": return "";
       case "get_capture_shortcut": return navigator.platform.includes("Mac") ? "shift+super+Space" : "shift+control+Space";
       case "get_show_main_shortcut": return "alt+super+KeyO";
-    case "get_note_shortcut": return "alt+super+Space";
+      case "get_note_shortcut": return "alt+super+Space";
+      case "get_daily_shortcut": return "alt+super+KeyJ";
+      case "return_to_planner_window": return false;
+      case "daily_note": return structuredClone(dailyToday);
+      case "add_daily_entry": {
+        const entry = `- ${args.time} ${args.text}`;
+        dailyToday = { id: "daily-1", title: `Daily · ${args.day}`, text: dailyToday.text ? `${dailyToday.text}\n${entry}` : entry };
+        return structuredClone(dailyToday);
+      }
       case "get_tray_refresh": return 5;
       case "get_search_completed": return false;
       case "get_link_target": return { prefersApp: true, appFound: true };

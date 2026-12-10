@@ -1,0 +1,205 @@
+import { invoke } from "@tauri-apps/api/core";
+import { Suspense, useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { MarkdownEditor } from "./LazyMarkdownEditor";
+import type { MarkdownEditorHandle } from "./MarkdownEditor";
+import { MOD_KEY } from "./platform";
+
+type Daily = { id: string | null; title: string; text: string };
+
+const MAX_ENTRY_CHARACTERS = 5_000;
+
+const two = (value: number) => String(value).padStart(2, "0");
+
+/** The day and time on this computer, as the note of the day names them. */
+function now() {
+  const moment = new Date();
+  return {
+    day: `${moment.getFullYear()}-${two(moment.getMonth() + 1)}-${two(moment.getDate())}`,
+    time: `${two(moment.getHours())}:${two(moment.getMinutes())}`,
+  };
+}
+
+type DailyComposerProps = {
+  accountConnected: boolean;
+  onExit: (status?: string) => void;
+  onDismiss: () => Promise<boolean>;
+  pinned: boolean;
+  onTogglePin: () => void;
+  /** What was typed before this opened, such as a task that turns out to be an entry. */
+  initialLine?: string;
+  /** A message for the writer from outside, such as why the window did not move on. */
+  notice?: { text: string };
+  /** Tells whether nothing is typed, so that the window may move on. */
+  onEmpty?: (empty: boolean) => void;
+};
+
+/** One line in, today's note below: every entry is added to the same note. */
+export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onTogglePin, initialLine = "", notice, onEmpty }: DailyComposerProps) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const editorRef = useRef<MarkdownEditorHandle>(null);
+  const entryKey = useRef<string | null>(null);
+  const [line, setLine] = useState(initialLine);
+  const [daily, setDaily] = useState<Daily | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState("");
+
+  useEffect(() => {
+    if (notice) setStatus(notice.text);
+  }, [notice]);
+
+  useEffect(() => {
+    onEmpty?.(!line.trim());
+  }, [line, onEmpty]);
+
+  const load = () => {
+    if (!accountConnected) return;
+    invoke<Daily>("daily_note", { day: now().day })
+      .then((found) => { setDaily(found); setStatus(""); })
+      .catch((error) => setStatus(typeof error === "string" ? error : "Could not read today's note."));
+  };
+
+  useEffect(() => {
+    load();
+    const refresh = () => {
+      requestAnimationFrame(() => inputRef.current?.focus());
+      load();
+    };
+    refresh();
+    window.addEventListener("buddy-for-opentodo-activate-capture", refresh);
+    return () => window.removeEventListener("buddy-for-opentodo-activate-capture", refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountConnected]);
+
+  // The newest entry is at the end.
+  useEffect(() => {
+    editorRef.current?.scrollToEnd();
+  }, [daily?.text]);
+
+  useEffect(() => {
+    const close = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      void onDismiss();
+    };
+    window.addEventListener("keydown", close, true);
+    return () => window.removeEventListener("keydown", close, true);
+  }, [onDismiss]);
+
+  async function add(closeAfter: boolean) {
+    if (saving) return;
+    if (!accountConnected) {
+      setStatus("Connect your OpenTodo account before adding to today's note.");
+      return;
+    }
+    if (!line.trim()) {
+      if (closeAfter) void onDismiss();
+      else setStatus("Write something to add.");
+      return;
+    }
+    entryKey.current ??= crypto.randomUUID();
+    setSaving(true);
+    setStatus("");
+    try {
+      const { day, time } = now();
+      const updated = await invoke<Daily>("add_daily_entry", { day, time, text: line, entryId: entryKey.current });
+      entryKey.current = null;
+      setDaily(updated);
+      setLine("");
+      setSaving(false);
+      if (closeAfter) {
+        onExit();
+        await onDismiss();
+      } else {
+        requestAnimationFrame(() => inputRef.current?.focus());
+      }
+    } catch (error) {
+      setStatus(typeof error === "string" ? error : "Could not add to today's note. Check the connection and try again.");
+      setSaving(false);
+    }
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing || event.key !== "Enter") return;
+    event.preventDefault();
+    void add(event.metaKey || event.ctrlKey);
+  }
+
+  function openNote() {
+    if (daily?.id) void invoke("open_note_in_pwa", { noteId: daily.id }).then(() => onDismiss()).catch(() => setStatus("Could not open the note in OpenTodo."));
+  }
+
+  const entries = daily?.text.split("\n").filter((row) => row.startsWith("- ")).length ?? 0;
+
+  return (
+    <div className="note-composer daily-composer" data-expanded="true">
+      <div className="capture-input-row">
+        <span className="capture-mode-badge">Daily</span>
+        <div className="capture-input-wrap">
+          <input
+            ref={inputRef}
+            value={line}
+            readOnly={saving}
+            maxLength={MAX_ENTRY_CHARACTERS}
+            placeholder="Add to today’s note…"
+            aria-label="Add to today’s note"
+            autoComplete="off"
+            autoFocus
+            onChange={(event) => { entryKey.current = null; setStatus(""); setLine(event.currentTarget.value); }}
+            onKeyDown={handleKeyDown}
+          />
+        </div>
+        <button className="capture-icon-button" type="button" onClick={() => void onDismiss()} aria-label="Close Quick Add" title="Close (Escape)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5.5 5.5 9 9m0-9-9 9" /></svg>
+        </button>
+        <button className="capture-submit" type="button" onClick={() => void add(false)} disabled={saving || !accountConnected || !line.trim()} title="Add to today’s note">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 5v3.5a3 3 0 0 1-3 3h-8m0 0L8 8m-3.5 3.5L8 15" /></svg>
+          <span className="visually-hidden">Add</span>
+        </button>
+      </div>
+
+      <div className="note-editor-slot daily-body">
+        <Suspense fallback={null}>
+          <MarkdownEditor
+            handle={editorRef}
+            resolveImage={() => undefined}
+            value={daily?.text ?? ""}
+            follow
+            readOnly
+            autoFocus={false}
+            label="Today’s note"
+            onChange={() => undefined}
+            onSave={() => undefined}
+          />
+        </Suspense>
+        {daily && !daily.text && <p className="daily-empty">Nothing yet today. What you add here goes to “{daily.title}”.</p>}
+      </div>
+
+      {status && (
+        <div className="capture-preview note-details" aria-live="polite">
+          <p className="capture-inline-error">{status}</p>
+        </div>
+      )}
+
+      <footer className="capture-footer">
+        <div className="capture-attach">
+          {daily?.id && <button className="note-footer-button" type="button" onClick={openNote}>Open</button>}
+          <button
+            className="note-footer-button capture-pin"
+            type="button"
+            aria-pressed={pinned}
+            aria-label="Keep Quick Add open"
+            title={`Keep Quick Add open while you use other windows (${MOD_KEY}+Shift+P)`}
+            onClick={onTogglePin}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3h6l-1 5 3 3v1.5H5V11l3-3-1-5Zm3 9.5V18" /></svg>
+          </button>
+        </div>
+        {daily && entries > 0 && <span className="capture-key-help">{entries} {entries === 1 ? "entry" : "entries"} today</span>}
+        <span className="capture-key-help"><kbd>Enter</kbd> Add</span>
+        <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> Add and close</span>
+        <span className="capture-key-help"><kbd>Esc</kbd> Close</span>
+      </footer>
+    </div>
+  );
+}

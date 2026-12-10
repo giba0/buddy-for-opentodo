@@ -53,6 +53,7 @@ const SERVER_ORIGIN_FILE: &str = "server-origin.txt";
 const CAPTURE_SHORTCUT_FILE: &str = "quick-capture-shortcut.txt";
 const SHOW_MAIN_SHORTCUT_FILE: &str = "show-main-window-shortcut.txt";
 const NOTE_SHORTCUT_FILE: &str = "quick-note-shortcut.txt";
+const DAILY_SHORTCUT_FILE: &str = "daily-note-shortcut.txt";
 const SEARCH_COMPLETED_FILE: &str = "search-completed.txt";
 const LINK_TARGET_FILE: &str = "open-links-in.txt";
 const CAPTURE_ACTIVATION_SCRIPT: &str =
@@ -65,6 +66,9 @@ pub struct DesktopState {
     /// Which shortcut asked for Quick Add (`MODE_*`); handed to the page with the
     /// activation, in the same script, so that it cannot go stale.
     requested_mode: AtomicU8,
+    /// Set when Settings were opened from the Planner's own window: leaving them
+    /// goes back to that window, not to Quick Add.
+    settings_from_planner: AtomicBool,
     /// What the floating window shows, and what it was asked to show next.
     page: Mutex<Page>,
     anchor: Mutex<Anchor>,
@@ -77,6 +81,7 @@ pub struct DesktopState {
     capture_shortcut: Mutex<Option<String>>,
     show_main_shortcut: Mutex<Option<String>>,
     note_shortcut: Mutex<Option<String>>,
+    daily_shortcut: Mutex<Option<String>>,
     capture_menu_item: Mutex<Option<MenuItem<tauri::Wry>>>,
 }
 
@@ -87,6 +92,7 @@ impl Default for DesktopState {
             capture_ready: AtomicBool::new(false),
             capture_requested: AtomicBool::new(false),
             requested_mode: AtomicU8::new(MODE_NONE),
+            settings_from_planner: AtomicBool::new(false),
             page: Mutex::new(Page::Capture),
             anchor: Mutex::new(Anchor::default()),
             requested_page: Mutex::new(None),
@@ -97,6 +103,7 @@ impl Default for DesktopState {
             capture_shortcut: Mutex::new(None),
             show_main_shortcut: Mutex::new(None),
             note_shortcut: Mutex::new(None),
+            daily_shortcut: Mutex::new(None),
             capture_menu_item: Mutex::new(None),
         }
     }
@@ -122,8 +129,42 @@ pub fn set_capture_shortcut(
     replace_shortcut(
         &app,
         &state.capture_shortcut,
-        &[&state.show_main_shortcut, &state.note_shortcut],
+        &[
+            &state.show_main_shortcut,
+            &state.note_shortcut,
+            &state.daily_shortcut,
+        ],
         CAPTURE_SHORTCUT_FILE,
+        &shortcut,
+    )
+}
+
+#[tauri::command]
+pub fn get_daily_shortcut(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+) -> Result<String, String> {
+    require_capture_window(&window)?;
+    current_shortcut_text(&state.daily_shortcut)
+}
+
+#[tauri::command]
+pub fn set_daily_shortcut(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    shortcut: String,
+) -> Result<String, String> {
+    require_capture_window(&window)?;
+    replace_shortcut(
+        &app,
+        &state.daily_shortcut,
+        &[
+            &state.capture_shortcut,
+            &state.note_shortcut,
+            &state.show_main_shortcut,
+        ],
+        DAILY_SHORTCUT_FILE,
         &shortcut,
     )
 }
@@ -148,7 +189,11 @@ pub fn set_show_main_shortcut(
     replace_shortcut(
         &app,
         &state.show_main_shortcut,
-        &[&state.capture_shortcut, &state.note_shortcut],
+        &[
+            &state.capture_shortcut,
+            &state.note_shortcut,
+            &state.daily_shortcut,
+        ],
         SHOW_MAIN_SHORTCUT_FILE,
         &shortcut,
     )
@@ -174,7 +219,11 @@ pub fn set_note_shortcut(
     replace_shortcut(
         &app,
         &state.note_shortcut,
-        &[&state.capture_shortcut, &state.show_main_shortcut],
+        &[
+            &state.capture_shortcut,
+            &state.show_main_shortcut,
+            &state.daily_shortcut,
+        ],
         NOTE_SHORTCUT_FILE,
         &shortcut,
     )
@@ -353,6 +402,7 @@ pub fn dismiss_capture_window(
     state.capture_requested.store(false, Ordering::Release);
     state.capture_pinned.store(false, Ordering::Release);
     state.capture_dialog.store(false, Ordering::Release);
+    state.settings_from_planner.store(false, Ordering::Release);
     search::clear(window.app_handle());
     release_planner(window.app_handle());
     window
@@ -450,6 +500,20 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         .lock()
         .map_err(|_| std::io::Error::other("Could not initialize note shortcut settings"))? =
         Some(note_shortcut.clone());
+    let daily_shortcut = read_shortcut(app.handle(), DAILY_SHORTCUT_FILE)
+        .and_then(|value| {
+            Shortcut::from_str(&value)
+                .ok()
+                .map(|shortcut| shortcut.to_string())
+        })
+        .filter(|value| {
+            *value != stored_shortcut && *value != show_main_shortcut && *value != note_shortcut
+        })
+        .unwrap_or_else(default_daily_shortcut_text);
+    *state.daily_shortcut.lock().map_err(|_| {
+        std::io::Error::other("Could not initialize daily note shortcut settings")
+    })? = Some(daily_shortcut.clone());
+    save_shortcut(app.handle(), DAILY_SHORTCUT_FILE, &daily_shortcut)?;
     save_shortcut(app.handle(), NOTE_SHORTCUT_FILE, &note_shortcut)?;
     save_shortcut(app.handle(), CAPTURE_SHORTCUT_FILE, &stored_shortcut)?;
     save_shortcut(app.handle(), SHOW_MAIN_SHORTCUT_FILE, &show_main_shortcut)?;
@@ -562,6 +626,7 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     let capture_shortcut = Shortcut::from_str(&stored_shortcut)?;
     let show_main_shortcut = Shortcut::from_str(&show_main_shortcut)?;
     let note_shortcut = Shortcut::from_str(&note_shortcut)?;
+    let daily_shortcut = Shortcut::from_str(&daily_shortcut)?;
     app.handle().plugin(
         tauri_plugin_global_shortcut::Builder::new()
             .with_handler(|app, shortcut, event| {
@@ -581,6 +646,8 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
                     show_capture_for(app, MODE_TASK);
                 } else if current_note_shortcut(&state).as_ref() == Some(shortcut) {
                     show_capture_for(app, MODE_NOTE);
+                } else if current_daily_shortcut(&state).as_ref() == Some(shortcut) {
+                    show_capture_for(app, MODE_DAILY);
                 } else if current_show_main_shortcut(&state).as_ref() == Some(shortcut) {
                     open_pwa_home_from_tray(app);
                 }
@@ -589,6 +656,9 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     )?;
     if let Err(error) = app.global_shortcut().register(capture_shortcut) {
         eprintln!("Could not register the Quick Add shortcut: {error}");
+    }
+    if let Err(error) = app.global_shortcut().register(daily_shortcut) {
+        eprintln!("Could not register the daily note shortcut: {error}");
     }
     if let Err(error) = app.global_shortcut().register(note_shortcut) {
         eprintln!("Could not register the note shortcut: {error}");
@@ -623,8 +693,37 @@ fn current_page(state: &DesktopState) -> Page {
     state.page.lock().map_or(Page::Capture, |page| *page)
 }
 
+/// Marks the Settings just shown as opened from the Planner's window.
+pub(crate) fn settings_came_from_planner(app: &AppHandle) {
+    app.state::<DesktopState>()
+        .settings_from_planner
+        .store(true, Ordering::Release);
+}
+
+/// Leaving Settings that were opened from the Planner's window brings that
+/// window forward. False when they were opened any other way.
+#[tauri::command]
+pub async fn return_to_planner_window(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<bool, String> {
+    require_capture_window(&window)?;
+    if !app
+        .state::<DesktopState>()
+        .settings_from_planner
+        .swap(false, Ordering::AcqRel)
+    {
+        return Ok(false);
+    }
+    planner_window::open(&app, None)?;
+    Ok(true)
+}
+
 /// Opens the floating window on one of its pages.
 pub(crate) fn show_page(app: &AppHandle, page: Page) {
+    app.state::<DesktopState>()
+        .settings_from_planner
+        .store(false, Ordering::Release);
     if page == Page::Planner && planner_window::preferred(app) {
         // Off the event handler: creating a window there can deadlock on Windows.
         let app = app.clone();
@@ -771,6 +870,7 @@ pub fn take_requested_page(
 const MODE_NONE: u8 = 0;
 const MODE_TASK: u8 = 1;
 const MODE_NOTE: u8 = 2;
+const MODE_DAILY: u8 = 3;
 
 /// Opens Quick Add for what the shortcut that was pressed stands for.
 fn show_capture_for(app: &AppHandle, mode: u8) {
@@ -790,6 +890,7 @@ fn activation_script(app: &AppHandle) -> String {
     {
         MODE_TASK => "task",
         MODE_NOTE => "note",
+        MODE_DAILY => "daily",
         _ => "",
     };
     format!("window.__buddyCaptureMode = '{mode}'; {CAPTURE_ACTIVATION_SCRIPT}")
@@ -1222,6 +1323,11 @@ fn current_note_shortcut(state: &DesktopState) -> Option<Shortcut> {
     Shortcut::from_str(&value).ok()
 }
 
+fn current_daily_shortcut(state: &DesktopState) -> Option<Shortcut> {
+    let value = state.daily_shortcut.lock().ok()?.clone()?;
+    Shortcut::from_str(&value).ok()
+}
+
 fn current_show_main_shortcut(state: &DesktopState) -> Option<Shortcut> {
     let value = state.show_main_shortcut.lock().ok()?.clone()?;
     Shortcut::from_str(&value).ok()
@@ -1240,6 +1346,14 @@ fn default_note_shortcut_text() -> String {
     let shortcut = Shortcut::new(Some(Modifiers::SUPER | Modifiers::ALT), Code::Space);
     #[cfg(not(target_os = "macos"))]
     let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
+    shortcut.to_string()
+}
+
+fn default_daily_shortcut_text() -> String {
+    #[cfg(target_os = "macos")]
+    let shortcut = Shortcut::new(Some(Modifiers::SUPER | Modifiers::ALT), Code::KeyJ);
+    #[cfg(not(target_os = "macos"))]
+    let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyJ);
     shortcut.to_string()
 }
 
@@ -1361,8 +1475,8 @@ mod capture_window_tests {
     use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
 
     use super::{
-        default_capture_shortcut_text, default_note_shortcut_text, default_show_main_shortcut_text,
-        replace_shortcut_registration,
+        default_capture_shortcut_text, default_daily_shortcut_text, default_note_shortcut_text,
+        default_show_main_shortcut_text, replace_shortcut_registration,
     };
 
     #[test]
@@ -1370,6 +1484,7 @@ mod capture_window_tests {
         let all = [
             default_capture_shortcut_text(),
             default_note_shortcut_text(),
+            default_daily_shortcut_text(),
             default_show_main_shortcut_text(),
         ];
         let unique: HashSet<_> = all.iter().collect();

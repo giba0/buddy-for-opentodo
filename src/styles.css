@@ -207,6 +207,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .note-editor-slot { height: 300px; overflow: hidden; border-top: 1px solid var(--border); animation: note-editor-open 220ms cubic-bezier(.2, .8, .2, 1); }
 @keyframes note-editor-open { from { height: 0; opacity: 0; } }
 .note-editor { height: 100%; }
+.daily-body { position: relative; }
+.daily-body .cm-placeholder { display: none; }
+.daily-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 0 24px; color: var(--faint); font-size: 13px; text-align: center; pointer-events: none; }
 .note-editor .cm-editor { height: 100%; background: transparent; color: var(--text); font-size: 14px; }
 .note-editor .cm-editor.cm-focused { outline: 0; }
 .note-editor .cm-scroller { overflow: auto; font-family: inherit; line-height: 1.6; }

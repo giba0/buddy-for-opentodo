@@ -11,6 +11,7 @@ Open Settings with `g s`, `>gs`, or the tray menu.
 | **OpenTodo account** | Shows the connected server and whether it answers, with its version; open OpenTodo or change the account |
 | **New task shortcut** | The global shortcut for Quick Add |
 | **New note shortcut** | The global shortcut that opens Quick Add on a new note |
+| **Daily note shortcut** | The global shortcut that adds a line to today's note |
 | **Open OpenTodo shortcut** | The global shortcut that opens your OpenTodo |
 | **Open OpenTodo in** | The [installed app](#opening-opentodo), if there is one, or your default browser |
 | **Week starts on** | Monday or Sunday, for the [calendar](planner.md#calendar) |

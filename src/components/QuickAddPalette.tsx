@@ -14,6 +14,7 @@ import { loadMarkdownEditor, MarkdownEditor } from "./LazyMarkdownEditor";
 import { hasToken, setDue, setPriority, setProject, toggleToken } from "./lineTokens";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { imageEmbed, referencedAttachmentIds, resolveEmbeds } from "./noteAttachments";
+import { DailyComposer } from "./DailyComposer";
 import { NoteComposer } from "./NoteComposer";
 import { barInset, grow, type Shift, shrink } from "./pageMotion";
 import { Planner } from "./Planner";
@@ -202,7 +203,7 @@ declare global {
   interface Window {
     __BUDDY_CAPTURE__?: boolean;
     /** Set with each activation: which global shortcut showed Quick Add. */
-    __buddyCaptureMode?: "task" | "note" | "";
+    __buddyCaptureMode?: "task" | "note" | "daily" | "";
   }
 }
 
@@ -233,6 +234,12 @@ export function QuickAddPalette() {
   const [noteTitle, setNoteTitle] = useState<string | null>(null);
   // The text a note starts with when a task is turned into one.
   const [noteBody, setNoteBody] = useState("");
+  // The composer open is the line for today's note, not a new note.
+  const [dailyOpen, setDailyOpen] = useState(false);
+  // Something the open note should tell its writer; a new object each time.
+  const [notice, setNotice] = useState<{ text: string } | undefined>(undefined);
+  const dailyOpenRef = useRef(false);
+  dailyOpenRef.current = dailyOpen;
   // The search mode adds a line to a note or task instead of viewing one.
   const [appending, setAppending] = useState(false);
   // Null outside search; otherwise the text the search started with.
@@ -243,6 +250,11 @@ export function QuickAddPalette() {
   const [page, setPage] = useState<Page | null>(null);
   const pageRef = useRef(page);
   pageRef.current = page;
+  // The page shown before this one, so that Settings goes back to the Planner it was opened from.
+  const pageTrail = useRef<{ now: Page | null; before: Page | null }>({ now: null, before: null });
+  useEffect(() => {
+    if (pageTrail.current.now !== page) pageTrail.current = { now: page, before: pageTrail.current.now };
+  }, [page]);
   const unsavedTaskRef = useRef(false);
   const noteOpenRef = useRef(false);
   const noteEmptyRef = useRef(true);
@@ -748,6 +760,17 @@ export function QuickAddPalette() {
     goPage(null);
   }
 
+  /** Today's note: what was typed becomes its next entry. */
+  function openDaily(entry: string) {
+    resetTask();
+    setDescription(null);
+    setTimed(false);
+    noteEmptyRef.current = true;
+    setNoteBody(entry);
+    setDailyOpen(true);
+    setNoteTitle("");
+  }
+
   /** A task being written becomes a note: the line is the title, the description the body. */
   function switchToNote() {
     if (attachments.length > 0) {
@@ -777,7 +800,8 @@ export function QuickAddPalette() {
     resetTask();
     setStatus("");
     setTimed(command.id === "timer");
-    if (command.id === "note") { setNoteBody(""); setNoteTitle(rest); }
+    if (command.id === "daily") openDaily(rest);
+    else if (command.id === "note") { setNoteBody(""); setDailyOpen(false); setNoteTitle(rest); }
     else if (command.id === "find" || command.id === "append") {
       setAppending(command.id === "append");
       setSearchStart(rest);
@@ -791,6 +815,7 @@ export function QuickAddPalette() {
 
   const leaveMode = useCallback((nextStatus = "") => {
     refocusAfterNote.current = true;
+    setDailyOpen(false);
     setSearchStart(null);
     setAppending(false);
     setNoteTitle(null);
@@ -816,6 +841,8 @@ export function QuickAddPalette() {
     };
   }, [page]);
 
+  const openDailyRef = useRef<(entry: string) => void>(() => undefined);
+  openDailyRef.current = openDaily;
   const switchToNoteRef = useRef<() => void>(() => undefined);
   switchToNoteRef.current = switchToNote;
 
@@ -861,24 +888,43 @@ export function QuickAddPalette() {
         }
         const requested = await invoke<Page | "capture" | null>("take_requested_page");
         const taskId = await invoke<string | null>("take_requested_task");
+        if (mode === "daily") {
+          if (pageRef.current !== null) showPage(null);
+          if (noteOpenRef.current && !dailyOpenRef.current && !noteEmptyRef.current) {
+            // A note being written is not given up for a line of the day.
+            setStatus("Finish or clear what you are writing first.");
+            return;
+          }
+          if (!dailyOpenRef.current) openDailyRef.current(lineRef.current.trim());
+          return;
+        }
         if (mode === "note") {
           // A task already typed becomes the note's title, so nothing is lost.
           if (pageRef.current !== null) showPage(null);
           if (!noteOpenRef.current) switchToNoteRef.current();
           return;
         }
-        // An empty note left behind gives way to the task bar the next time.
-        if (noteOpenRef.current && noteEmptyRef.current && !requested && !taskId) {
-          leaveMode();
-          return;
-        }
-        if (unsavedTaskRef.current || (noteOpenRef.current && requested === null)) {
+        const next = requested === "capture" ? null : requested;
+        if (unsavedTaskRef.current) {
           showPage(pageRef.current);
           return;
         }
-        const next = requested === "capture" ? null : requested;
-        if (noteOpenRef.current) {
-          showPage(null);
+        if (noteOpenRef.current && next) {
+          // Settings or the Planner were asked for: an empty note gives way,
+          // one with text stays and says why.
+          if (!noteEmptyRef.current) {
+            setNotice({ text: "Finish or clear what you are writing first." });
+            showPage(pageRef.current);
+            return;
+          }
+          leaveMode();
+        } else if (noteOpenRef.current) {
+          // An empty note left behind gives way to the task bar the next time.
+          if (noteEmptyRef.current && !requested && !taskId) {
+            leaveMode();
+            return;
+          }
+          showPage(requested === null ? pageRef.current : null);
           return;
         }
         setTrayTask(taskId);
@@ -1082,7 +1128,19 @@ export function QuickAddPalette() {
                 goPage(null);
                 setStatus("Account connected.");
               }}
-              onBack={() => goPage(page === "account" && accountConnected === true ? "settings" : null)}
+              onBack={() => {
+                if (page !== "settings") {
+                  goPage(page === "account" && accountConnected === true ? "settings" : null);
+                  return;
+                }
+                // Opened from the Planner's own window: go back to that window.
+                void invoke<boolean>("return_to_planner_window")
+                  .then((returned) => {
+                    if (returned) void dismiss();
+                    else goPage(pageTrail.current.before === "planner" ? "planner" : null);
+                  })
+                  .catch(() => goPage(null));
+              }}
               onClose={() => void dismiss()}
             />
           )}
@@ -1149,10 +1207,22 @@ export function QuickAddPalette() {
             }}
             onDismiss={() => { setTrayTask(null); void dismiss(); }}
           />
+        ) : noteTitle !== null && dailyOpen ? (
+          <DailyComposer
+            initialLine={noteBody}
+            notice={notice}
+            onEmpty={(empty) => { noteEmptyRef.current = empty; }}
+            accountConnected={accountConnected === true}
+            onExit={leaveMode}
+            onDismiss={dismiss}
+            pinned={pinned}
+            onTogglePin={() => changePin(!pinned)}
+          />
         ) : noteTitle !== null ? (
           <NoteComposer
             initialTitle={noteTitle}
             initialBody={noteBody}
+            notice={notice}
             onSwitchToTask={switchToTask}
             onEmpty={(empty) => { noteEmptyRef.current = empty; }}
             accountConnected={accountConnected === true}
