@@ -16,6 +16,7 @@ import { type Running, useTimerClock } from "./RunningTimer";
 import { PRIORITY_HUES } from "./SearchPanel";
 import { GoCard, ShortcutSheet, useGoChord } from "./ShortcutHelp";
 import { calendarShortcuts, isTyping, plannerShortcuts, type Destination, type PlannerEntry, type PlannerView } from "./shortcuts";
+import { ActivityList } from "./ActivityList";
 import { SearchEverything } from "./SearchEverything";
 import { Sidebar } from "./Sidebar";
 import { ListForm } from "./ListForm";
@@ -233,6 +234,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<View>(isFinding(initialView) || initialView === "workspaces" ? "today" : initialView);
   const [workspace, setWorkspace] = useState<string | null>(readWorkspace);
+  const [activityOf, setActivityOf] = useState<string | null>(null);
   const [manual, setManual] = useState(() => localStorage.getItem(MANUAL_KEY) === "1");
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
@@ -884,6 +886,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
       else if (event.key === "?") setHelp(true);
       else if (event.key === "f" && view === "list" && list) chooseSidebar(toggleFavourite(sidebar, list));
       else if (event.key === "e" && view === "list" && list) editOpenList();
+      else if (event.key === "i" && view === "list" && list?.kind === "project") setActivityOf(list.id);
       else if (event.key === "S" && view === "list" && list?.kind === "project") setForm(newSection(list.id));
       else if (event.key === "M" && row && sectionChoices.length > 1) setFiling(row);
       else if (event.key === "+" && view === "anytime") {
@@ -1261,6 +1264,11 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
                 {view === "list" && list && listEntry && (
                   <button type="button" className="planner-favourite" aria-label="Edit" title="Edit (e)" onClick={editOpenList}>✎</button>
                 )}
+                {view === "list" && list?.kind === "project" && listEntry && (
+                  <button type="button" className="planner-favourite" aria-label="Activity" title="Activity (i)" onClick={() => setActivityOf(list.id)}>
+                    <Icon path="M10 5.500V10l3 2M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" />
+                  </button>
+                )}
               </h1>
               <p data-tauri-drag-region>
                 {summary()}
@@ -1384,6 +1392,18 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
             />
           </div>
         </>
+      )}
+
+      {activityOf && !opened && (
+        <div className="planner-modal" role="dialog" aria-modal="true" aria-label="Activity" onMouseDown={(event) => { if (event.target === event.currentTarget) setActivityOf(null); }}>
+          <section className="capture-card search-everything" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setActivityOf(null); } }}>
+            <div className="activity-head">
+              <h2>Activity</h2>
+              <button type="button" className="planner-favourite" aria-label="Close" autoFocus onClick={() => setActivityOf(null)}>✕</button>
+            </div>
+            <ActivityList scope="project" id={activityOf} always />
+          </section>
+        </div>
       )}
 
       {searching && !opened && (

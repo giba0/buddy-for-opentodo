@@ -791,6 +791,8 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .planner-shade { position: fixed; z-index: 20; inset: 0; }
 .toolbar-popover.planner-popover { position: fixed; right: auto; max-height: calc(100vh - 16px); }
 .planner-modal { position: absolute; z-index: 40; inset: 0; display: grid; align-content: start; justify-items: center; padding: 36px 20px 20px; overflow: auto; background: oklch(0.2126 0.03 265 / 0.32); }
+.activity-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 0; }
+.activity-head h2 { margin: 0; font-size: 15px; }
 .planner-modal .capture-card { width: min(700px, 100%); max-height: none; box-shadow: 0 24px 60px -12px oklch(0.2126 0.03 265 / 0.45); }
 .planner-toast { position: absolute; z-index: 50; bottom: 18px; left: 50%; min-width: 300px; max-width: min(520px, 90vw); margin: 0; transform: translateX(-50%); box-shadow: 0 10px 24px -8px rgb(0 0 0 / .35); }
 @media (max-width: 960px) {

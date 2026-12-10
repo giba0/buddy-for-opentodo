@@ -112,6 +112,7 @@ To keep a project or a label at the top of the sidebar, open it and press `f`, o
 | `←` `→` | Fold or unfold the sub-projects of the focused project |
 | `[` | Hide or show the sidebar, outside the calendar |
 | `e` | Edit the open project or label |
+| `i` | See the activity of the open project |
 | **⇧ S** | Add a section to the open project |
 
 Numbers show on a project while you point at it, on a folded one, which counts its sub-projects, and on the open label. Projects count open tasks that are not deferred or in Someday. What is folded or hidden is remembered on this computer. Reordering and deleting them stays in OpenTodo, as do saved views.
@@ -141,6 +142,10 @@ These two lists start ordered by date and priority, as the button at the top rig
 The **+** beside **Projects** or **Labels** creates one, with a name and a colour. On an open project or label, `e` or the pencil renames it or changes its colour; a project can also be archived there, together with its sub-projects, and is brought back in OpenTodo. In a project, **Add section** (or **⇧ S**) adds a section and **Rename** on its heading renames it.
 
 Sub-projects and Inbox sections are made in OpenTodo. With a shared project, OpenTodo lets only its owner or an admin change or archive it, and says so if you cannot. A new project always goes to your default workspace.
+
+### Activity of a project
+
+The clock beside a project's title, or `i`, opens what people did in the project: its tasks, their comments, and the project itself, newest first, such as *Amy completed “Send the final file”* with the time and the changes. It is read from OpenTodo only when you open it, shows the latest 50, and says when older ones are in OpenTodo. In a project you share, it is how you see what your teammates did.
 
 ## Calendar
 
@@ -334,5 +339,7 @@ Repetition rules stay in OpenTodo. Some changes to repeating tasks are not offer
 ### History
 
 **History**, at the bottom of the task, is closed until you open it, and Buddy reads it from OpenTodo only then. It lists the latest changes newest first: who (*You*, *A teammate*, or *An assistant*), when, and a line for each change, such as `Priority: 4 → 1`. A description shows only that it changed. If the server has older changes, a line says they are in OpenTodo.
+
+**Activity**, just below it, works the same way and adds what people did on the task, comments included, with the name of whoever did it: *Amy commented*, *You edited*. History lists field changes; Activity tells the story.
 
 If a description changed on the server while you were editing, the companion does not overwrite it silently.
