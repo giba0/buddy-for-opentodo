@@ -179,6 +179,10 @@ button:disabled { cursor: wait; opacity: .58; }
   .capture-tint mark { background: transparent; text-decoration: underline 1px var(--hue); text-underline-offset: .2em; }
 }
 .capture-icon-button { display: grid; flex: 0 0 32px; width: 32px; height: 32px; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--faint); }
+.capture-dictate[data-listening] { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); animation: capture-listening 1.2s ease-in-out infinite; }
+.capture-dictate[data-busy] { opacity: .55; }
+@keyframes capture-listening { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--danger) 18%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .capture-dictate[data-listening] { animation: none; } }
 .capture-icon-button:hover { background: var(--sunken); color: var(--text); }
 .capture-icon-button svg { width: 18px; height: 18px; }
 .capture-submit { display: grid; flex: 0 0 34px; width: 34px; height: 34px; place-items: center; padding: 0; border: 0; border-radius: 8px; background: var(--accent); color: #fff; }

@@ -19,6 +19,8 @@ import { barInset, grow, type Shift, shrink } from "./pageMotion";
 import { Planner } from "./Planner";
 import type { PlannerEntry } from "./shortcuts";
 import { MOD_KEY } from "./platform";
+import { useDictation } from "./useDictation";
+import { withDictation } from "./dictationModel";
 import { createPreviewBudget } from "./previewBudget";
 import { rebaseQuickAddChips, retainPreviewChips, type QuickAddChip } from "./quickAddChips";
 import { type Running, RunningLine } from "./RunningTimer";
@@ -268,6 +270,15 @@ export function QuickAddPalette() {
     onProblem: (message) => setStatus(message),
   });
   const locked = submitting || savedTask !== null;
+  const lineRef = useRef(line);
+  lineRef.current = line;
+  const dictation = useDictation(
+    useCallback((text: string) => {
+      applyLine(withDictation(lineRef.current, text));
+      inputRef.current?.focus();
+    }, []),
+    useCallback((message: string) => setStatus(message), []),
+  );
 
   const changePin = useCallback((next: boolean) => {
     setPinned(next);
@@ -275,6 +286,31 @@ export function QuickAddPalette() {
   }, []);
 
   useEffect(() => void loadMarkdownEditor(), []);
+
+  const shownStatus = dictation.state === "listening" ? `Listening… ${MOD_KEY} ⇧ D writes it down, Esc drops it.`
+    : dictation.state === "sending" ? "Writing it down…" : status;
+
+  // ⌘⇧D starts and stops dictating; Escape while listening drops the recording.
+  useEffect(() => {
+    const dictate = (event: globalThis.KeyboardEvent) => {
+      if (page !== null || noteTitle !== null || searchStart !== null || trayTask !== null || locked) return;
+      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.key.toLowerCase() !== "d") return;
+      event.preventDefault();
+      dictation.toggle();
+    };
+    const drop = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape" || dictation.state === "idle") return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      dictation.cancel();
+    };
+    window.addEventListener("keydown", dictate, true);
+    window.addEventListener("keydown", drop, true);
+    return () => {
+      window.removeEventListener("keydown", dictate, true);
+      window.removeEventListener("keydown", drop, true);
+    };
+  }, [dictation, locked, noteTitle, page, searchStart, trayTask]);
 
   useEffect(() => {
     const togglePin = (event: globalThis.KeyboardEvent) => {
@@ -1206,6 +1242,19 @@ export function QuickAddPalette() {
               }}
             />
             <button
+              className="capture-icon-button capture-dictate"
+              type="button"
+              data-listening={dictation.state === "listening" || undefined}
+              data-busy={dictation.state === "sending" || undefined}
+              disabled={locked || dictation.state === "sending" || accountConnected !== true}
+              aria-pressed={dictation.state === "listening"}
+              onClick={() => dictation.toggle()}
+              aria-label={dictation.state === "listening" ? "Stop dictating" : "Dictate a task"}
+              title={dictation.state === "listening" ? `Stop and write it (${MOD_KEY} ⇧ D, Esc drops it)` : `Dictate a task (${MOD_KEY} ⇧ D)`}
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 12.500a2.500 2.500 0 0 0 2.500-2.500V5.500a2.500 2.500 0 0 0-5 0V10a2.500 2.500 0 0 0 2.500 2.500ZM5.500 9.500a4.500 4.500 0 0 0 9 0M10 14v3" /></svg>
+            </button>
+            <button
               className="capture-icon-button"
               type="button"
               onClick={() => void dismiss()}
@@ -1273,15 +1322,15 @@ export function QuickAddPalette() {
 
         <div className={`capture-preview${attachments.length > 0 ? " note-details" : ""}`} aria-live="polite">
           {previewError ? <p className="capture-inline-error">{previewError}</p>
-            : status && <p className={savedTask ? "capture-inline-error" : "capture-status"} role="status">{status}</p>}
-          {((!previewError && !status && (visibleChips.length > 0 || workspaceNote)) || attachments.length > 0) && (
+            : shownStatus && <p className={savedTask ? "capture-inline-error" : "capture-status"} role="status">{shownStatus}</p>}
+          {((!previewError && !shownStatus && (visibleChips.length > 0 || workspaceNote)) || attachments.length > 0) && (
             <div className="capture-chips" aria-label="Task details">
-              {!previewError && !status && visibleChips.slice(0, 8).map((chip, index) => (
+              {!previewError && !shownStatus && visibleChips.slice(0, 8).map((chip, index) => (
                 <span className="capture-chip" data-hue={chipHue(chip.kind, chip.text)} key={`${chip.kind}-${index}`}>
                   {chip.text}
                 </span>
               ))}
-              {!previewError && !status && workspaceNote && (
+              {!previewError && !shownStatus && workspaceNote && (
                 <span className="capture-chip" data-hue="slate" title="A task without a project goes to the Inbox of your default workspace.">{workspaceNote}</span>
               )}
               <AttachmentChips
