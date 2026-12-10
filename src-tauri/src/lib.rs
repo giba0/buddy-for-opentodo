@@ -19,6 +19,7 @@ mod planner;
 mod planner_window;
 mod pointer;
 mod reminders;
+mod reposition;
 mod search;
 mod server_status;
 mod subtasks;
@@ -608,6 +609,8 @@ pub fn run() {
             task_reminders::remove_reminder,
             task_view::file_task,
             task_view::place_task,
+            reposition::place_item,
+            reposition::restore_item,
             task_view::restore_position,
             task_view::task_people,
             habit_board::habit_board,

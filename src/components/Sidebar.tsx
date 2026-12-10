@@ -1,3 +1,5 @@
+import { slotForStep, slotNear, type Slot } from "./reorderModel";
+import { useSectionDrag } from "./useSectionDrag";
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import type { CaptureSuggestions } from "./captureSuggestions";
 import { favouriteLists, findLists, projectTree, type Finding, type ListCounts, type ListRef, type SidebarChoices } from "./sidebarModel";
@@ -84,7 +86,7 @@ function Finder({ suggestions, finding, onOpen, onClose }: {
   );
 }
 
-export function Sidebar({ suggestions, counts, current, choices, finding, onChoose, onOpen, onFinding, onNew, children }: {
+export function Sidebar({ suggestions, counts, current, choices, finding, onChoose, onOpen, onFinding, onNew, onPlaceLabel, children }: {
   suggestions: CaptureSuggestions | null;
   counts: ListCounts | null;
   current: ListRef | null;
@@ -94,10 +96,17 @@ export function Sidebar({ suggestions, counts, current, choices, finding, onChoo
   onOpen: (list: ListRef) => void;
   onFinding: (finding: Finding | null) => void;
   onNew: (kind: ListRef["kind"]) => void;
+  /** A label put between two others, or at an end. */
+  onPlaceLabel: (id: string, slot: Slot) => void;
   /** The destinations above the lists. */
   children: ReactNode;
 }) {
   const folded = new Set(choices.folded);
+  const labelIds = (suggestions?.labels ?? []).map((label) => ({ id: label.id }));
+  const labelDrag = useSectionDrag((id, _section, near) => {
+    const slot = near && slotNear(labelIds, id, near.id, near.after);
+    if (slot) onPlaceLabel(id, slot);
+  }, "label");
   const fold = (id: string, closed: boolean) => {
     if (closed === folded.has(id)) return;
     onChoose({ ...choices, folded: closed ? [...choices.folded, id] : choices.folded.filter((other) => other !== id) });
@@ -168,8 +177,29 @@ export function Sidebar({ suggestions, counts, current, choices, finding, onChoo
             {choices.labelsOpen && (
               <ul>
                 {suggestions.labels.map((label) => (
-                  <li key={label.id}>
-                    <button type="button" className="side-row" aria-current={isCurrent("label", label.id)} onClick={() => onOpen({ kind: "label", id: label.id })}>
+                  <li
+                    key={label.id}
+                    data-label={label.id}
+                    data-dragged={labelDrag.drag?.id === label.id || undefined}
+                    data-drop-before={(labelDrag.drag?.near?.id === label.id && labelDrag.drag.id !== label.id && !labelDrag.drag.near.after) || undefined}
+                    data-drop-after={(labelDrag.drag?.near?.id === label.id && labelDrag.drag.id !== label.id && labelDrag.drag.near.after) || undefined}
+                  >
+                    <button
+                      type="button"
+                      className="side-row"
+                      aria-current={isCurrent("label", label.id)}
+                      title="Drag to reorder, or Alt ↑ ↓"
+                      {...(labelIds.length > 1 ? labelDrag.handlers(label.id) : {})}
+                      onKeyDown={(event) => {
+                        if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        const step = event.shiftKey ? (event.key === "ArrowUp" ? "top" : "bottom") : event.key === "ArrowUp" ? "up" : "down";
+                        const slot = slotForStep(labelIds, label.id, step);
+                        if (slot) onPlaceLabel(label.id, slot);
+                      }}
+                      onClick={() => onOpen({ kind: "label", id: label.id })}
+                    >
                       <Mark kind="label" color={label.color} />
                       <span>{label.name}</span>
                       {isCurrent("label", label.id) && (counts?.labels[label.id] ?? 0) > 0 && <b>{counts!.labels[label.id]}</b>}
