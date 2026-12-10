@@ -14,6 +14,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- A **Trash** page (**g x**) lists deleted tasks and notes, restores them, deletes one for good, or empties the Trash, after a question.
 - **Activity** of a project (the clock beside its title, or `i`) and of a task (below History): who did what, comments included, newest first.
 - Today and Upcoming can follow OpenTodo's manual order: a button at the top right switches between **By date** and **Manual order**, and tasks then move within their group or day like any other list.
 - **Start date** on the task screen (**⇧ S**): choose the day a task becomes relevant, and draw it across the days up to its do date or back to one day.
