@@ -250,6 +250,11 @@ export function QuickAddPalette() {
   const [page, setPage] = useState<Page | null>(null);
   const pageRef = useRef(page);
   pageRef.current = page;
+  // The page shown before this one, so that Settings goes back to the Planner it was opened from.
+  const pageTrail = useRef<{ now: Page | null; before: Page | null }>({ now: null, before: null });
+  useEffect(() => {
+    if (pageTrail.current.now !== page) pageTrail.current = { now: page, before: pageTrail.current.now };
+  }, [page]);
   const unsavedTaskRef = useRef(false);
   const noteOpenRef = useRef(false);
   const noteEmptyRef = useRef(true);
@@ -1123,7 +1128,7 @@ export function QuickAddPalette() {
                 goPage(null);
                 setStatus("Account connected.");
               }}
-              onBack={() => goPage(page === "account" && accountConnected === true ? "settings" : null)}
+              onBack={() => goPage(page === "account" && accountConnected === true ? "settings" : page === "settings" && pageTrail.current.before === "planner" ? "planner" : null)}
               onClose={() => void dismiss()}
             />
           )}
