@@ -1342,6 +1342,82 @@ pub async fn upload_attachment(
         .ok_or_else(|| "OpenTodo stored the file but returned an invalid attachment ID.".into())
 }
 
+/// The longest phrase the server's speech service takes, in bytes and seconds.
+pub const MAX_VOICE_BYTES: usize = 5 * 1024 * 1024;
+pub const MAX_VOICE_SECONDS: u64 = 60;
+
+/// The audio types the server reads, without any codec parameters.
+pub fn voice_content_type(raw: &str) -> Option<&'static str> {
+    match raw
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "audio/webm" => Some("audio/webm"),
+        "audio/ogg" => Some("audio/ogg"),
+        "audio/mp4" => Some("audio/mp4"),
+        "audio/wav" | "audio/x-wav" => Some("audio/wav"),
+        _ => None,
+    }
+}
+
+/// Turns a short recording into text through the account's own server. Nothing is kept.
+pub async fn transcribe_voice(
+    server_origin: &str,
+    token: &str,
+    audio: Vec<u8>,
+    content_type: &str,
+    seconds: u64,
+) -> Result<String, String> {
+    let content_type = voice_content_type(content_type)
+        .ok_or_else(|| "This recording's format is not supported.".to_owned())?;
+    if audio.is_empty() || audio.len() > MAX_VOICE_BYTES {
+        return Err("A phrase can be at most 5 MB.".into());
+    }
+    if seconds == 0 || seconds > MAX_VOICE_SECONDS {
+        return Err("A phrase can last up to 60 seconds.".into());
+    }
+    let client = shared_client(server_origin)?;
+    let request = client
+        .post(endpoint(
+            server_origin,
+            &format!("/voice/transcribe?seconds={seconds}"),
+        )?)
+        .bearer_auth(token)
+        .header(reqwest::header::CONTENT_TYPE, content_type)
+        .timeout(UPLOAD_TIMEOUT)
+        .body(audio);
+    let response = request
+        .send()
+        .await
+        .map_err(|error| describe_transport_error(error, token))?;
+    let status = response.status();
+    let body = read_response_with_limit(response, MAX_RESPONSE_BYTES).await?;
+    if !status.is_success() {
+        return Err(match status.as_u16() {
+            409 => "Speech to text is not set up on this OpenTodo server.".to_owned(),
+            429 => "Too many phrases in a minute. Wait a moment and try again.".to_owned(),
+            502 => "The server's speech service is not answering. Try again later.".to_owned(),
+            403 => "Dictation needs a full-access API token.".to_owned(),
+            _ => describe_api_error(status, &body, token),
+        });
+    }
+    let text = serde_json::from_slice::<Value>(&body)
+        .ok()
+        .and_then(|value| value.get("text").and_then(Value::as_str).map(str::to_owned))
+        .ok_or_else(|| "OpenTodo returned an invalid response.".to_owned())?;
+    Ok(text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(2_000)
+        .collect())
+}
+
 pub fn validate_description(text: &str) -> Result<(), String> {
     if text.chars().count() > MAX_NOTE_BODY_CHARS {
         return Err("A description accepts up to 20,000 characters.".into());
@@ -2189,6 +2265,17 @@ fn value_as_i64(value: &Value) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_the_audio_types_the_server_reads_are_sent() {
+        assert_eq!(
+            super::voice_content_type("audio/webm;codecs=opus"),
+            Some("audio/webm")
+        );
+        assert_eq!(super::voice_content_type(" Audio/MP4 "), Some("audio/mp4"));
+        assert_eq!(super::voice_content_type("audio/x-wav"), Some("audio/wav"));
+        assert_eq!(super::voice_content_type("video/webm"), None);
+    }
+
     #[test]
     fn reads_whether_the_account_keeps_open_subtasks() {
         assert!(super::keeps_open_subtasks_of(

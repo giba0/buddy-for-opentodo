@@ -120,6 +120,7 @@ Type to filter, or write a date such as `next fri`. Arrows move, **Enter** choos
 | `>` | Commands |
 | **⌘ K** | Find a task |
 | **⌘ ⇧ P** | Pin the window |
+| **⌘ ⇧ D** | Dictate the task; again to write it, **Esc** to drop it |
 | **Esc** | Close |
 
 ## Tray panel

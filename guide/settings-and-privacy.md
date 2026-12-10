@@ -78,6 +78,8 @@ There is no task database, offline queue, or copy of your workspace.
 
 The companion talks to **your OpenTodo server** using your token, over HTTPS (or plain HTTP if you chose it for a server on your own network, which anyone on that network can read). The project runs no server of its own and adds no analytics. The only other connections go to this project's GitHub releases, to [check for new versions](#new-versions) and, when you ask, to install one; you can turn both off. Links you open go to your default browser.
 
+When you dictate in Quick Add, the recording is sent to your server to be turned into text, and dropped as soon as the words come back. Buddy asks your system for the microphone only then, and listens only between your two presses.
+
 While the [calendar](planner.md#calendar) is open, Buddy reads from your server the tasks, the events of your other calendars, and the coming dates of repeating tasks for the days on screen.
 
 The token is read only by the native part of the app. It is never given back to the window you type in, written to a settings file, put in a URL, or logged. Requests that carry it do not follow redirects.

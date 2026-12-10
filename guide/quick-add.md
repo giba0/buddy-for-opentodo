@@ -41,6 +41,12 @@ A task with a date gets the default reminder from your OpenTodo settings, as in 
 
 Choose **Attach**, paste, or drop files on the window: up to 10 files of 25 MB each (your server may set a lower limit). Files upload after the task is created. If one fails, the task is kept and you can retry or skip the missing files.
 
+## Dictate
+
+Choose the microphone, or press **⌘⇧D**, and say the task as you would type it: "Call Ana tomorrow at 9 #Home". Press **⌘⇧D** again, or the microphone, and the words are written into the line, where OpenTodo reads them as usual. **Esc** drops the recording instead. Phrases can last up to a minute.
+
+The first time, your system asks to let Buddy use the microphone. The recording goes from Buddy to your OpenTodo server to be turned into text, which that server may do with a speech service it is set up with; Buddy keeps nothing. If your server has no speech to text, Buddy says so.
+
 ## Pin
 
 The pin keeps the window open while you use other apps, for example to copy text. **⌘⇧P** toggles it. On macOS and Windows the window also stays while you drag a file towards it.

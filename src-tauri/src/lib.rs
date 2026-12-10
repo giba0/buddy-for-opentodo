@@ -361,6 +361,41 @@ async fn upload_attachment(
 }
 
 #[tauri::command]
+async fn transcribe_voice(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    request: Request<'_>,
+) -> Result<String, String> {
+    if window.label() != "capture" {
+        return Err("Dictation is available in Quick Add only.".into());
+    }
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("The recording could not be read.".into());
+    };
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .ok_or_else(|| "The recording details are missing.".to_owned())
+    };
+    let content_type = header("x-content-type")?.to_owned();
+    let seconds = header("x-seconds")?
+        .parse::<u64>()
+        .map_err(|_| "The recording length is invalid.".to_owned())?;
+    let account = state.require_active_account()?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    opentodo_api::transcribe_voice(
+        &account.server_origin,
+        &token,
+        bytes.clone(),
+        &content_type,
+        seconds,
+    )
+    .await
+}
+
+#[tauri::command]
 async fn update_description(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -536,6 +571,7 @@ pub fn run() {
             create_quick_add,
             create_note,
             upload_attachment,
+            transcribe_voice,
             update_description,
             desktop::set_capture_pinned,
             desktop::set_capture_dialog,
