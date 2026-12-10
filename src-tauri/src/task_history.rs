@@ -179,6 +179,147 @@ fn parse(response: &Value, user_id: &str) -> History {
     }
 }
 
+/// A teammate's name as the server resolved it, shortened, or a stand-in.
+fn actor_name(event: &Value, user_id: &str) -> String {
+    if event
+        .get("device")
+        .and_then(Value::as_str)
+        .is_some_and(|device| device.starts_with("agent"))
+    {
+        return "An assistant".into();
+    }
+    if event.get("actor").and_then(Value::as_str) == Some(user_id) {
+        return "You".into();
+    }
+    let name: String = event
+        .get("actorName")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or_default()
+        .chars()
+        .take(60)
+        .collect();
+    if name.is_empty() {
+        "A teammate".into()
+    } else {
+        name
+    }
+}
+
+/// What an event did, as a verb phrase that a title can follow.
+fn verb(kind: &str) -> Option<&'static str> {
+    Some(match kind {
+        "created" => "added",
+        "completed" => "completed",
+        "reopened" => "reopened",
+        "deleted" => "moved to the Trash",
+        "restored" => "restored",
+        "rescheduled" => "rescheduled",
+        "assigned" => "assigned",
+        "unassigned" => "unassigned",
+        "moved" => "moved",
+        "archived" => "archived",
+        "unarchived" => "unarchived",
+        "edited" => "edited",
+        "commented" => "commented on",
+        "comment_edited" => "edited a comment on",
+        "comment_deleted" => "deleted a comment on",
+        _ => return None,
+    })
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Event {
+    /// Unix milliseconds.
+    at: Option<i64>,
+    /// "Ada completed “Milk”"; for a task's own list, without the title.
+    text: String,
+    lines: Vec<String>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Activity {
+    /// Newest first.
+    events: Vec<Event>,
+    more: bool,
+}
+
+fn parse_activity(response: &Value, user_id: &str, with_title: bool) -> Activity {
+    let events = response
+        .get("events")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|event| {
+            let verb = verb(event.get("kind").and_then(Value::as_str)?)?;
+            let who = actor_name(event, user_id);
+            let title: String = event
+                .get("taskTitle")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .chars()
+                .take(80)
+                .collect();
+            let text = if with_title && !title.is_empty() {
+                format!("{who} {verb} “{title}”")
+            } else {
+                format!("{who} {verb}")
+            };
+            let mut lines: Vec<String> = event
+                .get("changes")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(describe)
+                .collect();
+            lines.dedup();
+            lines.truncate(MAX_LINES);
+            Some(Event {
+                at: event.get("ts").and_then(Value::as_i64),
+                text,
+                lines,
+            })
+        })
+        .take(MAX_SETS)
+        .collect();
+    Activity {
+        events,
+        more: response.get("more") == Some(&Value::Bool(true)),
+    }
+}
+
+/// What people did on the task on screen, its comments included.
+#[tauri::command]
+pub async fn task_activity(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    task_id: String,
+) -> Result<Activity, String> {
+    task_view::require_open(&window, &state, &task_id)?;
+    let account = state.require_active_account()?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let response =
+        opentodo_api::activity(&account.server_origin, &token, "tasks", &task_id).await?;
+    Ok(parse_activity(&response, &account.user_id, false))
+}
+
+/// What people did in a project: its tasks, their comments, and the project.
+#[tauri::command]
+pub async fn project_activity(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    project_id: String,
+) -> Result<Activity, String> {
+    crate::desktop::require_task_window(&window)?;
+    let account = state.require_active_account()?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let response =
+        opentodo_api::activity(&account.server_origin, &token, "projects", &project_id).await?;
+    Ok(parse_activity(&response, &account.user_id, true))
+}
+
 #[tauri::command]
 pub async fn task_history(
     window: WebviewWindow,
@@ -211,7 +352,7 @@ pub async fn note_history(
 mod tests {
     use serde_json::json;
 
-    use super::{parse, History};
+    use super::{parse, parse_activity, History};
 
     #[test]
     fn describes_changes_newest_first_and_skips_the_unreadable() {
@@ -246,6 +387,28 @@ mod tests {
         );
         assert_eq!(entries[2].who, "You");
         assert_eq!(entries[2].lines, ["Title: none → Draft"]);
+    }
+
+    #[test]
+    fn activity_names_who_did_what_and_skips_unknown_kinds() {
+        let response = json!({ "more": true, "events": [
+            { "kind": "completed", "actor": "bob", "actorName": "Bob", "taskTitle": "Milk", "ts": 9,
+              "changes": [{ "field": "completed_at", "from": null, "to": 9 }] },
+            { "kind": "commented", "actor": "me", "actorName": "Me", "taskTitle": "Milk", "ts": 8, "changes": [] },
+            { "kind": "something_new", "actor": "bob", "ts": 7, "changes": [] },
+            { "kind": "edited", "actor": "x", "device": "agent:1", "taskTitle": "Eggs", "ts": 6, "changes": [] }
+        ] });
+        let project = parse_activity(&response, "me", true);
+        assert!(project.more);
+        assert_eq!(project.events.len(), 3);
+        assert_eq!(project.events[0].text, "Bob completed “Milk”");
+        assert_eq!(project.events[0].lines, ["Completed"]);
+        assert_eq!(project.events[1].text, "You commented on “Milk”");
+        assert_eq!(project.events[2].text, "An assistant edited “Eggs”");
+        assert_eq!(
+            parse_activity(&response, "me", false).events[0].text,
+            "Bob completed"
+        );
     }
 
     #[test]

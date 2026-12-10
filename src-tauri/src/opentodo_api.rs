@@ -542,6 +542,31 @@ pub async fn history(
     Ok(history)
 }
 
+/// The latest events of a task or a project (`collection` is `tasks` or `projects`), newest
+/// first: what people did, comments included.
+pub async fn activity(
+    server_origin: &str,
+    token: &str,
+    collection: &str,
+    id: &str,
+) -> Result<Value, String> {
+    if !matches!(collection, "tasks" | "projects") || !valid_path_id(id) {
+        return Err("The identifier is invalid.".into());
+    }
+    let (events, _) = send_json_with_limit(
+        shared_client(server_origin)?
+            .get(endpoint(
+                server_origin,
+                &format!("/{collection}/{id}/activity?limit=50"),
+            )?)
+            .bearer_auth(token),
+        token,
+        MAX_TASK_LIST_BYTES,
+    )
+    .await?;
+    Ok(events)
+}
+
 /// The live time entries of a task, newest first.
 pub async fn task_time_entries(
     server_origin: &str,
