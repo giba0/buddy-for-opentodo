@@ -260,6 +260,12 @@ window.__TAURI_INTERNALS__ = {
       // Pictures keep a 24-hour clock whatever the capturing machine's locale.
       case "time_format": return "24h";
       case "habit_board": return habitBoard();
+      case "trash_list": return window.__trash ??= { items: [
+        { kind: "task", id: "t1", title: "Book the venue", deletedAt: Date.now() - 3 * 3600_000 },
+        { kind: "note", id: "n1", title: "Meeting notes", deletedAt: Date.now() - 26 * 3600_000 },
+        { kind: "task", id: "t2", title: "Old idea", deletedAt: Date.now() - 6 * 86400_000 }], more: 0 };
+      case "trash_restore": case "trash_purge": window.__trash.items = window.__trash.items.filter((i) => i.id !== args.id); return null;
+      case "trash_empty": { const count = window.__trash.items.length; window.__trash.items = []; return { count }; }
       case "list_notes": return { more: 0, notes: demoNotes().map(({ text, ...note }) => ({ ...note, excerpt: text })) };
       case "look_up": return { tasks: [{ id: "t-review", title: "Review the release notes and compare every option for the new database host", completed: false, priority: 1, projectId: "work" }, { id: "t-bank", title: "Call the bank about the card", completed: false, priority: 4, projectId: null }], notes: [{ id: "n2", title: "Meeting: landing page", snippet: null }, { id: "n3", title: "Thursday", snippet: "Called the printer: proofs on Monday" }] };
       case "linked_notes": return [{ id: "n2", title: "Meeting: landing page" }];

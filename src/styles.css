@@ -686,6 +686,13 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .notes-week small { color: var(--muted); }
 .daily-grid button[data-written]::after { content: ""; position: absolute; bottom: 2px; left: calc(50% - 2px); width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
 .notes-main > .planner-header { margin-top: 20px; }
+.trash-list { list-style: none; margin: 0; padding: 0; }
+.trash-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: 8px; }
+.trash-row[data-selected] { background: color-mix(in oklab, var(--accent) 7%, transparent); }
+.trash-title { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.trash-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trash-title small { color: var(--faint); }
+.trash-actions { display: flex; gap: 4px; }
 .habit-list, .habit-days { list-style: none; margin: 0; padding: 0; }
 .habit-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .habit-row[data-selected] { background: color-mix(in oklab, var(--accent) 7%, var(--surface)); }
