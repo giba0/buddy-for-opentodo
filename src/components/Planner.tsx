@@ -16,10 +16,12 @@ import { type Running, useTimerClock } from "./RunningTimer";
 import { PRIORITY_HUES } from "./SearchPanel";
 import { GoCard, ShortcutSheet, useGoChord } from "./ShortcutHelp";
 import { calendarShortcuts, isTyping, plannerShortcuts, type Destination, type PlannerEntry, type PlannerView } from "./shortcuts";
+import { ActivityList } from "./ActivityList";
 import { SearchEverything } from "./SearchEverything";
 import { Sidebar } from "./Sidebar";
 import { ListForm } from "./ListForm";
 import { Habits, type HabitsHandle } from "./Habits";
+import { Trash, type TrashHandle } from "./Trash";
 import { Notes, type NotesHandle } from "./Notes";
 import { SectionPicker } from "./SectionPicker";
 import { useSectionDrag } from "./useSectionDrag";
@@ -96,7 +98,7 @@ type Group = {
 
 type Toast = {
   /** A task put in another place of its list, and where it was. */
-  placed?: { id: string; from: number; to: number };
+  placed?: { id: string; from: number; to: number; kind?: "label" | "section" };
   /** A task moved to another section, and where it was. */
   filed?: { row: PlanRow; back: string | null };
   text: string;
@@ -142,6 +144,7 @@ const VIEWS: { id: View; key: string; name: string; icon: string }[] = [
   { id: "anytime", key: "n", name: "Anytime", icon: "M10 3.500 17 7l-7 3.500L3 7ZM3.500 10.500 10 14l6.500-3.500M3.500 13.500 10 17l6.500-3.500" },
   { id: "habits", key: "h", name: "Habits", icon: "M15.500 8A6 6 0 0 0 5 6M4.500 12A6 6 0 0 0 15 14M5 2.800V6h3.200M15 17.200V14h-3.200" },
   { id: "notes", key: "e", name: "Notes", icon: "M5.500 3.500h7l3 3v10h-10ZM8 9h5M8 12h5" },
+  { id: "trash", key: "x", name: "Trash", icon: "M4.500 6h11M8 6V4h4v2M6 6l.700 10h6.600L14 6M8.500 9v4M11.500 9v4" },
 ];
 
 const CHECK = "M5.5 10.5l3 3 6-6.5";
@@ -176,7 +179,7 @@ const readList = (data: PlannerData | null, wanted: Wanted | null) =>
 
 function groupsFor(view: View, data: PlannerData, wanted: Wanted | null): Group[] {
   // The calendar, Habits, and Notes read their own.
-  if (calendarMode(view) || view === "habits" || view === "notes") return [];
+  if (calendarMode(view) || view === "habits" || view === "notes" || view === "trash") return [];
   if (view === "anytime") {
     const { projects } = data.suggestions;
     return (readList(data, wanted)?.groups ?? []).map((group) => ({
@@ -233,6 +236,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<View>(isFinding(initialView) || initialView === "workspaces" ? "today" : initialView);
   const [workspace, setWorkspace] = useState<string | null>(readWorkspace);
+  const [activityOf, setActivityOf] = useState<string | null>(null);
   const [manual, setManual] = useState(() => localStorage.getItem(MANUAL_KEY) === "1");
   const workspaceRef = useRef(workspace);
   workspaceRef.current = workspace;
@@ -269,6 +273,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   const [cursor, setCursor] = useState(() => isoDate(new Date()));
   const calendarRef = useRef<CalendarHandle>(null);
   const habitsRef = useRef<HabitsHandle>(null);
+  const trashRef = useRef<TrashHandle>(null);
   const notesRef = useRef<NotesHandle>(null);
   const [wantedNote, setWantedNote] = useState<{ id: string } | null>(null);
   const [searching, setSearching] = useState(false);
@@ -499,6 +504,19 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
       return { text: "Moved.", placed: { id, ...result } };
     }, "Could not move the task.");
   };
+
+  // A label or a section moves between its neighbours the same way, and is put back the same way.
+  const placeItem = (kind: "label" | "section", id: string, slot: Slot) => {
+    void act(`${kind}:${id}`, async () => {
+      const result = await invoke<{ from: number; to: number }>("place_item", { kind, id, previous: slot.previous, next: slot.next });
+      return { text: "Moved.", placed: { id, kind, ...result } };
+    }, "Could not move it.");
+  };
+  const sectionSlots = groups.filter((group) => group.section).map((group) => ({ id: group.key }));
+  const sectionOrder = useSectionDrag((id, _section, near) => {
+    const slot = near && slotNear(sectionSlots, id, near.id, near.after);
+    if (slot) placeItem("section", id, slot);
+  }, "slot");
 
   const reorder = (id: string, step: Step): boolean => {
     const group = groups.find((entry) => entry.rows.some((item) => item.id === id));
@@ -743,7 +761,9 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
     if (placed) {
       setToast(null);
       void act(placed.id, async () => {
-        const applied = await invoke<boolean>("restore_position", { taskId: placed.id, expected: placed.to, position: placed.from });
+        const applied = placed.kind
+          ? await invoke<boolean>("restore_item", { kind: placed.kind, id: placed.id, expected: placed.to, position: placed.from })
+          : await invoke<boolean>("restore_position", { taskId: placed.id, expected: placed.to, position: placed.from });
         return { text: applied ? "Moved back." : "This task had changed elsewhere. Nothing was written." };
       }, "Could not move the task back.");
       return;
@@ -830,7 +850,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
       } else if (event.key === "Escape") {
         if (chord.pending) chord.cancel();
         // In its own window, Escape never leaves the Planner.
-        else if (!calendar?.cancel() && !habitsRef.current?.cancel() && !windowed) onQuickAdd();
+        else if (!calendar?.cancel() && !habitsRef.current?.cancel() && !trashRef.current?.cancel() && !windowed) onQuickAdd();
       } else if (modifier) {
         if (key === "d" && row) setCompleted(row, !row.completed);
         else if (key === "t" && row) toggleTimer(row);
@@ -853,8 +873,8 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
       else if (mode) {
         if (event.key === "?") setHelp(true);
         else if (!calendar?.handle(event)) return;
-      } else if (view === "habits" || view === "notes") {
-        const page = view === "habits" ? habitsRef.current : notesRef.current;
+      } else if (view === "habits" || view === "notes" || view === "trash") {
+        const page = view === "habits" ? habitsRef.current : view === "trash" ? trashRef.current : notesRef.current;
         if (event.key === "?") setHelp(true);
         else if (event.key === "q") addTask();
         else if (event.key === "[") chooseSidebar({ ...sidebar, hidden: !sidebar.hidden });
@@ -869,6 +889,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
       else if (event.key === "?") setHelp(true);
       else if (event.key === "f" && view === "list" && list) chooseSidebar(toggleFavourite(sidebar, list));
       else if (event.key === "e" && view === "list" && list) editOpenList();
+      else if (event.key === "i" && view === "list" && list?.kind === "project") setActivityOf(list.id);
       else if (event.key === "S" && view === "list" && list?.kind === "project") setForm(newSection(list.id));
       else if (event.key === "M" && row && sectionChoices.length > 1) setFiling(row);
       else if (event.key === "+" && view === "anytime") {
@@ -888,6 +909,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
     today: data ? data.earlier.length + data.dueToday.length : 0,
     upcoming: data?.upcomingTotal ?? 0,
     anytime: 0,
+    trash: 0,
     habits: 0,
     notes: 0,
     inbox: data?.inboxTotal ?? 0,
@@ -1104,6 +1126,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
           onOpen={openList}
           onFinding={setFinding}
           onNew={(kind) => data && setForm(kind === "project" ? newProject(otherWorkspace !== undefined) : newLabel(data.suggestions, otherWorkspace))}
+          onPlaceLabel={(id, slot) => placeItem("label", id, slot)}
         >
           <button type="button" className="planner-add" onClick={addTask}>
             <Icon path="M10 4v12M4 10h12" />
@@ -1211,6 +1234,15 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
             },
           }}
         />
+      ) : view === "trash" ? (
+        <Trash
+          ref={trashRef}
+          stamp={data}
+          actions={actions}
+          alert={failure}
+          onChanged={() => void load()}
+          onMessage={(text, failed) => setToast({ text, failed })}
+        />
       ) : view === "habits" ? (
         <Habits
           ref={habitsRef}
@@ -1245,6 +1277,11 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
                 {view === "list" && list && listEntry && (
                   <button type="button" className="planner-favourite" aria-label="Edit" title="Edit (e)" onClick={editOpenList}>✎</button>
                 )}
+                {view === "list" && list?.kind === "project" && listEntry && (
+                  <button type="button" className="planner-favourite" aria-label="Activity" title="Activity (i)" onClick={() => setActivityOf(list.id)}>
+                    <Icon path="M10 5.500V10l3 2M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" />
+                  </button>
+                )}
               </h1>
               <p data-tauri-drag-region>
                 {summary()}
@@ -1277,7 +1314,32 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
             ) : groups.filter((group) => group.rows.length > 0 || group.section).map((group) => (
               <section className="plan-group" key={group.key} data-section={group.section || group.key === "none" ? group.key : undefined} data-drop={sectionDrag.drag?.over === group.key || undefined}>
                 {group.key !== "inbox" && (
-                  <div className="plan-group-header" data-tone={group.tone}>
+                  <div
+                    className="plan-group-header"
+                    data-tone={group.tone}
+                    data-slot={group.section ? group.key : undefined}
+                    data-dragged={sectionOrder.drag?.id === group.key || undefined}
+                    data-drop-before={(sectionOrder.drag?.near?.id === group.key && sectionOrder.drag.id !== group.key && !sectionOrder.drag.near.after) || undefined}
+                    data-drop-after={(sectionOrder.drag?.near?.id === group.key && sectionOrder.drag.id !== group.key && sectionOrder.drag.near.after) || undefined}
+                  >
+                    {group.section && sectionSlots.length > 1 && (
+                      <button
+                        type="button"
+                        className="plan-group-grip"
+                        aria-label={`Move the section ${group.name}`}
+                        title="Drag to move the section, or Alt ↑ ↓"
+                        {...sectionOrder.handlers(group.key)}
+                        onKeyDown={(event) => {
+                          if (!event.altKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          const slot = slotForStep(sectionSlots, group.key, event.shiftKey ? (event.key === "ArrowUp" ? "top" : "bottom") : event.key === "ArrowUp" ? "up" : "down");
+                          if (slot) placeItem("section", group.key, slot);
+                        }}
+                      >
+                        <Icon path="M7 5h.01M13 5h.01M7 10h.01M13 10h.01M7 15h.01M13 15h.01" />
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="plan-group-toggle"
@@ -1343,6 +1405,18 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
             />
           </div>
         </>
+      )}
+
+      {activityOf && !opened && (
+        <div className="planner-modal" role="dialog" aria-modal="true" aria-label="Activity" onMouseDown={(event) => { if (event.target === event.currentTarget) setActivityOf(null); }}>
+          <section className="capture-card search-everything" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setActivityOf(null); } }}>
+            <div className="activity-head">
+              <h2>Activity</h2>
+              <button type="button" className="planner-favourite" aria-label="Close" autoFocus onClick={() => setActivityOf(null)}>✕</button>
+            </div>
+            <ActivityList scope="project" id={activityOf} always />
+          </section>
+        </div>
       )}
 
       {searching && !opened && (

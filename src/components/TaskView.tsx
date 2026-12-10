@@ -9,6 +9,7 @@ import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { MOD_KEY } from "./platform";
 import { ShortcutSheet } from "./ShortcutHelp";
 import { CommentList } from "./CommentList";
+import { ActivityList } from "./ActivityList";
 import { HistoryList } from "./HistoryList";
 import { SubtaskList } from "./SubtaskList";
 import { TimeLog } from "./TimeLog";
@@ -430,8 +431,9 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
             onProblem={setError}
           />
           <ReminderList key={`${taskId}:${task.due}:${task.deadline}`} taskId={taskId} due={task.due} deadline={task.deadline} onProblem={setError} />
-          <CommentList key={`comments:${taskId}`} taskId={taskId} onProblem={setError} />
+          <CommentList key={`comments:${taskId}`} taskId={taskId} people={people} onProblem={setError} />
           <HistoryList key={`history:${taskId}`} id={taskId} />
+          <ActivityList key={`activity:${taskId}`} scope="task" id={taskId} />
           <TimeLog key={`time:${taskId}`} taskId={taskId} onProblem={setError} />
           {linked.length > 0 && (
             <section className="task-notes" aria-label="Notes that link to this task">

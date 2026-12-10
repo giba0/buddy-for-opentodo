@@ -112,6 +112,7 @@ To keep a project or a label at the top of the sidebar, open it and press `f`, o
 | `←` `→` | Fold or unfold the sub-projects of the focused project |
 | `[` | Hide or show the sidebar, outside the calendar |
 | `e` | Edit the open project or label |
+| `i` | See the activity of the open project |
 | **⇧ S** | Add a section to the open project |
 
 Numbers show on a project while you point at it, on a folded one, which counts its sub-projects, and on the open label. Projects count open tasks that are not deferred or in Someday. What is folded or hidden is remembered on this computer. Reordering and deleting them stays in OpenTodo, as do saved views.
@@ -128,15 +129,27 @@ A task with subtasks moves together with them, and a subtask is ordered among th
 
 Anytime keeps a fixed order, as in OpenTodo. A label is a special case: OpenTodo's web keeps a separate order for each label, which its API does not offer, so moving a task on a label also moves it in its project.
 
+#### Sections and labels
+
+A section moves like a task. Point at its heading and drag the grip at the left, or focus the grip with the keyboard and press **Alt ↑** or **Alt ↓** (with **Shift**, to the top or bottom); a line shows where it lands. In the sidebar, drag a label above or below another, or focus it and use the same keys. **⌘ Z** puts it back. Only the item's position is written, the way OpenTodo's app writes it, so the order is the one the web shows. Projects keep their order from OpenTodo: its API does not offer a way to move them.
+
 #### Today and Upcoming
 
 These two lists start ordered by date and priority, as the button at the top right says (**By date**). Press it to switch to **Manual order**, the order OpenTodo shares between Today and Upcoming, then drag or use **Alt ↑ / ↓** as above. Today moves within its own group, and Upcoming within its day; Earlier and Done today keep their order. Your choice is remembered on this computer. If you try to move a task while the list is ordered by date, Buddy switches to Manual order and asks you to move it again, because only then do the positions match what you see.
+
+### Trash
+
+**Trash** (**g x**) lists the tasks and notes you deleted, newest first. **Restore** (or **r**) puts one back where it was. **Delete…** (or **Delete**) removes it for good after a question, and **Empty the Trash** removes everything after a question. Deleting for good cannot be undone, and OpenTodo also empties the Trash by itself after a while (30 days unless the server is set otherwise). Buddy reads the Trash only while the page is open, shows the 200 most recent items, and keeps nothing. Deleted projects are not listed here: restore them in OpenTodo.
 
 ### Create and change
 
 The **+** beside **Projects** or **Labels** creates one, with a name and a colour. On an open project or label, `e` or the pencil renames it or changes its colour; a project can also be archived there, together with its sub-projects, and is brought back in OpenTodo. In a project, **Add section** (or **⇧ S**) adds a section and **Rename** on its heading renames it.
 
 Sub-projects and Inbox sections are made in OpenTodo. With a shared project, OpenTodo lets only its owner or an admin change or archive it, and says so if you cannot. A new project always goes to your default workspace.
+
+### Activity of a project
+
+The clock beside a project's title, or `i`, opens what people did in the project: its tasks, their comments, and the project itself, newest first, such as *Amy completed “Send the final file”* with the time and the changes. It is read from OpenTodo only when you open it, shows the latest 50, and says when older ones are in OpenTodo. In a project you share, it is how you see what your teammates did.
 
 ## Calendar
 
@@ -323,12 +336,14 @@ A reminder that follows the date moves with it. If the task has no date, it is l
 
 ### Comments
 
-**Comments** shows the thread of the task. Write in the box and press **⌘ Enter** (or **Comment**) to add one. **Reply** answers a comment (one level). **Edit** and **Delete** appear on your own comments only. Other people appear as *A teammate*, because OpenTodo sends only an account number with each comment. Under each comment, the reactions people chose show with a count; click one to add or take away yours, or **＋** to pick from the six OpenTodo offers (👍 ❤️ ✅ 👀 🎉 ❓). Mentions are not offered yet.
+**Comments** shows the thread of the task. Write in the box and press **⌘ Enter** (or **Comment**) to add one. **Reply** answers a comment (one level). **Edit** and **Delete** appear on your own comments only. Each comment shows who wrote it by name, taken from the members of the task's project (*A teammate* when that name cannot be found). Under each comment, the reactions people chose show with a count; click one to add or take away yours, or **＋** to pick from the six OpenTodo offers (👍 ❤️ ✅ 👀 🎉 ❓). To name someone, type **@** and the start of their name in a task of a shared project, choose with **↑ ↓** and **Enter** (or **Tab**, or a click), and the name is written as `@Name`. OpenTodo tells that person, and the names in a comment are drawn in colour. Taking a name out of a comment you edit takes the mention away. Personal tasks have nobody to name.
 
 Repetition rules stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
 
 ### History
 
 **History**, at the bottom of the task, is closed until you open it, and Buddy reads it from OpenTodo only then. It lists the latest changes newest first: who (*You*, *A teammate*, or *An assistant*), when, and a line for each change, such as `Priority: 4 → 1`. A description shows only that it changed. If the server has older changes, a line says they are in OpenTodo.
+
+**Activity**, just below it, works the same way and adds what people did on the task, comments included, with the name of whoever did it: *Amy commented*, *You edited*. History lists field changes; Activity tells the story.
 
 If a description changed on the server while you were editing, the companion does not overwrite it silently.

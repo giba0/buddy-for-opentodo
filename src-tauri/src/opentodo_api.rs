@@ -94,6 +94,52 @@ pub async fn list_tasks(server_origin: &str, token: &str) -> Result<Value, Strin
     Ok(tasks)
 }
 
+/// Every task, the ones in the Trash included.
+pub async fn list_tasks_with_trash(server_origin: &str, token: &str) -> Result<Value, String> {
+    let (tasks, _) = send_json_with_limit(
+        shared_client(server_origin)?
+            .get(endpoint(server_origin, "/tasks")?)
+            .query(&[("include_deleted", "true")])
+            .bearer_auth(token),
+        token,
+        MAX_TASK_LIST_BYTES,
+    )
+    .await?;
+    Ok(tasks)
+}
+
+/// Deletes one item that is in the Trash for good (`kind` is `tasks` or `notes`).
+pub async fn purge_item(
+    server_origin: &str,
+    token: &str,
+    kind: &str,
+    id: &str,
+) -> Result<(), String> {
+    if !matches!(kind, "tasks" | "notes") || !valid_path_id(id) {
+        return Err("The identifier is invalid.".into());
+    }
+    send_json(
+        shared_client(server_origin)?
+            .delete(endpoint(server_origin, &format!("/{kind}/{id}/purge"))?)
+            .bearer_auth(token),
+        token,
+    )
+    .await
+    .map(|_| ())
+}
+
+/// Empties the Trash: every deleted item the account may delete.
+pub async fn empty_trash(server_origin: &str, token: &str) -> Result<Value, String> {
+    let (purged, _) = send_json(
+        shared_client(server_origin)?
+            .post(endpoint(server_origin, "/trash/purge")?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(purged)
+}
+
 /// Events of the user's other calendars, or nothing when the server offers none.
 pub async fn list_calendar_events(
     server_origin: &str,
@@ -195,6 +241,92 @@ pub async fn server_health(server_origin: &str) -> Result<Value, String> {
     )
     .await?;
     Ok(health)
+}
+
+/// One label or section (`collection` is `labels` or `sections`), as the server stores it.
+pub async fn get_list_item(
+    server_origin: &str,
+    token: &str,
+    collection: &str,
+    id: &str,
+) -> Result<Value, String> {
+    if !matches!(collection, "labels" | "sections") || !valid_path_id(id) {
+        return Err("The identifier is invalid.".into());
+    }
+    let (item, _) = send_json(
+        shared_client(server_origin)?
+            .get(endpoint(server_origin, &format!("/{collection}/{id}"))?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(item)
+}
+
+/// Writes only the sort position of a label or a section.
+pub async fn write_list_position(
+    server_origin: &str,
+    token: &str,
+    collection: &str,
+    id: &str,
+    position: f64,
+) -> Result<(), String> {
+    if !matches!(collection, "labels" | "sections") || !valid_path_id(id) {
+        return Err("The identifier is invalid.".into());
+    }
+    send_json(
+        shared_client(server_origin)?
+            .patch(endpoint(server_origin, &format!("/{collection}/{id}"))?)
+            .bearer_auth(token)
+            .json(&json!({ "position": position })),
+        token,
+    )
+    .await
+    .map(|_| ())
+}
+
+/// The id of the token a request is made with, from `GET /api/v1/me`.
+pub async fn current_token_id(server_origin: &str, token: &str) -> Result<Option<String>, String> {
+    let (me, _) = send_json(
+        shared_client(server_origin)?
+            .get(endpoint(server_origin, "/me")?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(me
+        .get("auth")
+        .and_then(|auth| auth.get("token_id"))
+        .and_then(Value::as_str)
+        .filter(|id| valid_path_id(id))
+        .map(str::to_owned))
+}
+
+/// The account's API tokens, without secrets: `{tokens:[{id,name,scope,createdAt,lastUsedAt}]}`.
+pub async fn list_tokens(server_origin: &str, token: &str) -> Result<Value, String> {
+    let (tokens, _) = send_json(
+        shared_client(server_origin)?
+            .get(endpoint(server_origin, "/tokens")?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(tokens)
+}
+
+/// Revokes one token of the account.
+pub async fn revoke_token(server_origin: &str, token: &str, id: &str) -> Result<(), String> {
+    if !valid_path_id(id) {
+        return Err("The token identifier is invalid.".into());
+    }
+    send_json(
+        shared_client(server_origin)?
+            .delete(endpoint(server_origin, &format!("/tokens/{id}"))?)
+            .bearer_auth(token),
+        token,
+    )
+    .await
+    .map(|_| ())
 }
 
 /// The account's time format from `GET /api/v1/me`.
@@ -540,6 +672,31 @@ pub async fn history(
     )
     .await?;
     Ok(history)
+}
+
+/// The latest events of a task or a project (`collection` is `tasks` or `projects`), newest
+/// first: what people did, comments included.
+pub async fn activity(
+    server_origin: &str,
+    token: &str,
+    collection: &str,
+    id: &str,
+) -> Result<Value, String> {
+    if !matches!(collection, "tasks" | "projects") || !valid_path_id(id) {
+        return Err("The identifier is invalid.".into());
+    }
+    let (events, _) = send_json_with_limit(
+        shared_client(server_origin)?
+            .get(endpoint(
+                server_origin,
+                &format!("/{collection}/{id}/activity?limit=50"),
+            )?)
+            .bearer_auth(token),
+        token,
+        MAX_TASK_LIST_BYTES,
+    )
+    .await?;
+    Ok(events)
 }
 
 /// The live time entries of a task, newest first.

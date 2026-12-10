@@ -260,6 +260,12 @@ window.__TAURI_INTERNALS__ = {
       // Pictures keep a 24-hour clock whatever the capturing machine's locale.
       case "time_format": return "24h";
       case "habit_board": return habitBoard();
+      case "trash_list": return window.__trash ??= { items: [
+        { kind: "task", id: "t1", title: "Book the venue", deletedAt: Date.now() - 3 * 3600_000 },
+        { kind: "note", id: "n1", title: "Meeting notes", deletedAt: Date.now() - 26 * 3600_000 },
+        { kind: "task", id: "t2", title: "Old idea", deletedAt: Date.now() - 6 * 86400_000 }], more: 0 };
+      case "trash_restore": case "trash_purge": window.__trash.items = window.__trash.items.filter((i) => i.id !== args.id); return null;
+      case "trash_empty": { const count = window.__trash.items.length; window.__trash.items = []; return { count }; }
       case "list_notes": return { more: 0, notes: demoNotes().map(({ text, ...note }) => ({ ...note, excerpt: text })) };
       case "look_up": return { tasks: [{ id: "t-review", title: "Review the release notes and compare every option for the new database host", completed: false, priority: 1, projectId: "work" }, { id: "t-bank", title: "Call the bank about the card", completed: false, priority: 4, projectId: null }], notes: [{ id: "n2", title: "Meeting: landing page", snippet: null }, { id: "n3", title: "Thursday", snippet: "Called the printer: proofs on Monday" }] };
       case "linked_notes": return [{ id: "n2", title: "Meeting: landing page" }];
@@ -267,6 +273,17 @@ window.__TAURI_INTERNALS__ = {
       case "peek_note": return { title: "Thursday", text: "## Calls\n- [x] Printer: proofs on Monday\n- [ ] Send the **final** file\n- Ask about paper\n\nSecond page of notes\nA seventh line\nAn eighth line" };
       case "transcribe_voice": return "Call Ana tomorrow at 9 #Home";
       case "append_text": return null;
+      case "place_item": return { from: 1, to: 2 }; case "restore_item": return true;
+      case "list_api_tokens": return [
+        { id: "k1", name: "Buddy on this Mac", scope: "full", createdAt: Date.now() - 9e8, lastUsedAt: Date.now() - 20e3, current: true },
+        { id: "k2", name: "desk-assistant", scope: "agent", createdAt: Date.now() - 5e8, lastUsedAt: Date.now() - 3 * 3600e3, current: false },
+        { id: "k3", name: "Home Assistant", scope: "read", createdAt: Date.now() - 2e9, lastUsedAt: null, current: false }];
+      case "revoke_api_token": return null;
+      case "project_activity": return { more: true, events: [
+        { at: Date.now() - 600e3, text: "Amy Lee completed “Send the final file”", lines: ["Completed"] },
+        { at: Date.now() - 3600e3, text: "You commented on “Review the release notes”", lines: [] },
+        { at: Date.now() - 86400e3, text: "Raj Patel rescheduled “Plan the sprint”", lines: ["Due: 2026-12-08 → 2026-12-11"] }] };
+      case "task_activity": return { more: false, events: [{ at: Date.now() - 1800e3, text: "Amy Lee commented on", lines: [] }, { at: Date.now() - 7200e3, text: "You edited", lines: ["Priority: 4 → 2"] }] };
       case "place_task": return { from: 1, to: 2 }; case "restore_position": return true;
       case "task_people": return [{ id: "me", name: "Gil", you: true }, { id: "amy", name: "Amy Lee", you: false }, { id: "raj", name: "Raj Patel", you: false }];
       case "note_to_task": case "undo_note_to_task": case "file_note": case "rename_note": case "trash_note": case "restore_note": return null;
@@ -291,8 +308,8 @@ window.__TAURI_INTERNALS__ = {
         { id: "r3", kind: "arrive", offsetMinutes: null, fireAt: null, editable: false }];
       case "add_reminder": case "change_reminder": case "remove_reminder": return null;
       case "task_comments": return [
-        { id: "c1", parentId: null, body: "Whole or skimmed? Let's decide before Friday.", mine: false, createdAt: Date.now() - 7200e3, edited: false, reactions: [{ name: "thumbs_up", count: 2, mine: true }, { name: "eyes", count: 1, mine: false }] },
-        { id: "c2", parentId: "c1", body: "Whole. I will compare the costs tonight.", mine: true, createdAt: Date.now() - 3600e3, edited: true, reactions: [] }];
+        { id: "c1", parentId: null, authorId: "amy", body: "Whole or skimmed? @Raj Patel, let's decide before Friday.", mine: false, createdAt: Date.now() - 7200e3, edited: false, reactions: [{ name: "thumbs_up", count: 2, mine: true }, { name: "eyes", count: 1, mine: false }] },
+        { id: "c2", parentId: "c1", authorId: "me", body: "Whole. I will compare the costs tonight.", mine: true, createdAt: Date.now() - 3600e3, edited: true, reactions: [] }];
       case "add_comment": case "edit_comment": case "delete_comment": case "set_reactions": return null;
       case "note_history": return { more: false, entries: [
         { at: Date.now() - 3600e3, who: "You", lines: ["Description changed"] },

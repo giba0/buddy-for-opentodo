@@ -48,6 +48,10 @@ While it runs, Buddy asks GitHub once a day for the latest releases of this proj
 
 The request carries no token, server address, or task data. As with any web request, GitHub sees your IP address, and the request names the app (`buddy-for-opentodo`). Clear **Check for new versions** in Settings to turn it off.
 
+## API tokens
+
+**Show tokens**, in Settings, lists what has access to your account: each token's name, what it may do (*Full access*, *Read only*, *Assistant*), and when it was last used, with the one this app uses marked *This app*. **Revoke…** and then **Revoke** end another token at once, which also disconnects an AI app that used it. Buddy cannot revoke the token it uses, because that would sign it out: use **Sign out** for that. New tokens are created in OpenTodo, which asks you to confirm it is you. The list is read only when you ask for it and is not kept.
+
 ## Sign out
 
 Under **OpenTodo account**, a line says whether the server answers, which version it reports, and how long it took. Buddy asks your server's public health address (`/api/v1/health`) when Settings opens and when you press **Check again**. No account, token, or task is sent.

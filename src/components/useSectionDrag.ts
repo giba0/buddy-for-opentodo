@@ -23,8 +23,11 @@ function eatNextClick() {
   window.addEventListener("click", eat, true);
 }
 
-/** Pointer-event drag of a task onto an element holding `data-section`. The write is the caller's. Escape cancels. */
-export function useSectionDrag(onDrop: (id: string, section: string | null, near: Near | null) => void) {
+/**
+ * Pointer-event drag of an item onto an element holding `data-section`, or next to one holding `data-<attr>`
+ * (`row` for tasks). The write is the caller's. Escape cancels.
+ */
+export function useSectionDrag(onDrop: (id: string, section: string | null, near: Near | null) => void, attr = "row") {
   const [drag, setDrag] = useState<SectionDrag | null>(null);
   const press = useRef<{ id: string; at: Point; pointer: number } | null>(null);
   // A drag ends in a click on the same button; that click must not open the task.
@@ -34,10 +37,11 @@ export function useSectionDrag(onDrop: (id: string, section: string | null, near
   const sectionAt = (x: number, y: number) => document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-section]")?.dataset.section ?? null;
 
   const nearAt = (x: number, y: number): Near | null => {
-    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-row]");
-    if (!row?.dataset.row) return null;
+    const row = document.elementFromPoint(x, y)?.closest<HTMLElement>(`[data-${attr}]`);
+    const id = row?.getAttribute(`data-${attr}`);
+    if (!row || !id) return null;
     const { top, height } = row.getBoundingClientRect();
-    return { id: row.dataset.row, after: y > top + height / 2 };
+    return { id, after: y > top + height / 2 };
   };
 
   const finish = () => {

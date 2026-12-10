@@ -1,4 +1,5 @@
 mod account;
+mod api_tokens;
 #[cfg(target_os = "macos")]
 mod app_menu;
 mod calendar;
@@ -19,6 +20,7 @@ mod planner;
 mod planner_window;
 mod pointer;
 mod reminders;
+mod reposition;
 mod search;
 mod server_status;
 mod subtasks;
@@ -29,6 +31,7 @@ mod task_view;
 mod time_format;
 mod time_log;
 mod timer;
+mod trash;
 mod tray_panel;
 mod tray_tasks;
 mod updates;
@@ -198,6 +201,7 @@ fn sign_out(
     task_reminders::forget();
     name_cache::forget();
     habit_board::forget();
+    trash::forget();
     tray_tasks::wake(&app);
     timer::wake(&app);
     reminders::wake(&app);
@@ -617,7 +621,11 @@ pub fn run() {
             task_comments::add_comment,
             task_comments::edit_comment,
             task_comments::delete_comment,
+            api_tokens::list_api_tokens,
+            api_tokens::revoke_api_token,
             task_history::task_history,
+            task_history::task_activity,
+            task_history::project_activity,
             task_history::note_history,
             notifications::list_notifications,
             notifications::mark_notification_read,
@@ -633,10 +641,16 @@ pub fn run() {
             task_reminders::remove_reminder,
             task_view::file_task,
             task_view::place_task,
+            reposition::place_item,
+            reposition::restore_item,
             task_view::restore_position,
             task_view::task_people,
             habit_board::habit_board,
             habit_board::log_habit_day,
+            trash::trash_list,
+            trash::trash_restore,
+            trash::trash_purge,
+            trash::trash_empty,
             notes::list_notes,
             notes::read_note,
             notes::save_note,
