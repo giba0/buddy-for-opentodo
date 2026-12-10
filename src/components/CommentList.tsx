@@ -1,9 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useState } from "react";
+import { insertMention, mentionIds, mentionParts, mentionQuery, suggestPeople, type Mentionable } from "./mentionModel";
 import { instantText } from "./timeFormat";
 
 type Reaction = { name: string; count: number; mine: boolean };
-type Comment = { id: string; parentId: string | null; body: string; mine: boolean; createdAt: number | null; edited: boolean; reactions: Reaction[] };
+type Comment = { id: string; parentId: string | null; authorId: string | null; body: string; mine: boolean; createdAt: number | null; edited: boolean; reactions: Reaction[] };
 
 /** The six reactions OpenTodo offers. */
 const PICTURES: [string, string, string][] = [
@@ -24,11 +25,13 @@ function when(ms: number | null): string {
 
 type Props = {
   taskId: string;
+  /** The people of the task's project, to name and to show as authors; none while they load. */
+  people: readonly Mentionable[] | null;
   onProblem: (message: string) => void;
 };
 
 /** The comments of a task: read as a thread, add one, reply, edit or delete your own. */
-export function CommentList({ taskId, onProblem }: Props) {
+export function CommentList({ taskId, people, onProblem }: Props) {
   const [comments, setComments] = useState<Comment[] | null>(null);
   const [text, setText] = useState("");
   /** The comment being replied to or edited, and what is written for it. */
@@ -38,6 +41,11 @@ export function CommentList({ taskId, onProblem }: Props) {
   const [busy, setBusy] = useState(false);
   /** The comment whose six reactions are shown to pick from. */
   const [picking, setPicking] = useState<string | null>(null);
+  /** The `@` word being typed in the box named by `label`, and the suggestion chosen. */
+  const [menu, setMenu] = useState<{ label: string; start: number; query: string } | null>(null);
+  const [chosen, setChosen] = useState(0);
+  const everyone = people ?? [];
+  const names = new Map(everyone.map((person) => [person.id, person.name]));
 
   const load = useCallback(async () => {
     try {
@@ -69,7 +77,7 @@ export function CommentList({ taskId, onProblem }: Props) {
   const send = async (body: string, parentId: string | null) => {
     if (!body.trim()) return;
     const sent = await run(async () => {
-      await invoke("add_comment", { taskId, body, parentId, idempotencyKey: crypto.randomUUID() });
+      await invoke("add_comment", { taskId, body, parentId, mentions: mentionIds(body, everyone), idempotencyKey: crypto.randomUUID() });
     }, "Could not add the comment.");
     if (!sent) return;
     if (parentId) { setReply(null); setDraft(""); } else setText("");
@@ -78,7 +86,7 @@ export function CommentList({ taskId, onProblem }: Props) {
   const save = async (comment: Comment) => {
     if (!draft.trim()) return;
     const saved = await run(async () => {
-      await invoke("edit_comment", { taskId, commentId: comment.id, body: draft });
+      await invoke("edit_comment", { taskId, commentId: comment.id, body: draft, mentions: mentionIds(draft, everyone) });
     }, "Could not change the comment.");
     if (saved) { setEditing(null); setDraft(""); }
   };
@@ -97,23 +105,70 @@ export function CommentList({ taskId, onProblem }: Props) {
     await invoke("delete_comment", { taskId, commentId: comment.id });
   }, "Could not delete the comment.");
 
+  const suggestions = menu ? suggestPeople(everyone, menu.query) : [];
+  const choose = (field: HTMLTextAreaElement, change: (value: string) => void, person: Mentionable) => {
+    if (!menu) return;
+    const done = insertMention(field.value, menu.start, field.selectionStart, person.name);
+    change(done.text);
+    setMenu(null);
+    requestAnimationFrame(() => { field.focus(); field.setSelectionRange(done.caret, done.caret); });
+  };
+
   const box = (value: string, change: (value: string) => void, submit: () => void, cancel: () => void, placeholder: string, label: string) => (
-    <textarea
-      className="comment-input"
-      value={value}
-      rows={2}
-      maxLength={10000}
-      placeholder={placeholder}
-      aria-label={label}
-      disabled={busy}
-      onChange={(event) => change(event.currentTarget.value)}
-      onKeyDown={(event) => {
-        // The task screen's own keys must not fire while writing.
-        event.stopPropagation();
-        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submit(); }
-        else if (event.key === "Escape") { event.preventDefault(); cancel(); }
-      }}
-    />
+    <div className="comment-box">
+      <textarea
+        className="comment-input"
+        value={value}
+        rows={2}
+        maxLength={10000}
+        placeholder={placeholder}
+        aria-label={label}
+        disabled={busy}
+        onChange={(event) => {
+          change(event.currentTarget.value);
+          const typing = everyone.length > 1 ? mentionQuery(event.currentTarget.value, event.currentTarget.selectionStart) : null;
+          setMenu(typing ? { label, ...typing } : null);
+          setChosen(0);
+        }}
+        onBlur={() => setMenu((current) => (current?.label === label ? null : current))}
+        onKeyDown={(event) => {
+          // The task screen's own keys must not fire while writing.
+          event.stopPropagation();
+          const open = menu?.label === label && suggestions.length > 0;
+          if (open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
+            event.preventDefault();
+            setChosen((chosen + (event.key === "ArrowDown" ? 1 : suggestions.length - 1)) % suggestions.length);
+          } else if (open && (event.key === "Enter" || event.key === "Tab") && !event.metaKey && !event.ctrlKey) {
+            event.preventDefault();
+            choose(event.currentTarget, change, suggestions[chosen] ?? suggestions[0]!);
+          } else if (open && event.key === "Escape") {
+            event.preventDefault();
+            setMenu(null);
+          } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submit(); }
+          else if (event.key === "Escape") { event.preventDefault(); cancel(); }
+        }}
+      />
+      {menu?.label === label && suggestions.length > 0 && (
+        <ul className="mention-menu" role="listbox" aria-label="People">
+          {suggestions.map((person, index) => (
+            <li key={person.id} role="option" aria-selected={index === chosen}>
+              <button
+                type="button"
+                tabIndex={-1}
+                data-chosen={index === chosen || undefined}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  const field = event.currentTarget.closest(".comment-box")?.querySelector("textarea");
+                  if (field) choose(field, change, person);
+                }}
+              >
+                {person.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 
   if (!comments) return null;
@@ -126,7 +181,7 @@ export function CommentList({ taskId, onProblem }: Props) {
       {comments.map((comment) => (
         <div className="comment" key={comment.id} data-reply={comment.parentId ? true : undefined}>
           <div className="comment-head">
-            <strong>{comment.mine ? "You" : "A teammate"}</strong>
+            <strong>{comment.mine ? "You" : (comment.authorId && names.get(comment.authorId)) || "A teammate"}</strong>
             <small>{when(comment.createdAt)}{comment.edited ? " · edited" : ""}</small>
           </div>
           {editing === comment.id ? (
@@ -138,7 +193,7 @@ export function CommentList({ taskId, onProblem }: Props) {
               </div>
             </>
           ) : (
-            <p className="comment-body">{comment.body}</p>
+            <p className="comment-body">{mentionParts(comment.body, everyone).map((part, index) => (part.mention ? <span key={index} className="comment-mention">{part.text}</span> : part.text))}</p>
           )}
           {editing !== comment.id && (
             <div className="comment-reactions">
