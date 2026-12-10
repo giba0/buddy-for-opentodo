@@ -227,15 +227,15 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
         {daily && !daily.text && <p className="daily-empty">Nothing yet today. What you add here goes to “{daily.title}”.</p>}
         </div>
         {daily && daily.files.length > 0 && (
-          <section className="notes-files daily-files" aria-label="Attachments">
-            <h3>Attachments {daily.files.length}</h3>
+          <div className="capture-chips daily-files" aria-label={`Attachments ${daily.files.length}`}>
+            <span className="daily-files-label">Attachments {daily.files.length}</span>
             {daily.files.map((file) => (
-              <button type="button" key={file.id} onClick={openNote} title="Open the note in OpenTodo">
+              <button type="button" className="capture-chip note-attachment daily-file" data-hue="slate" key={file.id} onClick={openNote} title={`${file.name}: open the note in OpenTodo`}>
                 <span>{file.name}</span>
-                <small>Open in OpenTodo · {Math.max(1, Math.round(file.size / 1024))} KB</small>
+                <small>{Math.max(1, Math.round(file.size / 1024))} KB</small>
               </button>
             ))}
-          </section>
+          </div>
         )}
       </div>
 

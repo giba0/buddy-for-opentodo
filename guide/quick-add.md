@@ -99,7 +99,7 @@ Press the **Daily note shortcut** (**⌘ ⌥ J** on a Mac, **Ctrl Alt J** elsewh
 2. **⌘ Enter** adds and closes. **Open** opens the note in OpenTodo. **Esc** closes.
 3. At the end of the day, read the whole note: it is an ordinary note called `Daily · 2026-12-11`, made on the first entry of the day.
 
-Paste (**⌘ V**), drop, or **Attach** files with an entry. **They are sent when you press Enter**, not when you choose them: until then they wait as chips under the line, with "Not sent yet", and the footer reads "Add with 2 files". Pictures appear in the note below the line; other files are attached to the note and named in the entry (`Attached: report.pdf`). A file alone, with no text, is added under its own name. Every file of the note is listed under **Attachments** in the same window; choose one to open the note in OpenTodo.
+Paste (**⌘ V**), drop, or **Attach** files with an entry. **They are sent when you press Enter**, not when you choose them: until then they wait as chips under the line, with "Not sent yet", and the footer reads "Add with 2 files". Pictures appear in the note below the line; other files are attached to the note and named in the entry (`Attached: report.pdf`). A file alone, with no text, is added under its own name. Every file of the note is listed as a chip after **Attachments**, under the text; choose one to open the note in OpenTodo.
 
 Before writing the entry, Buddy reads the files back from the server and adds the entry only if it kept every one. If it did not, the entry is not written and the message names the file; press Enter to try again.
 

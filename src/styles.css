@@ -209,8 +209,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .note-editor { height: 100%; }
 .daily-body { position: relative; display: flex; flex-direction: column; }
 .daily-text { position: relative; flex: 1; min-height: 0; }
-.daily-body .notes-files { margin: 0; padding: 6px 14px; max-height: 112px; overflow: auto; border-top: 1px solid var(--border); background: var(--raised); }
-.daily-body .notes-files h3 { margin: 0 0 2px; }
+.daily-files { flex: none; align-items: center; padding: 7px 14px; border-top: 1px solid var(--border); background: var(--raised); }
+.daily-files-label { flex: none; margin-right: 2px; color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.daily-file { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.daily-file:hover { filter: brightness(.96); }
+.daily-file small { flex: none; color: var(--muted); font-size: 11px; }
 .daily-send-hint { align-self: center; margin-left: 4px; color: var(--muted); font-size: 12px; }
 .daily-send-hint kbd { padding: 0 5px; border: 1px solid var(--border); border-radius: 5px; font: inherit; font-size: 11px; }
 .daily-body .cm-placeholder { display: none; }
