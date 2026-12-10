@@ -585,6 +585,8 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .plan-group[data-drop] .plan-group-header { background: color-mix(in oklab, var(--accent) 16%, var(--surface)); }
 .plan-drop-none { margin-top: 8px; padding: 12px; border: 1px dashed var(--border); border-radius: 9px; color: var(--muted); font-size: 12.5px; text-align: center; }
 .plan-row[data-dragged] { opacity: .45; }
+.plan-row[data-drop-before] { box-shadow: 0 -2px 0 0 var(--accent, #10b981); }
+.plan-row[data-drop-after] { box-shadow: 0 2px 0 0 var(--accent, #10b981); }
 .section-choices { display: grid; gap: 2px; max-height: 50vh; overflow: auto; }
 .notes-main { display: flex; flex-direction: column; overflow: hidden; }
 .notes-main > .planner-header, .notes-main > .planner-error, .notes-main > .planner-loading { margin-inline: 24px; }
@@ -712,6 +714,9 @@ button.task-property:hover, button.task-property:focus-visible, .task-add:hover,
 .planner-header p { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; }
 .planner-header p em { margin-left: 8px; color: var(--danger); font-style: normal; font-weight: 650; }
 .planner-refresh { display: grid; width: 32px; height: 32px; flex: 0 0 32px; place-items: center; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); }
+.planner-order { height: 28px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; background: transparent; color: var(--muted); font-size: 12px; white-space: nowrap; }
+.planner-order:hover { background: var(--sunken); color: var(--text); }
+.planner-order[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 .planner-refresh:hover { background: var(--sunken); color: var(--text); }
 .planner-refresh[data-loading] svg { animation: planner-spin .9s linear infinite; }
 @keyframes planner-spin { to { transform: rotate(360deg); } }

@@ -19,6 +19,8 @@ export type PlanRow = {
   estimate: number | null;
   /** The section it is filed under. */
   section?: string | null;
+  /** Where it sits in OpenTodo's manual order. */
+  position?: number;
   /** How many of its direct subtasks are done. */
   subtasks?: { done: number; total: number } | null;
 };

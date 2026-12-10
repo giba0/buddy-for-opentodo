@@ -571,6 +571,8 @@ pub fn run() {
             task_reminders::change_reminder,
             task_reminders::remove_reminder,
             task_view::file_task,
+            task_view::place_task,
+            task_view::restore_position,
             task_view::task_people,
             habit_board::habit_board,
             habit_board::log_habit_day,
