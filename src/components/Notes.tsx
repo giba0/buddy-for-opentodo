@@ -478,11 +478,14 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
   const move = (event: KeyboardEvent): boolean => {
       if (!current) {
         if (!emptyDay || !notes[0] || !["j", "k", "ArrowDown", "ArrowUp"].includes(event.key)) return false;
+        focusEditor.current = false;
         select(notes[0].id);
         return true;
       }
       const down = event.key === "ArrowDown" || event.key === "j";
       if (down || event.key === "ArrowUp" || event.key === "k") {
+        // Moving along the list must not pull the cursor into the next note's text.
+        focusEditor.current = false;
         select(notes[Math.max(0, Math.min(notes.indexOf(current) + (down ? 1 : -1), notes.length - 1))]!.id);
       } else if (event.key === " ") {
         reading.current?.scrollBy({ top: (event.shiftKey ? -0.8 : 0.8) * reading.current.clientHeight });

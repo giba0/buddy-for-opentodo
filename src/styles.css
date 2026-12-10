@@ -212,6 +212,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .daily-files { flex: none; align-items: center; padding: 7px 14px; border-top: 1px solid var(--border); background: var(--raised); }
 .daily-files-label { flex: none; margin-right: 2px; color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .daily-file { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.daily-file { max-width: min(300px, 70vw); }
+.daily-file .daily-file-open > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.daily-file > button[aria-label] { flex: none; }
 .daily-file .daily-file-open { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; padding: 0; cursor: pointer; }
 .daily-file .daily-file-yes { color: var(--danger, #b42318); font-weight: 600; }
 .daily-file > button:not(.daily-file-open):not([aria-label]) { padding: 0 8px; border: 1px solid var(--border); border-radius: 999px; background: var(--raised); color: var(--text); font-size: 12px; }
