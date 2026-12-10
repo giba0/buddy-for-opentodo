@@ -145,15 +145,25 @@ pub async fn daily_note_for_files(
     read(server, &token, &id, &day).await
 }
 
-/// Which of the files just uploaded the server does not list on the note. Each
-/// is read back before the line that shows it is written.
+/// What the server says about a file just uploaded.
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Stored {
+    id: String,
+    /// False when the server has the record but not the bytes.
+    uploaded: bool,
+    size: u64,
+}
+
+/// Reads the note's files back, so that the line is written only for files the
+/// server keeps. A file it does not list is left out of the answer.
 #[tauri::command]
-pub async fn missing_daily_files(
+pub async fn check_daily_files(
     app: AppHandle,
     window: WebviewWindow,
     note_id: String,
     ids: Vec<String>,
-) -> Result<Vec<String>, String> {
+) -> Result<Vec<Stored>, String> {
     desktop::require_capture_window(&window)?;
     if !opentodo_api::valid_path_id(&note_id)
         || ids.len() > 10
@@ -164,20 +174,25 @@ pub async fn missing_daily_files(
     let account = app.state::<AppState>().require_active_account()?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     let found = opentodo_api::note_attachments(&account.server_origin, &token, &note_id).await?;
-    Ok(not_listed(&found, ids))
+    Ok(stored(&found, &ids))
 }
 
-fn not_listed(found: &Value, ids: Vec<String>) -> Vec<String> {
-    let present: Vec<&str> = found
+fn stored(found: &Value, ids: &[String]) -> Vec<Stored> {
+    found
         .get("attachments")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
         .filter(|file| file.get("deleted_at").is_none_or(Value::is_null))
-        .filter_map(|file| file.get("id").and_then(Value::as_str))
-        .collect();
-    ids.into_iter()
-        .filter(|id| !present.contains(&id.as_str()))
+        .filter_map(|file| {
+            let id = file.get("id").and_then(Value::as_str)?;
+            ids.iter().any(|wanted| wanted == id).then(|| Stored {
+                id: id.to_owned(),
+                // A server that does not say is taken to have stored it.
+                uploaded: file.get("uploaded").and_then(Value::as_bool) != Some(false),
+                size: file.get("size").and_then(Value::as_u64).unwrap_or(0),
+            })
+        })
         .collect()
 }
 
@@ -281,14 +296,25 @@ mod tests {
     }
 
     #[test]
-    fn names_the_files_the_server_does_not_list() {
+    fn reads_back_what_the_server_keeps() {
         let found = json!({ "attachments": [
-            { "id": "a", "name": "one.png" },
+            { "id": "a", "name": "one.png", "size": 7, "uploaded": true },
             { "id": "b", "name": "two.png", "deleted_at": 3 },
+            { "id": "d", "name": "four.png", "uploaded": false },
+            { "id": "e", "name": "other.png" },
         ] });
-        let ids = vec!["a".to_owned(), "b".to_owned(), "c".to_owned()];
-        assert_eq!(not_listed(&found, ids), ["b", "c"]);
-        assert_eq!(not_listed(&json!({}), vec!["a".to_owned()]), ["a"]);
+        let ids = vec![
+            "a".to_owned(),
+            "b".to_owned(),
+            "c".to_owned(),
+            "d".to_owned(),
+        ];
+        let kept = stored(&found, &ids);
+        let ids: Vec<&str> = kept.iter().map(|file| file.id.as_str()).collect();
+        assert_eq!(ids, ["a", "d"]);
+        assert!(kept[0].uploaded && kept[0].size == 7);
+        assert!(!kept[1].uploaded);
+        assert!(stored(&json!({}), &["a".to_owned()]).is_empty());
     }
 
     #[test]

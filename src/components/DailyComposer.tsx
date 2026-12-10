@@ -33,12 +33,14 @@ type DailyComposerProps = {
   initialLine?: string;
   /** A message for the writer from outside, such as why the window did not move on. */
   notice?: { text: string };
+  /** What is typed on the line, so that it can go with another shortcut. */
+  onLine?: (line: string) => void;
   /** Tells whether nothing is typed, so that the window may move on. */
   onEmpty?: (empty: boolean) => void;
 };
 
 /** One line in, today's note below: every entry is added to the same note. */
-export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onTogglePin, initialLine = "", notice, onEmpty }: DailyComposerProps) {
+export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onTogglePin, initialLine = "", notice, onEmpty, onLine }: DailyComposerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
   const entryKey = useRef<string | null>(null);
@@ -57,6 +59,10 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
   useEffect(() => {
     if (notice) setStatus(notice.text);
   }, [notice]);
+
+  useEffect(() => {
+    onLine?.(line);
+  }, [line, onLine]);
 
   useEffect(() => {
     onEmpty?.(!line.trim() && attachments.length === 0);
@@ -126,11 +132,13 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
         const stored = new Map(attachments.flatMap((file) => file.serverId ? [[file.id, file.serverId] as const] : []));
         for (const file of result.uploaded) stored.set(file.id, file.serverId!);
         // Read back from the server: the line is written only for files it keeps.
-        const missing = await invoke<string[]>("missing_daily_files", { noteId: note.id, ids: [...stored.values()] });
-        if (missing.length > 0) {
-          const lost = attachments.filter((file) => missing.includes(stored.get(file.id) ?? ""));
+        const kept = await invoke<{ id: string; uploaded: boolean; size: number }[]>("check_daily_files", { noteId: note.id, ids: [...stored.values()] });
+        const good = new Set(kept.filter((file) => file.uploaded).map((file) => file.id));
+        const lost = attachments.filter((file) => !good.has(stored.get(file.id) ?? ""));
+        if (lost.length > 0) {
+          const held = new Set(kept.map((file) => file.id));
           setAttachments((current) => current.map((file) => lost.some((gone) => gone.id === file.id) ? { ...file, serverId: undefined } : file));
-          setStatus(`The server does not list ${lost.map((file) => file.name).join(", ")}. Add again to retry.`);
+          setStatus(`The server did not keep ${lost.map((file) => `${file.name}${held.has(stored.get(file.id) ?? "") ? " (record without the file)" : ""}`).join(", ")}. Add again to retry.`);
           setSaving(false);
           return;
         }

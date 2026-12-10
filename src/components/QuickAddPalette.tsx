@@ -239,6 +239,7 @@ export function QuickAddPalette() {
   // Something the open note should tell its writer; a new object each time.
   const [notice, setNotice] = useState<{ text: string } | undefined>(undefined);
   const dailyOpenRef = useRef(false);
+  const dailyLineRef = useRef("");
   dailyOpenRef.current = dailyOpen;
   // The search mode adds a line to a note or task instead of viewing one.
   const [appending, setAppending] = useState(false);
@@ -841,6 +842,8 @@ export function QuickAddPalette() {
     };
   }, [page]);
 
+  const applyLineRef = useRef<(line: string) => void>(() => undefined);
+  applyLineRef.current = applyLine;
   const openDailyRef = useRef<(entry: string) => void>(() => undefined);
   openDailyRef.current = openDaily;
   const switchToNoteRef = useRef<() => void>(() => undefined);
@@ -888,11 +891,24 @@ export function QuickAddPalette() {
         }
         const requested = await invoke<Page | "capture" | null>("take_requested_page");
         const taskId = await invoke<string | null>("take_requested_task");
+        if (dailyOpenRef.current && (mode === "task" || mode === "note")) {
+          // Another shortcut: what is typed on the line goes with you.
+          const typed = dailyLineRef.current.trim();
+          if (mode === "note") {
+            setDailyOpen(false);
+            setNoteBody("");
+            setNoteTitle(typed);
+          } else {
+            leaveMode();
+            if (typed) applyLineRef.current(typed);
+          }
+          return;
+        }
         if (mode === "daily") {
           if (pageRef.current !== null) showPage(null);
           if (noteOpenRef.current && !dailyOpenRef.current && !noteEmptyRef.current) {
             // A note being written is not given up for a line of the day.
-            setStatus("Finish or clear what you are writing first.");
+            setNotice({ text: "Finish or clear what you are writing first." });
             return;
           }
           if (!dailyOpenRef.current) openDailyRef.current(lineRef.current.trim());
@@ -924,6 +940,8 @@ export function QuickAddPalette() {
             leaveMode();
             return;
           }
+          // A shortcut was pressed over text that is still being written: keep it, and say so.
+          if (mode === "task") setNotice({ text: "Finish or clear what you are writing first." });
           showPage(requested === null ? pageRef.current : null);
           return;
         }
@@ -1209,6 +1227,7 @@ export function QuickAddPalette() {
           />
         ) : noteTitle !== null && dailyOpen ? (
           <DailyComposer
+            onLine={(text) => { dailyLineRef.current = text; }}
             initialLine={noteBody}
             notice={notice}
             onEmpty={(empty) => { noteEmptyRef.current = empty; }}
