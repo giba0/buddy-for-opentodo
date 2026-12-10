@@ -1,4 +1,4 @@
-export type PaletteCommandId = "note" | "append" | "find" | "timer" | "stop" | "planner" | "today" | "upcoming" | "anytime" | "agenda" | "day" | "week" | "month" | "quarter" | "plan" | "inbox" | "workspaces" | "settings";
+export type PaletteCommandId = "note" | "daily" | "append" | "find" | "timer" | "stop" | "planner" | "today" | "upcoming" | "anytime" | "agenda" | "day" | "week" | "month" | "quarter" | "plan" | "inbox" | "workspaces" | "settings";
 
 export type PaletteCommand = {
   id: PaletteCommandId;
@@ -13,6 +13,7 @@ export type PaletteCommand = {
 
 export const PALETTE_COMMANDS: readonly PaletteCommand[] = [
   { id: "note", alias: "n", name: "Note", hint: "Capture a Markdown note" },
+  { id: "daily", alias: "d", name: "Daily", hint: "Add a line to today's note" },
   { id: "append", alias: "a", name: "Append", hint: "Add a line to a note or a task" },
   { id: "find", alias: "f", name: "Find", hint: "Search your tasks" },
   { id: "timer", alias: "t", name: "Timer", hint: "Time a task of yours, or a new one" },

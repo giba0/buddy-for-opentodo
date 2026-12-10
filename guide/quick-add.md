@@ -60,6 +60,7 @@ Type `>` to see them.
 | Command | Does |
 | --- | --- |
 | `>n` | Write a note |
+| `>d` | Add a line to today's note |
 | `>a` | Add a line to a note, or to a task's note |
 | `>f` | Find a task |
 | `>t` | Start a timer on a task of yours, or on a new one |
@@ -89,6 +90,16 @@ Press the **New note shortcut** (**⌘ ⌥ Space** on a Mac, **Ctrl Alt Space** 
 Typed the wrong kind? **⌘ ⌥ X** turns the task you are typing into a note, and the same keys turn the note back into a task (**Ctrl Alt X** elsewhere). The title and the text come along. Files already attached stay where they are, so Buddy asks you to save first or remove them.
 
 An unsaved note stays while the app is running. It is not written to disk, so quitting the app discards it.
+
+## Today's note
+
+Press the **Daily note shortcut** (**⌘ ⌥ J** on a Mac, **Ctrl Alt J** elsewhere; change it in Settings), or type `>d` in Quick Add. One line opens with today's note below it.
+
+1. Write what you want to keep and press **Enter**. It is added to the end of the note with the time, as `- 14:32 your text`, and the line is ready for the next one.
+2. **⌘ Enter** adds and closes. **Open** opens the note in OpenTodo. **Esc** closes.
+3. At the end of the day, read the whole note: it is an ordinary note called `Daily · 2026-12-11`, made on the first entry of the day.
+
+A task you were typing becomes the entry when you press the shortcut. Buddy finds the note by its title, so if you rename it, the next entry starts a new one. For one note per idea, use the New note shortcut instead.
 
 ## Add a line to a note
 

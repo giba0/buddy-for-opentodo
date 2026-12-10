@@ -53,6 +53,7 @@ const SERVER_ORIGIN_FILE: &str = "server-origin.txt";
 const CAPTURE_SHORTCUT_FILE: &str = "quick-capture-shortcut.txt";
 const SHOW_MAIN_SHORTCUT_FILE: &str = "show-main-window-shortcut.txt";
 const NOTE_SHORTCUT_FILE: &str = "quick-note-shortcut.txt";
+const DAILY_SHORTCUT_FILE: &str = "daily-note-shortcut.txt";
 const SEARCH_COMPLETED_FILE: &str = "search-completed.txt";
 const LINK_TARGET_FILE: &str = "open-links-in.txt";
 const CAPTURE_ACTIVATION_SCRIPT: &str =
@@ -77,6 +78,7 @@ pub struct DesktopState {
     capture_shortcut: Mutex<Option<String>>,
     show_main_shortcut: Mutex<Option<String>>,
     note_shortcut: Mutex<Option<String>>,
+    daily_shortcut: Mutex<Option<String>>,
     capture_menu_item: Mutex<Option<MenuItem<tauri::Wry>>>,
 }
 
@@ -97,6 +99,7 @@ impl Default for DesktopState {
             capture_shortcut: Mutex::new(None),
             show_main_shortcut: Mutex::new(None),
             note_shortcut: Mutex::new(None),
+            daily_shortcut: Mutex::new(None),
             capture_menu_item: Mutex::new(None),
         }
     }
@@ -122,8 +125,42 @@ pub fn set_capture_shortcut(
     replace_shortcut(
         &app,
         &state.capture_shortcut,
-        &[&state.show_main_shortcut, &state.note_shortcut],
+        &[
+            &state.show_main_shortcut,
+            &state.note_shortcut,
+            &state.daily_shortcut,
+        ],
         CAPTURE_SHORTCUT_FILE,
+        &shortcut,
+    )
+}
+
+#[tauri::command]
+pub fn get_daily_shortcut(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+) -> Result<String, String> {
+    require_capture_window(&window)?;
+    current_shortcut_text(&state.daily_shortcut)
+}
+
+#[tauri::command]
+pub fn set_daily_shortcut(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    shortcut: String,
+) -> Result<String, String> {
+    require_capture_window(&window)?;
+    replace_shortcut(
+        &app,
+        &state.daily_shortcut,
+        &[
+            &state.capture_shortcut,
+            &state.note_shortcut,
+            &state.show_main_shortcut,
+        ],
+        DAILY_SHORTCUT_FILE,
         &shortcut,
     )
 }
@@ -148,7 +185,11 @@ pub fn set_show_main_shortcut(
     replace_shortcut(
         &app,
         &state.show_main_shortcut,
-        &[&state.capture_shortcut, &state.note_shortcut],
+        &[
+            &state.capture_shortcut,
+            &state.note_shortcut,
+            &state.daily_shortcut,
+        ],
         SHOW_MAIN_SHORTCUT_FILE,
         &shortcut,
     )
@@ -174,7 +215,11 @@ pub fn set_note_shortcut(
     replace_shortcut(
         &app,
         &state.note_shortcut,
-        &[&state.capture_shortcut, &state.show_main_shortcut],
+        &[
+            &state.capture_shortcut,
+            &state.show_main_shortcut,
+            &state.daily_shortcut,
+        ],
         NOTE_SHORTCUT_FILE,
         &shortcut,
     )
@@ -450,6 +495,20 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         .lock()
         .map_err(|_| std::io::Error::other("Could not initialize note shortcut settings"))? =
         Some(note_shortcut.clone());
+    let daily_shortcut = read_shortcut(app.handle(), DAILY_SHORTCUT_FILE)
+        .and_then(|value| {
+            Shortcut::from_str(&value)
+                .ok()
+                .map(|shortcut| shortcut.to_string())
+        })
+        .filter(|value| {
+            *value != stored_shortcut && *value != show_main_shortcut && *value != note_shortcut
+        })
+        .unwrap_or_else(default_daily_shortcut_text);
+    *state.daily_shortcut.lock().map_err(|_| {
+        std::io::Error::other("Could not initialize daily note shortcut settings")
+    })? = Some(daily_shortcut.clone());
+    save_shortcut(app.handle(), DAILY_SHORTCUT_FILE, &daily_shortcut)?;
     save_shortcut(app.handle(), NOTE_SHORTCUT_FILE, &note_shortcut)?;
     save_shortcut(app.handle(), CAPTURE_SHORTCUT_FILE, &stored_shortcut)?;
     save_shortcut(app.handle(), SHOW_MAIN_SHORTCUT_FILE, &show_main_shortcut)?;
@@ -562,6 +621,7 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     let capture_shortcut = Shortcut::from_str(&stored_shortcut)?;
     let show_main_shortcut = Shortcut::from_str(&show_main_shortcut)?;
     let note_shortcut = Shortcut::from_str(&note_shortcut)?;
+    let daily_shortcut = Shortcut::from_str(&daily_shortcut)?;
     app.handle().plugin(
         tauri_plugin_global_shortcut::Builder::new()
             .with_handler(|app, shortcut, event| {
@@ -581,6 +641,8 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
                     show_capture_for(app, MODE_TASK);
                 } else if current_note_shortcut(&state).as_ref() == Some(shortcut) {
                     show_capture_for(app, MODE_NOTE);
+                } else if current_daily_shortcut(&state).as_ref() == Some(shortcut) {
+                    show_capture_for(app, MODE_DAILY);
                 } else if current_show_main_shortcut(&state).as_ref() == Some(shortcut) {
                     open_pwa_home_from_tray(app);
                 }
@@ -589,6 +651,9 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     )?;
     if let Err(error) = app.global_shortcut().register(capture_shortcut) {
         eprintln!("Could not register the Quick Add shortcut: {error}");
+    }
+    if let Err(error) = app.global_shortcut().register(daily_shortcut) {
+        eprintln!("Could not register the daily note shortcut: {error}");
     }
     if let Err(error) = app.global_shortcut().register(note_shortcut) {
         eprintln!("Could not register the note shortcut: {error}");
@@ -771,6 +836,7 @@ pub fn take_requested_page(
 const MODE_NONE: u8 = 0;
 const MODE_TASK: u8 = 1;
 const MODE_NOTE: u8 = 2;
+const MODE_DAILY: u8 = 3;
 
 /// Opens Quick Add for what the shortcut that was pressed stands for.
 fn show_capture_for(app: &AppHandle, mode: u8) {
@@ -790,6 +856,7 @@ fn activation_script(app: &AppHandle) -> String {
     {
         MODE_TASK => "task",
         MODE_NOTE => "note",
+        MODE_DAILY => "daily",
         _ => "",
     };
     format!("window.__buddyCaptureMode = '{mode}'; {CAPTURE_ACTIVATION_SCRIPT}")
@@ -1222,6 +1289,11 @@ fn current_note_shortcut(state: &DesktopState) -> Option<Shortcut> {
     Shortcut::from_str(&value).ok()
 }
 
+fn current_daily_shortcut(state: &DesktopState) -> Option<Shortcut> {
+    let value = state.daily_shortcut.lock().ok()?.clone()?;
+    Shortcut::from_str(&value).ok()
+}
+
 fn current_show_main_shortcut(state: &DesktopState) -> Option<Shortcut> {
     let value = state.show_main_shortcut.lock().ok()?.clone()?;
     Shortcut::from_str(&value).ok()
@@ -1240,6 +1312,14 @@ fn default_note_shortcut_text() -> String {
     let shortcut = Shortcut::new(Some(Modifiers::SUPER | Modifiers::ALT), Code::Space);
     #[cfg(not(target_os = "macos"))]
     let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
+    shortcut.to_string()
+}
+
+fn default_daily_shortcut_text() -> String {
+    #[cfg(target_os = "macos")]
+    let shortcut = Shortcut::new(Some(Modifiers::SUPER | Modifiers::ALT), Code::KeyJ);
+    #[cfg(not(target_os = "macos"))]
+    let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyJ);
     shortcut.to_string()
 }
 
@@ -1361,8 +1441,8 @@ mod capture_window_tests {
     use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
 
     use super::{
-        default_capture_shortcut_text, default_note_shortcut_text, default_show_main_shortcut_text,
-        replace_shortcut_registration,
+        default_capture_shortcut_text, default_daily_shortcut_text, default_note_shortcut_text,
+        default_show_main_shortcut_text, replace_shortcut_registration,
     };
 
     #[test]
@@ -1370,6 +1450,7 @@ mod capture_window_tests {
         let all = [
             default_capture_shortcut_text(),
             default_note_shortcut_text(),
+            default_daily_shortcut_text(),
             default_show_main_shortcut_text(),
         ];
         let unique: HashSet<_> = all.iter().collect();

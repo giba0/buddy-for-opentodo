@@ -101,7 +101,7 @@ pub struct Saved {
     version: Option<String>,
 }
 
-fn locked(note: &Value) -> Option<&'static str> {
+pub(crate) fn locked(note: &Value) -> Option<&'static str> {
     let appended = note
         .get("appends")
         .and_then(Value::as_array)
@@ -118,7 +118,7 @@ fn locked(note: &Value) -> Option<&'static str> {
     }
 }
 
-fn string(value: &Value, key: &str) -> Option<String> {
+pub(crate) fn string(value: &Value, key: &str) -> Option<String> {
     value
         .get(key)
         .and_then(Value::as_str)

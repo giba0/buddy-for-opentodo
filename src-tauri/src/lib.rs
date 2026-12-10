@@ -3,6 +3,7 @@ mod api_tokens;
 #[cfg(target_os = "macos")]
 mod app_menu;
 mod calendar;
+mod daily;
 mod desktop;
 mod file_drop;
 mod habit_board;
@@ -657,6 +658,8 @@ pub fn run() {
             notes::note_attachments,
             notes::save_note_drawing,
             notes::attach_note_file,
+            daily::daily_note,
+            daily::add_daily_entry,
             notes::add_note,
             lookup::linked_notes,
             lookup::look_up,
@@ -717,6 +720,8 @@ pub fn run() {
             desktop::get_show_main_shortcut,
             desktop::set_show_main_shortcut,
             desktop::get_note_shortcut,
+            desktop::get_daily_shortcut,
+            desktop::set_daily_shortcut,
             desktop::set_note_shortcut,
             updates::get_update_status,
             updates::set_update_check,

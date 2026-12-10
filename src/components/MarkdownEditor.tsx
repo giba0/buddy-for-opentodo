@@ -36,6 +36,8 @@ export type MarkdownEditorHandle = {
   insertLine: (text: string) => void;
   /** Deletes every occurrence of a block previously inserted. */
   removeText: (text: string) => void;
+  /** Scrolls to the last line, where a day's note gets what is added. */
+  scrollToEnd: () => void;
 };
 
 type MarkdownEditorProps = {
@@ -169,6 +171,7 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
         view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, scrollIntoView: true });
         view.focus();
       },
+      scrollToEnd: () => view.dispatch({ effects: EditorView.scrollIntoView(view.state.doc.length, { y: "end" }) }),
       removeText: (text) => {
         const document = view.state.doc.toString();
         const changes = [];
