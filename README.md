@@ -28,7 +28,7 @@ Capture a task from any app, plan your day, and get back to work.
 
 | | |
 | --- | --- |
-| ⚡ **Capture from anywhere** | A global shortcut opens Quick Add over whatever you are doing. OpenTodo's own parser reads dates, projects, labels, and priorities. |
+| ⚡ **Capture from anywhere** | A global shortcut opens Quick Add over whatever you are doing: one for a task, whose dates, projects, labels, and priorities OpenTodo's own parser reads, one for a note with files, and one that adds a line to a daily note all day long. |
 | 🗓️ **Plan the day** | Today, Upcoming, Anytime, Inbox, Habits, a calendar, projects, labels, and workspaces, in a floating panel or its own window: complete, reschedule, prioritise, reorder, and time tasks. |
 | ✅ **A whole task screen** | Subtasks, comments with mentions and reactions, reminders, repeating, assignee, start date, time spent, history, and a Trash with Undo. |
 | ⌨️ **Same keys as the web app** | `g t`, `j`, `k`, `c`, `1`–`4`, `s` and friends work here too. Press `?` to see them. The mouse works too: drag tasks across the calendar. |

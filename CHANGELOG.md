@@ -6,7 +6,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [0.10.0] - 2026-12-16
 
-The task screen becomes a complete place to work: subtasks, comments with mentions, time, reminders, repeating, assignee, and start date are all there, and lists can be put in your own order.
+The task screen becomes a complete place to work: subtasks, comments with mentions, time, reminders, repeating, assignee, and start date are all there, and lists can be put in your own order. Quick Add captures notes as quickly as tasks, with a shortcut for each and one for a note of the day.
 
 ### Added
 
@@ -57,7 +57,8 @@ The task screen becomes a complete place to work: subtasks, comments with mentio
 - **[[** in a note links tasks, notes, and projects, and a task lists the notes that link to it. A linked note can be shown as a card inside another note.
 - A note can be turned into a task, with Undo, and **Settings** chooses how notes open.
 - A formatting bar and a **/** menu in notes, and **⌘ B**, **⌘ I**, and **⌘ K** for bold, italic, and links.
-- Files dropped on an open note are attached to it, as they already could be on a task and in Quick Add.
+- Files dropped on an open note are attached to it, as they already could be on a task and in Quick Add. Each file listed under a note has a **×** that removes it from OpenTodo after you confirm; OpenTodo cannot take that back, and text that mentions the file stays.
+- **Notes with the keyboard**: **j** and **k** (or the arrows) move along the list, **Enter** writes in the open note with the cursor after the last line, **Esc** returns to the list, and a footer lists the keys, as the calendar's does.
 - A **What's new** tour with a short clip for each highlight of this release.
 
 ### Changed

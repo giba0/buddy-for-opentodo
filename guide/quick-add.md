@@ -73,7 +73,7 @@ When you have two or more workspaces and a workspace other than your default is 
 
 ## Notes
 
-<img src="images/note.png" alt="Writing a note title" width="760">
+<img src="images/quicknote.png" alt="Quick Add on a note, with the title typed and the keys listed below" width="760">
 
 Press the **New note shortcut** (**⌘ ⌥ Space** on a Mac, **Ctrl Alt Space** elsewhere; change it in Settings) to open Quick Add straight on a note, or type `>n` in Quick Add.
 
@@ -92,6 +92,8 @@ Typed the wrong kind? **⌘ ⌥ X** turns the task you are typing into a note, a
 An unsaved note stays while the app is running. It is not written to disk, so quitting the app discards it.
 
 ## Today's note
+
+<img src="images/dailynote.png" alt="The daily note in Quick Add: a line to type, the day's entries below it, and the files attached to the note" width="760">
 
 Press the **Daily note shortcut** (**⌘ ⌥ J** on a Mac, **Ctrl Alt J** elsewhere; change it in Settings), or type `>d` in Quick Add. One line opens with today's note below it.
 

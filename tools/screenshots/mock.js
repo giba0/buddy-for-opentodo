@@ -178,7 +178,10 @@ const inSpaces = (data, wanted) => {
 };
 
 let asked = false;
-let dailyToday = { id: null, title: "Daily", text: "", files: [] };
+let dailyToday = scene === "dailynote"
+  ? { id: "daily-1", title: "Daily", files: [{ id: "f1", name: "launch-brief.pdf", size: 183000, drawing: false }, { id: "f2", name: "wireframe.png", size: 412000, drawing: false }],
+      text: "- 09:05 Plan the launch week\n- 10:40 Call with Ana: ship the video on Wednesday\n- 11:15 Idea: one shortcut for notes, another for tasks\n- 14:30 Brief from the team\n  Attached: launch-brief.pdf\n- 16:10 Draft the post for the release" }
+  : { id: null, title: "Daily", text: "", files: [] };
 const lists = () => [planner.earlier, planner.dueToday, planner.done, planner.upcoming, planner.inbox];
 const find = (id) => lists().flat().find((entry) => entry.id === id);
 const take = (id) => lists().forEach((list) => { const at = list.findIndex((entry) => entry.id === id); if (at >= 0) list.splice(at, 1); });
@@ -381,6 +384,8 @@ window.__TAURI_INTERNALS__ = {
       case "get_note_shortcut": return "alt+super+Space";
       case "get_daily_shortcut": return "alt+super+KeyJ";
       case "return_to_planner_window": return false;
+      case "create_note": return { id: "n-new", bodyVersion: "v1" };
+      case "upload_attachment": return `srv-${Math.random().toString(36).slice(2, 8)}`;
       case "remove_note_file": window.__removed = [...(window.__removed ?? []), args.attachmentId]; return null;
       case "remove_daily_file": dailyToday.files = dailyToday.files.filter((file) => file.id !== args.attachmentId); return null;
       case "check_daily_files": return (args.ids ?? []).map((id) => ({ id, uploaded: true, size: 1 }));
@@ -497,6 +502,8 @@ async function record(name) {
 if (video) setTimeout(() => record(video), 1600);
 const steps = {
   quickadd: [() => type("Prepare the demo friday 10:00 #Work @team p2")],
+  quicknote: [() => type("Landing page: lead with the shortcut")],
+  dailynote: [],
   commands: [() => type(">")],
   search: [() => type(">f"), () => press("Enter"), () => type("demo")],
   note: [() => type(">n"), () => press("Enter"), () => type("Ideas for the retrospective")],
@@ -521,5 +528,6 @@ const steps = {
   inboxplan: [() => press("g"), () => chord("C", { shiftKey: true }), () => press("l"), () => press("ArrowRight"), () => press("ArrowRight")],
   day: [() => press("g"), () => press("d"), () => press("ArrowUp"), () => press("ArrowUp"), () => press("ArrowUp")],
 }[scene] ?? [];
+window.__buddyCaptureMode = { quicknote: "note", dailynote: "daily" }[scene] ?? "";
 setTimeout(() => window.dispatchEvent(new Event("buddy-for-opentodo-activate-capture")), 200);
 steps.forEach((step, index) => setTimeout(step, 1000 + index * 700));

@@ -22,13 +22,15 @@ ROOT = HERE.parent.parent
 OUT = ROOT / "guide" / "images"
 
 BACKDROP = "linear-gradient(135deg, #1f2937 0%, #334155 55%, #475569 100%)"
-BAR = (760, 520)
+BAR = (880, 520)
 PAGE = (1120, 760)
 SCENES = {
-    "quickadd": (760, 250),
+    "quickadd": (880, 250),
+    "quicknote": (880, 250),
+    "dailynote": (880, 470),
     "commands": BAR,
     "search": BAR,
-    "note": (760, 250),
+    "note": (880, 250),
     "today": PAGE,
     "upcoming": PAGE,
     "project": PAGE,
@@ -57,8 +59,8 @@ SCENES = {
 }
 # name: (width, height, seconds, width of the finished GIF)
 RECORDINGS = {
-    "capture": (760, 300, 10.5, 760),
-    "find": (760, 520, 9.5, 760),
+    "capture": (880, 300, 10.5, 760),
+    "find": (880, 520, 9.5, 760),
     "planner": (1120, 760, 19.0, 960),
     "edit": (1120, 760, 23.0, 960),
 }
