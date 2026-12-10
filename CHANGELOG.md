@@ -14,6 +14,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- **API tokens** in Settings: see what has access to your account and when each token was last used, and revoke the ones you no longer use.
 - Today and Upcoming can follow OpenTodo's manual order: a button at the top right switches between **By date** and **Manual order**, and tasks then move within their group or day like any other list.
 - **Start date** on the task screen (**⇧ S**): choose the day a task becomes relevant, and draw it across the days up to its do date or back to one day.
 - **Dictate** a task in Quick Add: the microphone button or **⌘⇧D** records a phrase of up to a minute, your OpenTodo server turns it into text, and the line is read as if you had typed it.

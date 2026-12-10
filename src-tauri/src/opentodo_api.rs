@@ -197,6 +197,50 @@ pub async fn server_health(server_origin: &str) -> Result<Value, String> {
     Ok(health)
 }
 
+/// The id of the token a request is made with, from `GET /api/v1/me`.
+pub async fn current_token_id(server_origin: &str, token: &str) -> Result<Option<String>, String> {
+    let (me, _) = send_json(
+        shared_client(server_origin)?
+            .get(endpoint(server_origin, "/me")?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(me
+        .get("auth")
+        .and_then(|auth| auth.get("token_id"))
+        .and_then(Value::as_str)
+        .filter(|id| valid_path_id(id))
+        .map(str::to_owned))
+}
+
+/// The account's API tokens, without secrets: `{tokens:[{id,name,scope,createdAt,lastUsedAt}]}`.
+pub async fn list_tokens(server_origin: &str, token: &str) -> Result<Value, String> {
+    let (tokens, _) = send_json(
+        shared_client(server_origin)?
+            .get(endpoint(server_origin, "/tokens")?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(tokens)
+}
+
+/// Revokes one token of the account.
+pub async fn revoke_token(server_origin: &str, token: &str, id: &str) -> Result<(), String> {
+    if !valid_path_id(id) {
+        return Err("The token identifier is invalid.".into());
+    }
+    send_json(
+        shared_client(server_origin)?
+            .delete(endpoint(server_origin, &format!("/tokens/{id}"))?)
+            .bearer_auth(token),
+        token,
+    )
+    .await
+    .map(|_| ())
+}
+
 /// The account's time format from `GET /api/v1/me`.
 pub async fn time_format(server_origin: &str, token: &str) -> Result<&'static str, String> {
     let client = shared_client(server_origin)?;

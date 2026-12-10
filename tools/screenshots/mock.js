@@ -266,6 +266,11 @@ window.__TAURI_INTERNALS__ = {
       case "reach_task": return null;
       case "peek_note": return { title: "Thursday", text: "## Calls\n- [x] Printer: proofs on Monday\n- [ ] Send the **final** file\n- Ask about paper\n\nSecond page of notes\nA seventh line\nAn eighth line" };
       case "transcribe_voice": return "Call Ana tomorrow at 9 #Home";
+      case "list_api_tokens": return [
+        { id: "k1", name: "Buddy on this Mac", scope: "full", createdAt: Date.now() - 9e8, lastUsedAt: Date.now() - 20e3, current: true },
+        { id: "k2", name: "desk-assistant", scope: "agent", createdAt: Date.now() - 5e8, lastUsedAt: Date.now() - 3 * 3600e3, current: false },
+        { id: "k3", name: "Home Assistant", scope: "read", createdAt: Date.now() - 2e9, lastUsedAt: null, current: false }];
+      case "revoke_api_token": return null;
       case "place_task": return { from: 1, to: 2 }; case "restore_position": return true;
       case "task_people": return [{ id: "me", name: "Gil", you: true }, { id: "amy", name: "Amy Lee", you: false }, { id: "raj", name: "Raj Patel", you: false }];
       case "note_to_task": case "undo_note_to_task": case "file_note": case "rename_note": case "trash_note": case "restore_note": return null;

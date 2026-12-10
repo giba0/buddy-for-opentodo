@@ -1,4 +1,5 @@
 mod account;
+mod api_tokens;
 #[cfg(target_os = "macos")]
 mod app_menu;
 mod calendar;
@@ -592,6 +593,8 @@ pub fn run() {
             task_comments::add_comment,
             task_comments::edit_comment,
             task_comments::delete_comment,
+            api_tokens::list_api_tokens,
+            api_tokens::revoke_api_token,
             task_history::task_history,
             task_history::note_history,
             notifications::list_notifications,
