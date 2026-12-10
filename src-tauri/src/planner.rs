@@ -55,7 +55,7 @@ pub struct Row {
     section: Option<String>,
     /// Its direct subtasks: how many are done, and how many there are.
     subtasks: Option<Progress>,
-    #[serde(skip)]
+    /// Where the task sits in OpenTodo's manual order.
     pub position: f64,
     #[serde(skip)]
     completed_at: i64,
