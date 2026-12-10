@@ -1181,6 +1181,26 @@ pub async fn list_workspaces(server_origin: &str, token: &str) -> Value {
     .map_or(Value::Null, |(workspaces, _)| workspaces)
 }
 
+/// The members of a project, as OpenTodo lists them for a member of it.
+pub async fn list_project_members(
+    server_origin: &str,
+    token: &str,
+    project_id: &str,
+) -> Result<Value, String> {
+    if !valid_path_id(project_id) {
+        return Err("This project is no longer available.".into());
+    }
+    let client = shared_client(server_origin)?;
+    let url = endpoint(server_origin, &format!("/projects/{project_id}/members"))?;
+    let (members, _) = send_json_with_limit(
+        client.get(url).bearer_auth(token),
+        token,
+        MAX_SUGGESTION_RESPONSE_BYTES,
+    )
+    .await?;
+    Ok(members)
+}
+
 pub fn safe_color(value: &Value) -> Option<String> {
     safe_suggestion_color(value)
 }
