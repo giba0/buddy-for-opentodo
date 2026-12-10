@@ -43,7 +43,7 @@ tauri_nspanel::tauri_panel! {
 }
 
 const CAPTURE_WINDOW: &str = "capture";
-const CAPTURE_WIDTH: f64 = 760.0;
+const CAPTURE_WIDTH: f64 = 880.0;
 // Tall enough for the note editor. The window never resizes; the card animates inside
 // it and the unused area stays transparent.
 const CAPTURE_HEIGHT: f64 = 520.0;
