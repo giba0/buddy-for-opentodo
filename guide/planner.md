@@ -274,10 +274,14 @@ Press **Enter** on a task.
 
 <img src="images/task.png" alt="A task with its description and properties" width="860">
 
-You can change the title, description, do date and time, priority, labels, project, deadline, how the task repeats, and who it is assigned to; add files and links; start or stop its timer; and complete or reopen it. **⌘ O** opens it in OpenTodo.
+You can change the title, description, do date and time, priority, labels, project, deadline, start date, how the task repeats, and who it is assigned to; add files and links; start or stop its timer; and complete or reopen it. **⌘ O** opens it in OpenTodo.
 
 **Repeat** (`r`) offers common choices, or you can write your own words. OpenTodo reads them and writes its own rule, which Buddy then shows; if it does not recognise the words, nothing changes. **Stop repeating** ends it.
 
+
+### Start date and days
+
+**⇧ S**, or **+ Add → Start date**, sets the day a task becomes relevant: until then OpenTodo keeps it out of Today, Upcoming, and Anytime, and its project lists it under Later. The start cannot be after the do date. **No start date** clears it. When the task has a do date, **Draw across the days, up to the do date** turns it into a range, shown as a bar in the calendar; with no start before the do date the range begins the day before, and you can pick the first day. **Draw as one day** keeps the start date and goes back to a single day. A repeating task keeps its days in OpenTodo.
 
 ### Assign a task
 

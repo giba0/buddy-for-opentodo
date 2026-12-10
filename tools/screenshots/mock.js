@@ -57,7 +57,7 @@ const planner = {
 const task = {
   id: "d", title: "Plan the sprint", descriptionEditable: true, bodyVersion: "1", completed: false,
   description: "## Agenda\n\n- Review what shipped\n- Choose the **next** goals\n- Assign owners\n\nNotes live right here, in Markdown.",
-  due: `${day(0)} 09:00`, deadline: day(10), priority: 2, projectId: "p1", labelIds: ["l1", "l2"], recurrence: null, subtask: false, assigneeId: null,
+  due: `${day(0)} 09:00`, deadline: day(10), start: null, multiDay: false, priority: 2, projectId: "p1", labelIds: ["l1", "l2"], recurrence: null, subtask: false, assigneeId: null,
 };
 const trayRow = ({ id, title, priority, date, time, recurring, project, projectColor }) => ({ id, title, priority, date, time, recurring, project, projectColor });
 const chips = (line) => [["due", "friday 10:00"], ["project", "#Work"], ["label", "@team"], ["priority", "p2"]]
@@ -184,7 +184,7 @@ const take = (id) => lists().forEach((list) => { const at = list.findIndex((entr
 const taskFor = (id) => {
   const found = find(id);
   if (!found || id === task.id) return structuredClone(task);
-  return { ...task, id, title: found.title, recurrence: found.recurrence ?? null, assigneeId: found.assigneeId ?? null, description: "", due: found.due, deadline: found.deadline, priority: found.priority, projectId: found.project === "Home" ? "p2" : found.project ? "p1" : null, labelIds: [] };
+  return { ...task, id, title: found.title, recurrence: found.recurrence ?? null, assigneeId: found.assigneeId ?? null, description: "", due: found.due, deadline: found.deadline, start: found.start ?? null, multiDay: found.multiDay ?? false, priority: found.priority, projectId: found.project === "Home" ? "p2" : found.project ? "p1" : null, labelIds: [] };
 };
 const complete = (id, completed) => {
   const found = find(id);
