@@ -490,7 +490,7 @@ pub async fn open_note_link(
 
 #[derive(Debug, Serialize)]
 pub struct Attachment {
-    id: String,
+    pub(crate) id: String,
     name: String,
     size: u64,
     drawing: bool,

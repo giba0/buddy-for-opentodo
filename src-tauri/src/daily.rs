@@ -154,6 +154,32 @@ pub async fn daily_note_for_files(
     read(server, &token, &id, &day).await
 }
 
+/// Removes one file from the note of the day. OpenTodo cannot take this back,
+/// so the window asks first; only a file listed on that note is removed.
+#[tauri::command]
+pub async fn remove_daily_file(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+    attachment_id: String,
+) -> Result<(), String> {
+    desktop::require_capture_window(&window)?;
+    if !opentodo_api::valid_path_id(&note_id) || !opentodo_api::valid_path_id(&attachment_id) {
+        return Err("The file is invalid.".into());
+    }
+    let account = app.state::<AppState>().require_active_account()?;
+    let server = account.server_origin.as_str();
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let found = opentodo_api::note_attachments(server, &token, &note_id).await?;
+    if !notes::attachments(&found)
+        .iter()
+        .any(|file| file.id == attachment_id)
+    {
+        return Err("That file is not on this note.".into());
+    }
+    opentodo_api::delete_attachment(server, &token, &attachment_id).await
+}
+
 /// What the server says about a file just uploaded.
 #[derive(Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]

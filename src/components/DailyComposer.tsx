@@ -48,6 +48,7 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
   const [line, setLine] = useState(initialLine);
   const [daily, setDaily] = useState<Daily | null>(null);
   const [saving, setSaving] = useState(false);
+const [removing, setRemoving] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const { attachments, setAttachments, addFiles, remove, clear, upload } = useAttachments({
     active: !saving,
@@ -175,6 +176,18 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
     void add(event.metaKey || event.ctrlKey);
   }
 
+  async function removeFile(attachmentId: string) {
+    if (!daily?.id) return;
+    try {
+      await invoke("remove_daily_file", { noteId: daily.id, attachmentId });
+      setDaily((current) => current && { ...current, files: current.files.filter((file) => file.id !== attachmentId) });
+      setStatus("");
+    } catch (reason) {
+      setStatus(String(reason));
+    }
+    setRemoving(null);
+  }
+
   function openNote() {
     if (daily?.id) void invoke("open_note_in_pwa", { noteId: daily.id }).then(() => onDismiss()).catch(() => setStatus("Could not open the note in OpenTodo."));
   }
@@ -230,10 +243,23 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
           <div className="capture-chips daily-files" aria-label={`Attachments ${daily.files.length}`}>
             <span className="daily-files-label">Attachments {daily.files.length}</span>
             {daily.files.map((file) => (
-              <button type="button" className="capture-chip note-attachment daily-file" data-hue="slate" key={file.id} onClick={openNote} title={`${file.name}: open the note in OpenTodo`}>
-                <span>{file.name}</span>
-                <small>{Math.max(1, Math.round(file.size / 1024))} KB</small>
-              </button>
+              <span className="capture-chip note-attachment daily-file" data-hue="slate" key={file.id}>
+                {removing === file.id ? (
+                  <>
+                    <span>Remove {file.name} from OpenTodo?</span>
+                    <button type="button" className="daily-file-yes" onClick={() => void removeFile(file.id)}>Remove</button>
+                    <button type="button" onClick={() => setRemoving(null)}>Keep</button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" className="daily-file-open" onClick={openNote} title={`${file.name}: open the note in OpenTodo`}>
+                      <span>{file.name}</span>
+                      <small>{Math.max(1, Math.round(file.size / 1024))} KB</small>
+                    </button>
+                    <button type="button" aria-label={`Remove ${file.name}`} title="Remove from the note" onClick={() => setRemoving(file.id)}>×</button>
+                  </>
+                )}
+              </span>
             ))}
           </div>
         )}
