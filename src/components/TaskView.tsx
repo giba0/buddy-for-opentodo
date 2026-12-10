@@ -431,7 +431,7 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
             onProblem={setError}
           />
           <ReminderList key={`${taskId}:${task.due}:${task.deadline}`} taskId={taskId} due={task.due} deadline={task.deadline} onProblem={setError} />
-          <CommentList key={`comments:${taskId}`} taskId={taskId} onProblem={setError} />
+          <CommentList key={`comments:${taskId}`} taskId={taskId} people={people} onProblem={setError} />
           <HistoryList key={`history:${taskId}`} id={taskId} />
           <ActivityList key={`activity:${taskId}`} scope="task" id={taskId} />
           <TimeLog key={`time:${taskId}`} taskId={taskId} onProblem={setError} />

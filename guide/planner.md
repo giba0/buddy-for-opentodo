@@ -336,7 +336,7 @@ A reminder that follows the date moves with it. If the task has no date, it is l
 
 ### Comments
 
-**Comments** shows the thread of the task. Write in the box and press **⌘ Enter** (or **Comment**) to add one. **Reply** answers a comment (one level). **Edit** and **Delete** appear on your own comments only. Other people appear as *A teammate*, because OpenTodo sends only an account number with each comment. Under each comment, the reactions people chose show with a count; click one to add or take away yours, or **＋** to pick from the six OpenTodo offers (👍 ❤️ ✅ 👀 🎉 ❓). Mentions are not offered yet.
+**Comments** shows the thread of the task. Write in the box and press **⌘ Enter** (or **Comment**) to add one. **Reply** answers a comment (one level). **Edit** and **Delete** appear on your own comments only. Each comment shows who wrote it by name, taken from the members of the task's project (*A teammate* when that name cannot be found). Under each comment, the reactions people chose show with a count; click one to add or take away yours, or **＋** to pick from the six OpenTodo offers (👍 ❤️ ✅ 👀 🎉 ❓). To name someone, type **@** and the start of their name in a task of a shared project, choose with **↑ ↓** and **Enter** (or **Tab**, or a click), and the name is written as `@Name`. OpenTodo tells that person, and the names in a comment are drawn in colour. Taking a name out of a comment you edit takes the mention away. Personal tasks have nobody to name.
 
 Repetition rules stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
 

@@ -36,6 +36,8 @@ pub struct Comment {
     /// The comment this replies to; none for one that starts a thread.
     parent_id: Option<String>,
     body: String,
+    /// The account that wrote it, to be shown as a name the window already knows.
+    author_id: Option<String>,
     /// Written by this account, which alone can edit it.
     mine: bool,
     /// Unix milliseconds.
@@ -95,6 +97,9 @@ fn parse(list: &Value, user_id: &str) -> Vec<Comment> {
                     .filter(|id| opentodo_api::valid_path_id(id))
                     .map(str::to_owned),
                 body: text("body")?.chars().take(MAX_BODY).collect(),
+                author_id: text("author_id")
+                    .filter(|id| opentodo_api::valid_path_id(id))
+                    .map(str::to_owned),
                 mine: text("author_id") == Some(user_id),
                 created_at: comment.get("created_at").and_then(Value::as_i64),
                 edited: comment.get("edited_at").is_some_and(|at| !at.is_null()),
@@ -115,6 +120,27 @@ fn clean(body: &str) -> Result<String, String> {
         return Err("A comment can have up to 10,000 characters.".into());
     }
     Ok(body.to_owned())
+}
+
+/// The most people one comment names.
+const MAX_MENTIONS: usize = 20;
+
+/// The accounts to name: valid identifiers, once each. The server keeps only current members
+/// of the task's shared project, so this only checks the shape.
+fn clean_mentions(ids: &[String]) -> Result<Vec<&str>, String> {
+    let mut chosen: Vec<&str> = Vec::new();
+    for id in ids {
+        if !opentodo_api::valid_path_id(id) {
+            return Err("This person is no longer available. Reload the task.".into());
+        }
+        if !chosen.contains(&id.as_str()) {
+            chosen.push(id);
+        }
+    }
+    if chosen.len() > MAX_MENTIONS {
+        return Err(format!("A comment can name up to {MAX_MENTIONS} people."));
+    }
+    Ok(chosen)
 }
 
 /// Anyone who can read the task may react to any comment listed.
@@ -194,10 +220,15 @@ pub async fn add_comment(
     task_id: String,
     body: String,
     parent_id: Option<String>,
+    mentions: Option<Vec<String>>,
     idempotency_key: String,
 ) -> Result<(), String> {
     task_view::require_open(&window, &state, &task_id)?;
     let mut fields = json!({ "body": clean(&body)? });
+    let mentions = mentions.unwrap_or_default();
+    if !mentions.is_empty() {
+        fields["mentions"] = json!(clean_mentions(&mentions)?);
+    }
     if let Some(parent) = parent_id {
         if !opentodo_api::valid_path_id(&parent) {
             return Err("The comment identifier is invalid.".into());
@@ -223,18 +254,16 @@ pub async fn edit_comment(
     task_id: String,
     comment_id: String,
     body: String,
+    mentions: Option<Vec<String>>,
 ) -> Result<(), String> {
     task_view::require_open(&window, &state, &task_id)?;
     let account = state.require_active_account()?;
     require_listed(&account.server_origin, &task_id, &comment_id)?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
-    opentodo_api::patch_comment(
-        &account.server_origin,
-        &token,
-        &comment_id,
-        &json!({ "body": clean(&body)? }),
-    )
-    .await
+    let mut fields = json!({ "body": clean(&body)? });
+    // Always sent with an edit, so that a name taken out of the text is taken out of the list.
+    fields["mentions"] = json!(clean_mentions(&mentions.unwrap_or_default())?);
+    opentodo_api::patch_comment(&account.server_origin, &token, &comment_id, &fields).await
 }
 
 /// Replaces the reactions of this account on a comment.
@@ -272,7 +301,7 @@ pub async fn delete_comment(
 mod tests {
     use serde_json::json;
 
-    use super::{clean, clean_reactions, parse};
+    use super::{clean, clean_mentions, clean_reactions, parse};
 
     #[test]
     fn lists_live_comments_in_thread_order_and_marks_mine() {
@@ -305,6 +334,27 @@ mod tests {
         let chosen = clean_reactions(&["heart".into(), "heart".into(), "eyes".into()]).unwrap();
         assert_eq!(chosen, ["heart", "eyes"]);
         assert!(clean_reactions(&["thumbsdown".into()]).is_err());
+    }
+
+    #[test]
+    fn names_each_person_once_and_checks_the_identifiers() {
+        let ids = ["bob".to_string(), "bob".to_string(), "cy".to_string()];
+        assert_eq!(clean_mentions(&ids).unwrap(), ["bob", "cy"]);
+        assert!(clean_mentions(&["../x".to_string()]).is_err());
+        let many: Vec<String> = (0..21).map(|n| format!("u{n}")).collect();
+        assert!(clean_mentions(&many).is_err());
+        assert!(clean_mentions(&[]).unwrap().is_empty());
+    }
+
+    #[test]
+    fn shows_who_wrote_a_comment() {
+        let list = json!({ "comments": [
+            { "id": "a", "author_id": "bob", "body": "Hi" },
+            { "id": "b", "author_id": "../x", "body": "Odd" },
+        ] });
+        let found = parse(&list, "me");
+        assert_eq!(found[0].author_id.as_deref(), Some("bob"));
+        assert_eq!(found[1].author_id, None);
     }
 
     #[test]
