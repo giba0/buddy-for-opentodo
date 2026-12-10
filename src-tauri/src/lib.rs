@@ -400,6 +400,30 @@ async fn transcribe_voice(
 }
 
 #[tauri::command]
+async fn append_text(
+    window: WebviewWindow,
+    state: State<'_, AppState>,
+    owner_kind: String,
+    owner_id: String,
+    text: String,
+    append_id: String,
+) -> Result<(), String> {
+    desktop::require_task_window(&window)?;
+    let owner = Owner::parse(&owner_kind)?;
+    let account = state.require_active_account()?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    opentodo_api::append_text(
+        &account.server_origin,
+        &token,
+        owner,
+        &owner_id,
+        &text,
+        &append_id,
+    )
+    .await
+}
+
+#[tauri::command]
 async fn update_description(
     window: WebviewWindow,
     state: State<'_, AppState>,
@@ -575,6 +599,7 @@ pub fn run() {
             create_quick_add,
             create_note,
             upload_attachment,
+            append_text,
             transcribe_voice,
             update_description,
             desktop::set_capture_pinned,

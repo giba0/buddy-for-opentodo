@@ -14,6 +14,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- **`>a`** in Quick Add adds a line at the end of a note, or of a task's note, without opening it or replacing anything.
 - Reorder **sections** (drag the grip beside a heading) and **labels** (drag in the sidebar), or use **Alt ↑ / ↓** on either, with **Undo**.
 - **Mentions** in comments: type **@** and a name to name a member of a shared project, who is told by OpenTodo, and comments show the author's name instead of *A teammate*. ([#106](https://github.com/giba0/buddy-for-opentodo/issues/106))
 - **API tokens** in Settings: see what has access to your account and when each token was last used, and revoke the ones you no longer use.
