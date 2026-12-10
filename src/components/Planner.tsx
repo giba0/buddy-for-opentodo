@@ -143,8 +143,8 @@ const VIEWS: { id: View; key: string; name: string; icon: string }[] = [
   { id: "week", key: "w", name: "Calendar", icon: "M4 5.500h12V16H4ZM4 8.500h12M7 3.500v3M13 3.500v3" },
   { id: "anytime", key: "n", name: "Anytime", icon: "M10 3.500 17 7l-7 3.500L3 7ZM3.500 10.500 10 14l6.500-3.500M3.500 13.500 10 17l6.500-3.500" },
   { id: "habits", key: "h", name: "Habits", icon: "M15.500 8A6 6 0 0 0 5 6M4.500 12A6 6 0 0 0 15 14M5 2.800V6h3.200M15 17.200V14h-3.200" },
-  { id: "trash", key: "x", name: "Trash", icon: "M4.500 6h11M8 6V4h4v2M6 6l.700 10h6.600L14 6M8.500 9v4M11.500 9v4" },
   { id: "notes", key: "e", name: "Notes", icon: "M5.500 3.500h7l3 3v10h-10ZM8 9h5M8 12h5" },
+  { id: "trash", key: "x", name: "Trash", icon: "M4.500 6h11M8 6V4h4v2M6 6l.700 10h6.600L14 6M8.500 9v4M11.500 9v4" },
 ];
 
 const CHECK = "M5.5 10.5l3 3 6-6.5";
