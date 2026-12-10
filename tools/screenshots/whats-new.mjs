@@ -208,6 +208,100 @@ const clips = {
       await wait(2000);
     },
   },
+  task: {
+    ready: async () => {
+      await key("g");
+      await key("t");
+      await wait(700);
+      await key("j");
+      await key("Enter");
+      await find(".task-subtasks");
+    },
+    film: async () => {
+      const scroll = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ behavior: "smooth", block: "center" })`);
+      await wait(1100);
+      await click(".subtask-row:not([data-done]) .tray-check");
+      await wait(1000);
+      await scroll(".task-comments");
+      await wait(1700);
+      await scroll(".task-time");
+      await click(".time-toggle");
+      await wait(1800);
+    },
+  },
+  mention: {
+    ready: async () => {
+      await key("g");
+      await key("t");
+      await wait(700);
+      await key("j");
+      await key("Enter");
+      await find(".task-comments");
+      await evaluate(`document.querySelector(".task-comments").scrollIntoView({ block: "center" })`);
+    },
+    film: async () => {
+      await wait(1000);
+      await click(".comment-new textarea");
+      await write("Thanks! @ra", 90);
+      await wait(1300);
+      await key("Enter");
+      await wait(700);
+      await write("can you check the dates?", 55);
+      await wait(2200);
+    },
+  },
+  reorder: {
+    ready: async () => {
+      await click(".side-row", "Design");
+      await find(".plan-group-header[data-slot]");
+      await find(".plan-row .plan-title");
+      await evaluate(`document.querySelectorAll(".plan-group-grip").forEach((grip) => { grip.style.opacity = 1; })`);
+    },
+    film: async () => {
+      await wait(900);
+      const grip = await find('.plan-group-header[data-slot="s2"] .plan-group-grip');
+      const target = await find('.plan-group-header[data-slot="s1"] .plan-group-toggle');
+      await drag([grip[0], grip[1]], [target[0], target[1] - 8]);
+      await wait(1200);
+      const first = await find(".plan-row .plan-title");
+      const third = await find('.plan-row[data-row="pd2"] .plan-title');
+      await drag([first[0], first[1]], [third[0], third[1] + 10]);
+      await wait(2000);
+    },
+  },
+  trash: {
+    ready: async () => {
+      await key("g");
+      await key("x");
+      await find(".trash-row");
+    },
+    film: async () => {
+      await wait(1200);
+      await key("j");
+      await wait(500);
+      await key("r");
+      await wait(1500);
+      await click("button", "Empty the Trash");
+      await wait(1500);
+    },
+  },
+  repeat: {
+    ready: async () => {
+      await key("g");
+      await key("t");
+      await wait(700);
+      await key("j");
+      await key("Enter");
+      await find(".task-view-title");
+    },
+    film: async () => {
+      await wait(1000);
+      await key("r");
+      await wait(1100);
+      await click(".toolbar-item", "Every weekday");
+      await wait(2000);
+    },
+  },
   window: {
     ready: async () => {
       await find(".choice > button[aria-describedby='planner-setting-title']:not(:disabled)");

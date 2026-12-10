@@ -4,52 +4,76 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-16
+
+The task screen becomes a complete place to work: subtasks, comments with mentions, time, reminders, repeating, assignee, and start date are all there, and lists can be put in your own order.
+
+### Added
+
+**On the task screen**
+
+- **Subtasks**: see them with their progress, complete, reopen, open, and add one (**a**). Completing a task completes its open subtasks, as OpenTodo does by default, and **Undo** reopens them. ([#73](https://github.com/giba0/buddy-for-opentodo/issues/73))
+- **Comments**: read the thread, add a comment, reply, and edit or delete your own. ([#74](https://github.com/giba0/buddy-for-opentodo/issues/74))
+- **Mentions** in comments: type **@** and a name to name a member of a shared project, who is told by OpenTodo, and comments show the author's name instead of *A teammate*. ([#106](https://github.com/giba0/buddy-for-opentodo/issues/106))
+- **Reactions** on comments: see who reacted with which of the six reactions, and add or take away yours. ([#105](https://github.com/giba0/buddy-for-opentodo/issues/105))
+- **Reminders**: see them, add one before the due time or the deadline or at a chosen time, change it, and remove it, with Undo. ([#75](https://github.com/giba0/buddy-for-opentodo/issues/75))
+- **Repeat** (`r`): choose how a task repeats, such as every weekday or every 2 weeks, or write it in words. OpenTodo reads the words into its own rule, and **Stop repeating** ends it.
+- **Assignee** (**⇧ A**): give a task in a shared project to one of its members, or to nobody. Only names are listed, and the row appears only when there is someone to choose.
+- **Start date** (**⇧ S**): choose the day a task becomes relevant, and draw it across the days up to its do date or back to one day.
+- **Time spent**: the time entries of a task with their total, and a way to correct their start, end, and note, or delete one, with **Undo**. ([#110](https://github.com/giba0/buddy-for-opentodo/issues/110))
+- **History** (who changed what and when) and **Activity** (who did what, comments included) of a task, read from OpenTodo only when you open them. ([#82](https://github.com/giba0/buddy-for-opentodo/issues/82))
+- **Delete a task** from the Planner: **⌫** on a list row, or **⌘ ⌫** on the task screen. It goes to the OpenTodo Trash with its subtasks, and **Undo** brings it all back. ([#76](https://github.com/giba0/buddy-for-opentodo/issues/76))
+
+**Your own order**
+
+- Reorder tasks in the Inbox, projects, and labels: drag a task above or below another, or press **Alt ↑ / ↓** (with **Shift** for the top or bottom). A line shows where it lands, subtasks move with their parent, and **Undo** puts it back.
+- Reorder **sections** (drag the grip beside a heading) and **labels** (drag in the sidebar), or use **Alt ↑ / ↓** on either, with **Undo**.
+- Today and Upcoming can follow OpenTodo's manual order: a button at the top right switches between **By date** and **Manual order**, and tasks then move within their group or day like any other list.
+
+**Around the Planner**
+
+- A **Trash** page (**g x**) lists deleted tasks and notes, restores them, deletes one for good, or empties the Trash, after a question.
+- **Notifications**: a bell at the foot of the sidebar with the unread count, and a list of what OpenTodo tells you (assigned to you, mentioned). Click one to open its task and mark it read. ([#129](https://github.com/giba0/buddy-for-opentodo/issues/129))
+- **Activity** of a project (the clock beside its title, or `i`): who did what, comments included, newest first.
+- **History** of a note, at the bottom of the note, read from OpenTodo only when you open it. ([#107](https://github.com/giba0/buddy-for-opentodo/issues/107))
+- **API tokens** in Settings: see what has access to your account and when each token was last used, and revoke the ones you no longer use.
+- **Settings** shows whether your OpenTodo server answers, the version it reports, and its response time, with **Check again**. ([#157](https://github.com/giba0/buddy-for-opentodo/issues/157))
+- **Sign out** in Settings removes the account and its token from this computer. Connecting another account now also removes the earlier one's token.
+- **Settings** has a **Buy me a coffee** button that opens the author's page in your browser.
+
+**Quick Add**
+
+- **Dictate** a task: the microphone button or **⌘⇧D** records a phrase of up to a minute, your OpenTodo server turns it into text, and the line is read as if you had typed it.
+- **`>a`** adds a line at the end of a note, or of a task's note, without opening it or replacing anything.
+- Quick Add's task search can move the task you opened to the Trash, with **Undo**, as the Planner does.
+
+**Notes**
+
+- A note can be created, renamed, given a project and labels, and moved to the Trash (with Undo) on the Notes page, and the list filtered by project or label.
+- **⌘ K** in the Planner searches tasks, note titles and text, projects, and labels in one place.
+- **[[** in a note links tasks, notes, and projects, and a task lists the notes that link to it. A linked note can be shown as a card inside another note.
+- A note can be turned into a task, with Undo, and **Settings** chooses how notes open.
+- A formatting bar and a **/** menu in notes, and **⌘ B**, **⌘ I**, and **⌘ K** for bold, italic, and links.
+- A **What's new** tour with a short clip for each highlight of this release.
+
 ### Changed
 
 - The user guide is now part of the website, with a menu, an "on this page" list, and previous/next links, instead of a list of files on GitHub.
 - Lists show how many of a task's subtasks are done (for example `1/3`) next to its title.
-- Quick Add's task search can move the task you opened to the Trash, with **Undo**, as the Planner does.
 - In the calendar, the arrows now only **choose** a task or event, as they do in a list; **p** picks the selected task up, and then they move it. **Enter** saves, **Esc** puts it down, and **Enter** on a task that is not picked up opens it. **Shift** and **Alt** with an arrow still change the days of a task that spans several.
-- The Planner's sidebar follows the web's order: Inbox, Today, Upcoming, Calendar, Anytime, then Habits and Notes.
-
-### Added
-
-- **`>a`** in Quick Add adds a line at the end of a note, or of a task's note, without opening it or replacing anything.
-- Reorder **sections** (drag the grip beside a heading) and **labels** (drag in the sidebar), or use **Alt ↑ / ↓** on either, with **Undo**.
-- **Mentions** in comments: type **@** and a name to name a member of a shared project, who is told by OpenTodo, and comments show the author's name instead of *A teammate*. ([#106](https://github.com/giba0/buddy-for-opentodo/issues/106))
-- **API tokens** in Settings: see what has access to your account and when each token was last used, and revoke the ones you no longer use.
-- A **Trash** page (**g x**) lists deleted tasks and notes, restores them, deletes one for good, or empties the Trash, after a question.
-- **Activity** of a project (the clock beside its title, or `i`) and of a task (below History): who did what, comments included, newest first.
-- Today and Upcoming can follow OpenTodo's manual order: a button at the top right switches between **By date** and **Manual order**, and tasks then move within their group or day like any other list.
-- **Start date** on the task screen (**⇧ S**): choose the day a task becomes relevant, and draw it across the days up to its do date or back to one day.
-- **Dictate** a task in Quick Add: the microphone button or **⌘⇧D** records a phrase of up to a minute, your OpenTodo server turns it into text, and the line is read as if you had typed it.
-- Reorder tasks in the Inbox, projects, and labels: drag a task above or below another, or press **Alt ↑ / ↓** (with **Shift** for the top or bottom). A line shows where it lands, subtasks move with their parent, and **Undo** puts it back.
-- **Assignee** on the task screen (**⇧ A**): give a task in a shared project to one of its members, or to nobody. Only names are listed, and the row appears only when there is someone to choose.
-- **Repeat** on the task screen (`r`): choose how a task repeats, such as every weekday or every 2 weeks, or write it in words. OpenTodo reads the words into its own rule, and **Stop repeating** ends it.
-- **History** of a note, at the bottom of the note, read from OpenTodo only when you open it. ([#107](https://github.com/giba0/buddy-for-opentodo/issues/107))
-- **Time spent** on the task screen: the time entries of a task with their total, and a way to correct their start, end, and note, or delete one, with **Undo**. ([#110](https://github.com/giba0/buddy-for-opentodo/issues/110))
-- **Notifications** in the Planner: a bell at the foot of the sidebar with the unread count, and a list of what OpenTodo tells you (assigned to you, mentioned). Click one to open its task and mark it read. ([#129](https://github.com/giba0/buddy-for-opentodo/issues/129))
-- **Settings** shows whether your OpenTodo server answers, the version it reports, and its response time, with **Check again**. ([#157](https://github.com/giba0/buddy-for-opentodo/issues/157))
-- **Reactions** on comments: see who reacted with which of the six reactions, and add or take away yours. ([#105](https://github.com/giba0/buddy-for-opentodo/issues/105))
-- **Comments** on the task screen: read the thread, add a comment, reply, and edit or delete your own. ([#74](https://github.com/giba0/buddy-for-opentodo/issues/74))
-- **History** on the task screen: who changed what and when, read from OpenTodo only when you open it. ([#82](https://github.com/giba0/buddy-for-opentodo/issues/82))
-- **Subtasks** on the task screen: see them with their progress, complete, reopen, open, and add one (**a**). Completing a task completes its open subtasks, as OpenTodo does by default, and **Undo** reopens them. ([#73](https://github.com/giba0/buddy-for-opentodo/issues/73))
-- **Delete a task** from the Planner: **⌫** on a list row, or **⌘ ⌫** on the task screen. It goes to the OpenTodo Trash with its subtasks, and **Undo** brings it all back. ([#76](https://github.com/giba0/buddy-for-opentodo/issues/76))
-- **Reminders** on the task screen: see them, add one before the due time or the deadline or at a chosen time, change it, and remove it, with Undo. ([#75](https://github.com/giba0/buddy-for-opentodo/issues/75))
-- **Sign out** in Settings removes the account and its token from this computer. Connecting another account now also removes the earlier one's token.
-- **Settings** has a **Buy me a coffee** button that opens the author's page in your browser.
-- A note can be created, renamed, given a project and labels, and moved to the Trash (with Undo) on the Notes page, and the list filtered by project or label.
-- **⌘ K** in the Planner searches tasks, note titles and text, projects, and labels in one place.
-- **[[** in a note links tasks, notes, and projects, and a task lists the notes that link to it.
-- A note can be turned into a task, with Undo, and **Settings** chooses how notes open.
-- A linked note can be shown as a card inside another note.
-- A formatting bar and a **/** menu in notes, and **⌘ B**, **⌘ I**, and **⌘ K** for bold, italic, and links.
+- The Planner's sidebar follows the web's order: Inbox, Today, Upcoming, Calendar, Anytime, then Habits, Notes, and Trash.
 
 ### Fixed
 
 - Completing a task leaves its open subtasks alone when your OpenTodo account is set to keep them, as the web does.
 - Tables are drawn while you edit a note, not only in Preview, with the formatting and links of their cells.
 - A note is no longer reported as changed elsewhere when only its version changed and its text did not.
+
+### Known limits
+
+- Projects cannot be reordered yet: OpenTodo does not document a position for them. A request is open with the OpenTodo maintainer.
+- Deleted projects, sections, and labels are not listed in the Trash, because OpenTodo does not offer a way to list them.
+- Linux packages have not been runtime-validated.
 
 ## [0.9.0] - 2026-12-08
 

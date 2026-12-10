@@ -2,10 +2,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const SLIDES = [
-  { clip: "notes", title: "Notes, right where you plan", text: "Read and write your OpenTodo notes in Edit, Split, or Preview, with tables, highlights, and callouts. Press g then e." },
-  { clip: "days", title: "Your days beside them", text: "A calendar of daily notes with the week's tasks and events. Complete a task without leaving what you are writing." },
-  { clip: "drawing", title: "Sketch inside a note", text: "Excalidraw drawings are saved as pictures attached to the note, and open again for editing." },
-  { clip: "window", title: "The Planner in its own window", text: "Choose Window in Settings to minimise it, maximise it, and keep it open beside your work." },
+  { clip: "task", title: "Everything about a task, in one screen", text: "Subtasks with their progress, comments, reminders, and the time you spent, without opening the browser. Press Enter on any task." },
+  { clip: "mention", title: "Mention a teammate", text: "Type @ in a comment and pick a member of a shared project. OpenTodo tells them, and comments now show who wrote them." },
+  { clip: "repeat", title: "Repeat, assign, and set a start date", text: "Press r to repeat a task, in a few clicks or in your own words. Shift A gives it to someone, and Shift S says when it becomes relevant." },
+  { clip: "reorder", title: "Your own order", text: "Drag tasks, sections, and labels, or press Alt with an arrow. A line shows where it lands, and Undo puts it back." },
+  { clip: "trash", title: "A Trash you can open", text: "Deleted tasks and notes wait in the Trash. Restore one with r, delete it for good, or empty it after a question. Press g then x." },
 ];
 const OPEN = "buddy-for-opentodo-whats-new";
 

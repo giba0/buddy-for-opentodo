@@ -338,8 +338,6 @@ A reminder that follows the date moves with it. If the task has no date, it is l
 
 **Comments** shows the thread of the task. Write in the box and press **⌘ Enter** (or **Comment**) to add one. **Reply** answers a comment (one level). **Edit** and **Delete** appear on your own comments only. Each comment shows who wrote it by name, taken from the members of the task's project (*A teammate* when that name cannot be found). Under each comment, the reactions people chose show with a count; click one to add or take away yours, or **＋** to pick from the six OpenTodo offers (👍 ❤️ ✅ 👀 🎉 ❓). To name someone, type **@** and the start of their name in a task of a shared project, choose with **↑ ↓** and **Enter** (or **Tab**, or a click), and the name is written as `@Name`. OpenTodo tells that person, and the names in a comment are drawn in colour. Taking a name out of a comment you edit takes the mention away. Personal tasks have nobody to name.
 
-Repetition rules stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
-
 ### History
 
 **History**, at the bottom of the task, is closed until you open it, and Buddy reads it from OpenTodo only then. It lists the latest changes newest first: who (*You*, *A teammate*, or *An assistant*), when, and a line for each change, such as `Priority: 4 → 1`. A description shows only that it changed. If the server has older changes, a line says they are in OpenTodo.
