@@ -243,7 +243,6 @@ pub async fn server_health(server_origin: &str) -> Result<Value, String> {
     Ok(health)
 }
 
-<<<<<<< HEAD
 /// One label or section (`collection` is `labels` or `sections`), as the server stores it.
 pub async fn get_list_item(
     server_origin: &str,
@@ -280,8 +279,12 @@ pub async fn write_list_position(
             .patch(endpoint(server_origin, &format!("/{collection}/{id}"))?)
             .bearer_auth(token)
             .json(&json!({ "position": position })),
-||||||| 92f40ff
-=======
+        token,
+    )
+    .await
+    .map(|_| ())
+}
+
 /// The id of the token a request is made with, from `GET /api/v1/me`.
 pub async fn current_token_id(server_origin: &str, token: &str) -> Result<Option<String>, String> {
     let (me, _) = send_json(
@@ -320,7 +323,6 @@ pub async fn revoke_token(server_origin: &str, token: &str, id: &str) -> Result<
         shared_client(server_origin)?
             .delete(endpoint(server_origin, &format!("/tokens/{id}"))?)
             .bearer_auth(token),
->>>>>>> origin/main
         token,
     )
     .await

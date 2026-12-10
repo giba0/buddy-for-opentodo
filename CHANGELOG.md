@@ -14,12 +14,8 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
-<<<<<<< HEAD
 - Reorder **sections** (drag the grip beside a heading) and **labels** (drag in the sidebar), or use **Alt ↑ / ↓** on either, with **Undo**.
-||||||| 92f40ff
-=======
 - **API tokens** in Settings: see what has access to your account and when each token was last used, and revoke the ones you no longer use.
->>>>>>> origin/main
 - A **Trash** page (**g x**) lists deleted tasks and notes, restores them, deletes one for good, or empties the Trash, after a question.
 - **Activity** of a project (the clock beside its title, or `i`) and of a task (below History): who did what, comments included, newest first.
 - Today and Upcoming can follow OpenTodo's manual order: a button at the top right switches between **By date** and **Manual order**, and tasks then move within their group or day like any other list.
