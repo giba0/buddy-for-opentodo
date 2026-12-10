@@ -384,8 +384,8 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
   // Where a task of this list can be filed: a project's sections, or the Inbox's.
   const sections = view === "inbox" || (view === "list" && list?.kind === "project") ? groups.filter((group) => group.section) : [];
   const sectionChoices = sections.length === 0 ? [] : [{ id: null, name: "No section" }, ...sections.map((group) => ({ id: group.key, name: group.name }))];
-  // Lists OpenTodo keeps in a manual order: the Inbox, projects, labels, and Anytime.
-  const reorderable = view === "inbox" || view === "list" || view === "anytime";
+  // Lists OpenTodo keeps in a manual order: the Inbox, projects, and labels. Anytime has a fixed order there.
+  const reorderable = view === "inbox" || view === "list";
   const sectionDrag = useSectionDrag((id, section, near) => {
     const group = groups.find((entry) => entry.rows.some((item) => item.id === id));
     const row = group?.rows.find((item) => item.id === id);

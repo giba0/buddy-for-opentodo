@@ -122,7 +122,7 @@ In a project, or in an Inbox with sections, press **⇧ M** on a task and choose
 
 ### Reorder tasks
 
-In the Inbox, a project, a label, and Anytime, put a task where you want it. Drag it by its title and drop it above or below another task of the same group; a line shows where it will land. Or select it and press **Alt ↑** or **Alt ↓** (**Option** on a Mac) to move it one place, and add **Shift** to send it to the top or bottom of its group. **⌘ Z** puts it back.
+In the Inbox, a project, and a label, put a task where you want it. Drag it by its title and drop it above or below another task of the same group; a line shows where it will land. Or select it and press **Alt ↑** or **Alt ↓** (**Option** on a Mac) to move it one place, and add **Shift** to send it to the top or bottom of its group. **⌘ Z** puts it back.
 
 A task with subtasks moves together with them, and a subtask is ordered among the subtasks of its parent. Only the task's position is written, the way OpenTodo's own app writes it, so the order you make here is the order the web shows in the same project. Today and Upcoming are ordered by date, so they cannot be reordered.
 
