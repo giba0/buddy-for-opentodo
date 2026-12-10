@@ -156,7 +156,7 @@ export function calendarShortcuts(mod: string): ShortcutSection[] {
 
 export function taskShortcuts(mod: string, deletable = false): ShortcutSection[] {
   return [
-    { name: "This task", keys: [...TASK_KEYS, ["+", "Add a deadline or link"], ["a", "Add a subtask"], ["r", "Choose how it repeats"], ["⇧ A", "Assign it, when its project has other members"], ...(deletable ? [[`${mod} ⌫`, "Move to the Trash, with its subtasks"] as [string, string]] : [])] },
+    { name: "This task", keys: [...TASK_KEYS, ["+", "Add a deadline or link"], ["a", "Add a subtask"], ["⇧ S", "Start date, and drawing it across days"], ["r", "Choose how it repeats"], ["⇧ A", "Assign it, when its project has other members"], ...(deletable ? [[`${mod} ⌫`, "Move to the Trash, with its subtasks"] as [string, string]] : [])] },
     {
       name: "Text",
       keys: [["F2", "Edit the title"], ["Enter", "Edit the description"], ["Esc", "Leave the field, then go back"], [`${mod} Enter`, "Save"], [`${mod} O`, "Open in OpenTodo"]],
