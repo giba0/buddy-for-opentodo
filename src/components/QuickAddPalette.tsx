@@ -764,6 +764,11 @@ export function QuickAddPalette() {
 
   /** Today's note: what was typed becomes its next entry. */
   function openDaily(entry: string) {
+    // What a task has beyond its title would be lost: ask to finish it first.
+    if (attachments.length > 0 || (description ?? "").trim()) {
+      setStatus("This task has a description or files. Add the task first, or clear them to write in today's note.");
+      return;
+    }
     resetTask();
     setDescription(null);
     setTimed(false);

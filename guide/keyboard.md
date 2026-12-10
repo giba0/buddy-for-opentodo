@@ -17,7 +17,7 @@ Press `?` in the Planner or on a task to see this list in the app.
 | **⌘⌥J** (macOS) · **Ctrl+Alt+J** | Add a line to today's note |
 | **⌘⌥O** (macOS) · **Ctrl+Alt+O** | Open OpenTodo in your browser |
 
-Both can be changed in Settings.
+All four can be changed in Settings.
 
 ## Go to
 
@@ -60,7 +60,7 @@ Both can be changed in Settings.
 | **⇧ M** | Move to a section, in a project or the Inbox |
 | **Alt ↑ ↓** | Move the task up or down its list; with **Shift**, to the top or bottom (**Option** on a Mac) |
 | **g h** | Habits: **c** checks in, **Enter** corrects days |
-| **g e** | Notes: **j** **k** choose, **Space** scrolls, **⌘ O** opens in OpenTodo |
+| **g e** | Notes: **j** **k** choose, **Enter** writes in the note, **Esc** goes back to the list, **e** **s** **p** pick Edit, Split, or Preview, **Space** scrolls, **⌘ O** opens in OpenTodo |
 | **g x** | Trash: **j** **k** choose, **r** restores, **Delete** removes for good after a question |
 | `y` | Start or stop the timer |
 | **F2** | Edit the title |

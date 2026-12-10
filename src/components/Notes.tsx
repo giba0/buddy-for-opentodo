@@ -483,7 +483,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
       if (event.key === "c") toggleCalendar();
       else if (event.key === "t") chooseDay(localDay());
       else if (event.key === "Enter" && emptyDay) writeDay(emptyDay);
-      else if (event.key === "Enter" && writable && !event.metaKey && !event.ctrlKey) editNote();
+      else if (event.key === "Enter" && writable && !event.metaKey && !event.ctrlKey && !(event.target instanceof HTMLAnchorElement || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) editNote();
       else if (current && MODES.some((item) => item.key === event.key)) chooseMode(MODES.find((item) => item.key === event.key)!.id);
       else return move(event);
       return true;

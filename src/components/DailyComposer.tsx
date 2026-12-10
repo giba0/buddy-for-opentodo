@@ -49,7 +49,7 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
   const [line, setLine] = useState(initialLine);
   const [daily, setDaily] = useState<Daily | null>(null);
   const [saving, setSaving] = useState(false);
-const [removing, setRemoving] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [status, setStatus] = useState("");
   const { attachments, setAttachments, addFiles, remove, clear, upload } = useAttachments({
     active: !saving,
@@ -71,11 +71,24 @@ const [removing, setRemoving] = useState<string | null>(null);
     onEmpty?.(!line.trim() && attachments.length === 0);
   }, [line, attachments.length, onEmpty]);
 
+  const loads = useRef(0);
+  const loadFailed = useRef(false);
   const load = () => {
     if (!accountConnected) return;
+    // Only the newest answer counts, and a quiet refresh keeps a message that is on view.
+    const mine = ++loads.current;
     invoke<Daily>("daily_note", { day: now().day })
-      .then((found) => { setDaily(found); setStatus(""); })
-      .catch((error) => setStatus(typeof error === "string" ? error : "Could not read today's note."));
+      .then((found) => {
+        if (mine !== loads.current) return;
+        setDaily(found);
+        if (loadFailed.current) setStatus("");
+        loadFailed.current = false;
+      })
+      .catch((error) => {
+        if (mine !== loads.current) return;
+        loadFailed.current = true;
+        setStatus(typeof error === "string" ? error : "Could not read today's note.");
+      });
   };
 
   useEffect(() => {
@@ -156,6 +169,7 @@ const [removing, setRemoving] = useState<string | null>(null);
       const updated = await invoke<Daily>("add_daily_entry", { day, time, text, entryId: entryKey.current });
       entryKey.current = null;
       clear();
+      loads.current += 1;
       setDaily(updated);
       setLine("");
       setSaving(false);

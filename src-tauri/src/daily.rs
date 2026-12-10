@@ -5,6 +5,8 @@
 //! The text is read when the window asks for it, sent to that window only, and
 //! never stored.
 
+use std::sync::Mutex;
+
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, WebviewWindow};
@@ -51,6 +53,74 @@ pub(crate) fn entry_line(time: &str, text: &str) -> String {
         entry.push_str(line.trim_end());
     }
     entry
+}
+
+/// The note found for a day, kept while the app runs: it saves reading every
+/// note on each entry, and keeps entries going to one note.
+static KNOWN: Mutex<Option<(String, String, String)>> = Mutex::new(None);
+/// Entries already tried, so that a retry after a lost answer is not written twice.
+static TRIED: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn remember(account: &str, day: &str, id: &str) {
+    if let Ok(mut known) = KNOWN.lock() {
+        *known = Some((account.to_owned(), day.to_owned(), id.to_owned()));
+    }
+}
+
+/// True the second time an entry is seen.
+fn is_retry(entry_id: &str) -> bool {
+    let Ok(mut tried) = TRIED.lock() else {
+        return false;
+    };
+    if tried.iter().any(|seen| seen == entry_id) {
+        return true;
+    }
+    if tried.len() >= 64 {
+        tried.remove(0);
+    }
+    tried.push(entry_id.to_owned());
+    false
+}
+
+/// The note of the day: the one found before when it is still there, else the
+/// one with its title among the account's notes.
+async fn locate(
+    server: &str,
+    token: &str,
+    account: &str,
+    day: &str,
+) -> Result<Option<String>, String> {
+    let known = KNOWN
+        .lock()
+        .ok()
+        .and_then(|known| known.clone())
+        .filter(|(who, when, _)| who == account && when == day);
+    if let Some((_, _, id)) = known {
+        if let Ok(note) = opentodo_api::get_note(server, token, &id).await {
+            if note.get("deleted_at").is_none_or(Value::is_null)
+                && notes::title(&note) == title_for(day)
+            {
+                return Ok(Some(id));
+            }
+        }
+    }
+    let listed = opentodo_api::list_notes(server, token).await?;
+    let found = find(&listed, day);
+    if let Some(id) = &found {
+        remember(account, day, id);
+    }
+    Ok(found)
+}
+
+/// Fails unless the note is a note of a day, so that this window cannot remove
+/// or read the files of any other note.
+async fn require_daily(server: &str, token: &str, note_id: &str) -> Result<(), String> {
+    let note = opentodo_api::get_note(server, token, note_id).await?;
+    let title = notes::title(&note);
+    match title.strip_prefix(TITLE_PREFIX) {
+        Some(day) if desktop::is_day(day) => Ok(()),
+        _ => Err("That is not a note of a day.".into()),
+    }
 }
 
 /// The id of the note of that day, if it exists and is not in the Trash.
@@ -103,8 +173,7 @@ pub async fn daily_note(
     }
     let account = app.state::<AppState>().require_active_account()?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
-    let listed = opentodo_api::list_notes(&account.server_origin, &token).await?;
-    match find(&listed, &day) {
+    match locate(&account.server_origin, &token, &account.key(), &day).await? {
         Some(id) => read(&account.server_origin, &token, &id, &day).await,
         None => Ok(Daily {
             id: None,
@@ -133,8 +202,7 @@ pub async fn daily_note_for_files(
     let server = account.server_origin.as_str();
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     crate::lookup::release();
-    let listed = opentodo_api::list_notes(server, &token).await?;
-    let id = match find(&listed, &day) {
+    let id = match locate(server, &token, &account.key(), &day).await? {
         Some(id) => id,
         None => {
             let note = opentodo_api::NewNote {
@@ -144,9 +212,11 @@ pub async fn daily_note_for_files(
                 label_ids: Vec::new(),
                 has_attachments: true,
             };
-            opentodo_api::create_note(server, &token, &note, &entry_id)
+            let created = opentodo_api::create_note(server, &token, &note, &entry_id)
                 .await?
-                .id
+                .id;
+            remember(&account.key(), &day, &created);
+            created
         }
     };
     // Found by its title among this account's notes: files may be added to it.
@@ -170,6 +240,7 @@ pub async fn remove_daily_file(
     let account = app.state::<AppState>().require_active_account()?;
     let server = account.server_origin.as_str();
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    require_daily(server, &token, &note_id).await?;
     let found = opentodo_api::note_attachments(server, &token, &note_id).await?;
     if !notes::attachments(&found)
         .iter()
@@ -208,6 +279,7 @@ pub async fn check_daily_files(
     }
     let account = app.state::<AppState>().require_active_account()?;
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    require_daily(&account.server_origin, &token, &note_id).await?;
     let found = opentodo_api::note_attachments(&account.server_origin, &token, &note_id).await?;
     Ok(stored(&found, &ids))
 }
@@ -261,8 +333,8 @@ pub async fn add_daily_entry(
     let token = account::token_for_api(&account.server_origin, &account.user_id)?;
     crate::lookup::release();
 
-    let listed = opentodo_api::list_notes(server, &token).await?;
-    let Some(id) = find(&listed, &day) else {
+    let retry = is_retry(&entry_id);
+    let Some(id) = locate(server, &token, &account.key(), &day).await? else {
         let note = opentodo_api::NewNote {
             title: title_for(&day),
             body: line,
@@ -271,6 +343,7 @@ pub async fn add_daily_entry(
             has_attachments: false,
         };
         let created = opentodo_api::create_note(server, &token, &note, &entry_id).await?;
+        remember(&account.key(), &day, &created.id);
         return read(server, &token, &created.id, &day).await;
     };
 
@@ -288,6 +361,10 @@ pub async fn add_daily_entry(
             return Err(reason.into());
         }
         let current = notes::string(&note, "description").unwrap_or_default();
+        // A retry after a lost answer: the line is already there.
+        if retry && current.trim_end().ends_with(line.trim_end()) {
+            return read(server, &token, &id, &day).await;
+        }
         let body = with_line(&current, &line);
         if body.chars().count() > MAX_TEXT_CHARS {
             return Err("Today's note is full. Start a new one in OpenTodo.".into());
@@ -309,6 +386,13 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn tells_a_retry_from_a_first_try() {
+        assert!(!is_retry("entry-for-the-test"));
+        assert!(is_retry("entry-for-the-test"));
+        assert!(!is_retry("another-entry-for-the-test"));
+    }
 
     #[test]
     fn writes_a_line_with_its_time() {
