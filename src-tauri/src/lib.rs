@@ -596,6 +596,8 @@ pub fn run() {
             api_tokens::list_api_tokens,
             api_tokens::revoke_api_token,
             task_history::task_history,
+            task_history::task_activity,
+            task_history::project_activity,
             task_history::note_history,
             notifications::list_notifications,
             notifications::mark_notification_read,
