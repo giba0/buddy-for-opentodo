@@ -156,6 +156,18 @@ fn parse_time(value: &str) -> Option<NaiveTime> {
     NaiveTime::parse_from_str(value.get(..5)?, "%H:%M").ok()
 }
 
+/// The day before a `YYYY-MM-DD` date.
+pub fn day_before(date: &str) -> Option<String> {
+    parse_date(date)?
+        .checked_sub_signed(Duration::days(1))
+        .map(date_text)
+}
+
+/// Whether `a` is a later calendar day than `b`, both `YYYY-MM-DD`.
+pub fn is_after(a: &str, b: &str) -> bool {
+    matches!((parse_date(a), parse_date(b)), (Some(a), Some(b)) if a > b)
+}
+
 fn date_text(day: NaiveDate) -> String {
     day.format("%Y-%m-%d").to_string()
 }

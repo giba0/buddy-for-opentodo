@@ -7,6 +7,9 @@ export type TaskDetail = {
   completed: boolean;
   due: string | null;
   deadline: string | null;
+  /** The day it becomes relevant, and whether it is drawn across the days up to its do date. */
+  start: string | null;
+  multiDay: boolean;
   priority: number;
   projectId: string | null;
   labelIds: string[];
@@ -29,6 +32,8 @@ export type TaskEdit =
   | { field: "dueTime"; value: string | null }
   | { field: "dueClear" }
   | { field: "deadline"; value: string | null }
+  | { field: "start"; value: string | null }
+  | { field: "multiDay"; on: boolean }
   /** Words for OpenTodo to read into its rule, or null to stop repeating. */
   | { field: "repeat"; value: string | null };
 

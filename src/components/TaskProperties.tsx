@@ -7,7 +7,7 @@ import { arrowFocus } from "./ShortcutHelp";
 import type { Person, TaskDetail, TaskEdit } from "./taskModel";
 import { timeText } from "./timeFormat";
 
-export type TaskMenu = "date" | "priority" | "label" | "project" | "add" | "deadline" | "link" | "repeat" | "assignee";
+export type TaskMenu = "date" | "priority" | "label" | "project" | "add" | "deadline" | "start" | "link" | "repeat" | "assignee";
 
 export type TaskChange = { row: TaskMenu; saved: boolean };
 
@@ -20,6 +20,8 @@ export const EDIT_ROWS: Partial<Record<TaskEdit["field"], TaskMenu>> = {
   project: "project",
   assignee: "assignee",
   deadline: "deadline",
+  start: "start",
+  multiDay: "start",
   repeat: "repeat",
 };
 
@@ -30,6 +32,7 @@ export const ROW_NAMES: Partial<Record<TaskMenu, string>> = {
   project: "Project",
   assignee: "Assignee",
   deadline: "Deadline",
+  start: "Start date",
   repeat: "Repeat",
 };
 
@@ -40,6 +43,7 @@ const TITLES: Record<TaskMenu, string> = {
   project: "Project",
   add: "Add",
   deadline: "Deadline",
+  start: "Start date",
   link: "Add a link",
   repeat: "Repeat",
   assignee: "Assign to",
@@ -118,6 +122,7 @@ export function PropertyList({ task, change, suggestions, people, timer, onTimer
       {row("project", "Project", project ? <><Dot color={project.color} />{project.name}</> : empty(task.projectId ? "Unknown project" : "Inbox"), "m")}
       {assignable(people, task) && row("assignee", "Assignee", task.assigneeId ? <b>{personName(people, task.assigneeId)}</b> : empty("Nobody"), "⇧A")}
       {task.deadline && row("deadline", "Deadline", formatDay(task.deadline), "d")}
+      {task.start && row("start", "Starts", <>{formatDay(task.start)}{task.multiDay && task.due ? <em> · until {formatDay(task.due.slice(0, 10))}</em> : null}</>, "⇧S")}
       {row("repeat", "Repeat", task.recurrence ? <b>{task.recurrence}</b> : empty("Never"), "r")}
       <button type="button" className="task-property" disabled={timer === null} onClick={onTimer}>
         <span>Timer</span>
@@ -170,6 +175,7 @@ export function PropertySheet({ menu, task, suggestions, people, onClose, onOpen
     : menu === "repeat" ? (task.recurrence ?? "Never repeats")
     : menu === "assignee" ? (task.assigneeId ? personName(people, task.assigneeId) : "Nobody")
     : menu === "deadline" ? (task.deadline ? formatDay(task.deadline) : "No deadline")
+    : menu === "start" ? (task.start ? formatDay(task.start) : "No start date")
     : null;
   const asChoice = (item: { id: string; name: string; color: string | null }) => ({ id: item.id, label: item.name, token: "", color: item.color });
 
@@ -233,6 +239,7 @@ export function PropertySheet({ menu, task, suggestions, people, onClose, onOpen
         {menu === "add" && (
           <>
             <button type="button" className="toolbar-item" onClick={() => onOpen("deadline")}><span>Deadline</span></button>
+            <button type="button" className="toolbar-item" onClick={() => onOpen("start")}><span>Start date</span></button>
             <button type="button" className="toolbar-item" onClick={() => onOpen("link")}><span>Add a link</span></button>
             <button type="button" className="toolbar-item" onClick={onOpenInWeb}>
               <span>More in OpenTodo</span><small>{MOD_KEY}O</small>
@@ -271,6 +278,22 @@ export function PropertySheet({ menu, task, suggestions, people, onClose, onOpen
             withTime={false}
             clearLabel="Clear deadline"
           />
+        )}
+        {menu === "start" && (
+          <>
+            <DateMenu
+              autoFocus
+              onDue={(change) => choose({ field: "start", value: change.date ?? null })}
+              selected={{ date: task.start, time: null }}
+              withTime={false}
+              clearLabel="No start date"
+            />
+            {task.due && (
+              <button type="button" className="toolbar-item" aria-pressed={task.multiDay} onClick={() => choose({ field: "multiDay", on: !task.multiDay })}>
+                <span>{task.multiDay ? "Draw as one day" : "Draw across the days, up to the do date"}</span>
+              </button>
+            )}
+          </>
         )}
         {menu === "link" && (
           <form className="date-custom task-link" onSubmit={(event) => void submitLink(event)}>
