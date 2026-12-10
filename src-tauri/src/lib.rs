@@ -30,6 +30,7 @@ mod task_view;
 mod time_format;
 mod time_log;
 mod timer;
+mod trash;
 mod tray_panel;
 mod tray_tasks;
 mod updates;
@@ -199,6 +200,7 @@ fn sign_out(
     task_reminders::forget();
     name_cache::forget();
     habit_board::forget();
+    trash::forget();
     tray_tasks::wake(&app);
     timer::wake(&app);
     reminders::wake(&app);
@@ -617,6 +619,10 @@ pub fn run() {
             task_view::task_people,
             habit_board::habit_board,
             habit_board::log_habit_day,
+            trash::trash_list,
+            trash::trash_restore,
+            trash::trash_purge,
+            trash::trash_empty,
             notes::list_notes,
             notes::read_note,
             notes::save_note,

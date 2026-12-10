@@ -59,6 +59,7 @@ Both can be changed in Settings.
 | **Alt ↑ ↓** | Move the task up or down its list; with **Shift**, to the top or bottom (**Option** on a Mac) |
 | **g h** | Habits: **c** checks in, **Enter** corrects days |
 | **g e** | Notes: **j** **k** choose, **Space** scrolls, **⌘ O** opens in OpenTodo |
+| **g x** | Trash: **j** **k** choose, **r** restores, **Delete** removes for good after a question |
 | `y` | Start or stop the timer |
 | **F2** | Edit the title |
 | `q` | Add a task |
