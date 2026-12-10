@@ -30,6 +30,10 @@ pub struct TaskDetail {
     pub completed: bool,
     pub due: Option<String>,
     pub deadline: Option<String>,
+    /// The day the task becomes relevant; until then OpenTodo keeps it out of Today.
+    pub start: Option<String>,
+    /// Drawn across the days from its start to its do date.
+    pub multi_day: bool,
     pub priority: u8,
     pub project_id: Option<String>,
     pub label_ids: Vec<String>,
@@ -79,6 +83,14 @@ pub enum TaskEdit {
     Deadline {
         value: Option<String>,
     },
+    /// The day the task becomes relevant, as a date or date words; `None` clears it.
+    Start {
+        value: Option<String>,
+    },
+    /// Draw the task across the days from its start to its do date, or back to one day.
+    MultiDay {
+        on: bool,
+    },
     /// Words such as "every weekday" for OpenTodo to read into its own rule, or `None`
     /// to stop repeating.
     Repeat {
@@ -122,6 +134,8 @@ pub fn task_detail(task: &Value) -> Result<TaskDetail, String> {
         completed: present("completed_at"),
         due: opentodo_api::due_text(task),
         deadline: text("deadline").map(|date| date.chars().take(10).collect()),
+        start: text("start").map(|date| date.chars().take(10).collect()),
+        multi_day: task.get("span") == Some(&Value::Bool(true)),
         priority: task
             .get("priority")
             .and_then(Value::as_u64)
@@ -333,6 +347,42 @@ fn edit_fields(edit: &TaskEdit, task: &Value, parsed_due: Option<&Value>) -> Res
         TaskEdit::DueClear => reschedule(Value::Null),
         // Written by `repeat_fields`, which needs OpenTodo's reading of the words.
         TaskEdit::Repeat { .. } => Err("Choose how the task repeats.".into()),
+        TaskEdit::Start { value } => match value {
+            Some(value) => {
+                let date = resolve_date(value, parsed_due)?;
+                let due = current
+                    .and_then(|due| due.get("date"))
+                    .and_then(Value::as_str);
+                if due.is_some_and(|due| calendar::is_after(&date, due)) {
+                    return Err("The start date cannot be after the do date.".into());
+                }
+                Ok(json!({ "start": date }))
+            }
+            None => Ok(json!({ "start": null, "span": false })),
+        },
+        TaskEdit::MultiDay { on: false } => Ok(json!({ "span": false })),
+        TaskEdit::MultiDay { on: true } => {
+            if task
+                .get("recurrence")
+                .and_then(Value::as_str)
+                .is_some_and(|rule| !rule.is_empty())
+            {
+                return Err("Change the days of a repeating task in OpenTodo.".into());
+            }
+            let due = current
+                .and_then(|due| due.get("date"))
+                .and_then(Value::as_str)
+                .ok_or("Give the task a do date first.")?;
+            // Without a start before its do date, the range begins the day before, as in OpenTodo.
+            let start = task
+                .get("start")
+                .and_then(Value::as_str)
+                .map(|start| start.chars().take(10).collect::<String>())
+                .filter(|start| !calendar::is_after(start, due) && start != due)
+                .or_else(|| calendar::day_before(due))
+                .ok_or("The do date is invalid.")?;
+            Ok(json!({ "span": true, "start": start }))
+        }
         TaskEdit::Deadline { value } => {
             let date = match value {
                 Some(value) => Some(resolve_date(value, parsed_due)?),
@@ -504,6 +554,9 @@ pub async fn update_task(
     let date = match &edit {
         TaskEdit::DueDate { value }
         | TaskEdit::Deadline {
+            value: Some(value), ..
+        }
+        | TaskEdit::Start {
             value: Some(value), ..
         } => Some(value),
         _ => None,
@@ -1235,6 +1288,23 @@ mod tests {
         assert_eq!(
             edit(json!({ "field": "deadline", "value": "tomorrow" })).unwrap(),
             json!({ "deadline": "2026-12-07" })
+        );
+        assert_eq!(
+            edit(json!({ "field": "start", "value": "2026-12-04" })).unwrap(),
+            json!({ "start": "2026-12-04" })
+        );
+        assert!(edit(json!({ "field": "start", "value": "2026-12-06" })).is_err());
+        assert_eq!(
+            edit(json!({ "field": "start", "value": null })).unwrap(),
+            json!({ "start": null, "span": false })
+        );
+        assert_eq!(
+            edit(json!({ "field": "multiDay", "on": true })).unwrap(),
+            json!({ "span": true, "start": "2026-12-04" })
+        );
+        assert_eq!(
+            edit(json!({ "field": "multiDay", "on": false })).unwrap(),
+            json!({ "span": false })
         );
         assert!(edit(json!({ "field": "title", "value": "  " })).is_err());
         let description = json!({ "field": "description", "value": "x", "bodyVersion": "1:a" });
