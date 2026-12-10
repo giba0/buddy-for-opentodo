@@ -656,6 +656,7 @@ pub fn run() {
             notes::save_note,
             notes::note_attachments,
             notes::save_note_drawing,
+            notes::attach_note_file,
             notes::add_note,
             lookup::linked_notes,
             lookup::look_up,

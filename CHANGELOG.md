@@ -54,6 +54,7 @@ The task screen becomes a complete place to work: subtasks, comments with mentio
 - **[[** in a note links tasks, notes, and projects, and a task lists the notes that link to it. A linked note can be shown as a card inside another note.
 - A note can be turned into a task, with Undo, and **Settings** chooses how notes open.
 - A formatting bar and a **/** menu in notes, and **⌘ B**, **⌘ I**, and **⌘ K** for bold, italic, and links.
+- Files dropped on an open note are attached to it, as they already could be on a task and in Quick Add.
 - A **What's new** tour with a short clip for each highlight of this release.
 
 ### Changed

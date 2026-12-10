@@ -164,7 +164,7 @@ const WORKSPACES = [
   { id: "w3", name: "Family", color: "#16a34a", default: false, calendar: true, timeTracking: true, inbox: 1, today: 2 },
 ];
 const spaceOf = { Work: "w2", Design: "w2", "Release 2.0": "w2", Home: "w3", Family: "w3" };
-if (scene === "project" || scene === "clip-reorder") localStorage.setItem("buddy.sidebar", JSON.stringify({ favourites: ["project:p1", "label:l1"] }));
+if (scene === "project" || scene === "clip-reorder" || scene === "clip-activity") localStorage.setItem("buddy.sidebar", JSON.stringify({ favourites: ["project:p1", "label:l1"] }));
 if (scene === "workspaces") localStorage.setItem("buddy.workspace", "w2");
 if (scene === "everywhere") localStorage.setItem("buddy.workspace", "all");
 const inSpaces = (data, wanted) => {
@@ -238,7 +238,7 @@ function habitBoard() {
   ] };
 }
 
-const page = { "clip-notes": "planner", "clip-days": "planner", "clip-drawing": "planner", "clip-window": "settings", "clip-task": "planner", "clip-mention": "planner", "clip-reorder": "planner", "clip-trash": "planner", "clip-repeat": "planner", notes: "planner", drawing: "planner", "notes-split": "planner", habits: "planner", workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", whatsnew: "settings", connect: "account" }[scene] ?? null;
+const page = { "clip-notes": "planner", "clip-days": "planner", "clip-drawing": "planner", "clip-window": "settings", "clip-task": "planner", "clip-mention": "planner", "clip-reorder": "planner", "clip-trash": "planner", "clip-repeat": "planner", "clip-manual": "planner", "clip-bell": "planner", "clip-activity": "planner", "clip-search": "planner", "clip-links": "planner", "clip-slash": "planner", "clip-assign": "planner", "clip-tokens": "settings", "clip-files": "planner", notes: "planner", drawing: "planner", "notes-split": "planner", habits: "planner", workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", whatsnew: "settings", connect: "account" }[scene] ?? null;
 
 // A clip keeps showing as completed what it completed.
 const completed = new Set();
@@ -273,6 +273,8 @@ window.__TAURI_INTERNALS__ = {
       case "peek_note": return { title: "Thursday", text: "## Calls\n- [x] Printer: proofs on Monday\n- [ ] Send the **final** file\n- Ask about paper\n\nSecond page of notes\nA seventh line\nAn eighth line" };
       case "transcribe_voice": return "Call Ana tomorrow at 9 #Home";
       case "append_text": return null;
+      case "read_dropped_file": return new ArrayBuffer(8);
+      case "attach_note_file": { const added = (window.__added ??= []); added.push({ id: "att-" + added.length, name: ["Floor plan.pdf", "Moodboard.png", "Budget.xlsx"][added.length % 3], size: 91000 + added.length * 40000, drawing: false }); return added.at(-1).id; }
       case "place_item": {
         const groups = window.__design?.groups ?? [];
         const moved = groups.find((g) => g.key === args.id);
@@ -314,7 +316,7 @@ window.__TAURI_INTERNALS__ = {
       case "add_note": return "n1";
       case "read_note": return { ...demoNotes().find((note) => note.id === args.noteId), ...written.get(args.noteId), version: "1:demo", locked: null };
       case "save_note": written.set(args.noteId, { text: args.text }); return { applied: true, version: "2:demo" };
-      case "note_attachments": return args.noteId === "n1" ? [{ id: "a1", name: "Site map.excalidraw.png", size: 24576, drawing: true }, { id: "a2", name: "Brief.pdf", size: 183000, drawing: false }] : [];
+      case "note_attachments": return args.noteId === "n1" ? [{ id: "a1", name: "Site map.excalidraw.png", size: 24576, drawing: true }, { id: "a2", name: "Brief.pdf", size: 183000, drawing: false }, ...(window.__added ?? [])] : [];
       case "capture_account_connected": return scene !== "connect";
       case "capture_suggestions": return structuredClone(suggestions);
       case "capture_timer": return null;

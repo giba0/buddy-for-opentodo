@@ -190,6 +190,40 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
     return () => clearTimeout(wait);
   }, [current?.id, list === null, readFiles]);
 
+  // Files dropped on the window while a note is open are attached to it.
+  useEffect(() => {
+    if (!current || sketch !== null) return;
+    const noteId = current.id;
+    const dropped = (event: Event) => {
+      const { files, rejected } = (event as CustomEvent<{ files: { id: string; name: string; type: string }[]; rejected: number }>).detail;
+      void (async () => {
+        let attached = 0;
+        let failed = rejected;
+        for (const file of files) {
+          try {
+            const bytes = await invoke<ArrayBuffer>("read_dropped_file", { id: file.id });
+            await invoke<string>("attach_note_file", new Uint8Array(bytes), {
+              headers: {
+                "x-note-id": noteId,
+                "x-file-name": encodeURIComponent(file.name),
+                "x-content-type": file.type || "application/octet-stream",
+                "x-idempotency-key": crypto.randomUUID(),
+              },
+            });
+            attached += 1;
+          } catch {
+            failed += 1;
+          }
+        }
+        if (attached > 0) await readFiles(noteId);
+        if (failed > 0) onMessage("Some files were not attached. Each must be a non-empty file of at most 25 MB.", true);
+        else onMessage(attached === 1 ? "File attached." : "Files attached.");
+      })();
+    };
+    window.addEventListener("buddy-for-opentodo-files", dropped);
+    return () => window.removeEventListener("buddy-for-opentodo-files", dropped);
+  }, [current, sketch, readFiles, onMessage]);
+
   const unsaved = sketch !== null || Boolean(fresh?.title.trim()) || (current !== null && isUnsaved(current.id));
   useEffect(() => {
     onUnsaved(unsaved);

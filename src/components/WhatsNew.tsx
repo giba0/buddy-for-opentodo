@@ -4,9 +4,19 @@ import { useCallback, useEffect, useRef, useState } from "react";
 const SLIDES = [
   { clip: "task", title: "Everything about a task, in one screen", text: "Subtasks with their progress, comments, reminders, and the time you spent, without opening the browser. Press Enter on any task." },
   { clip: "mention", title: "Mention a teammate", text: "Type @ in a comment and pick a member of a shared project. OpenTodo tells them, and comments now show who wrote them." },
-  { clip: "repeat", title: "Repeat, assign, and set a start date", text: "Press r to repeat a task, in a few clicks or in your own words. Shift A gives it to someone, and Shift S says when it becomes relevant." },
-  { clip: "reorder", title: "Your own order", text: "Drag tasks, sections, and labels, or press Alt with an arrow. A line shows where it lands, and Undo puts it back." },
-  { clip: "trash", title: "A Trash you can open", text: "Deleted tasks and notes wait in the Trash. Restore one with r, delete it for good, or empty it after a question. Press g then x." },
+  { clip: "assign", title: "Hand a task over", text: "Press Shift A to give a task in a shared project to one of its members, or to nobody." },
+  { clip: "repeat", title: "Repeat a task", text: "Press r to choose how a task repeats, or write it in your own words. OpenTodo turns the words into its own rule." },
+  { clip: "reorder", title: "Your own order", text: "Drag tasks, sections, and labels, or press Alt with an arrow. Today and Upcoming can follow your manual order too." },
+  { clip: "dictate", title: "Say it, and it is a task", text: "Press the microphone or Command Shift D in Quick Add, speak for up to a minute, and your server writes it down." },
+  { clip: "append", title: "Add a line to a note", text: "Type >a in Quick Add, pick a note or a task, and write a line at its end without opening it." },
+  { clip: "files", title: "Drop files on a note", text: "Drag files from your desktop onto a note or a task to attach them, as you already could in Quick Add." },
+  { clip: "search", title: "Search everything", text: "Press Command K in the Planner to find tasks, notes, projects, and labels in one place." },
+  { clip: "links", title: "Link your notes", text: "Type [[ in a note to link a task, another note, or a project, and see which notes link to a task." },
+  { clip: "slash", title: "Write faster", text: "Type / for tables, callouts, and more, or use the formatting bar and Command B, I, and K." },
+  { clip: "bell", title: "Notifications in the Planner", text: "The bell shows what OpenTodo tells you: tasks assigned to you and mentions. Click one to open its task." },
+  { clip: "activity", title: "Who did what", text: "The clock beside a project's title lists what people did in it, comments included. A task has its own Activity." },
+  { clip: "trash", title: "A Trash you can open", text: "Deleted tasks and notes wait in the Trash. Restore one, delete it for good, or empty it. Press g then x." },
+  { clip: "tokens", title: "Know what has access", text: "Settings lists your API tokens and when each was last used, so you can revoke the ones you no longer need." },
 ];
 const OPEN = "buddy-for-opentodo-whats-new";
 
