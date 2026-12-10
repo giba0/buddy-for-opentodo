@@ -6,7 +6,7 @@ import { removeToken } from "./commands";
 import { loadMarkdownEditor, MarkdownEditor } from "./LazyMarkdownEditor";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { imageEmbed, referencedAttachmentIds, resolveEmbeds } from "./noteAttachments";
-import { MOD_KEY } from "./platform";
+import { ALT_KEY, MOD_KEY } from "./platform";
 import { SuggestionList } from "./SuggestionList";
 import { useAttachments, type Attachment } from "./useAttachments";
 
@@ -18,6 +18,12 @@ type SavedNote = { id: string; bodyVersion: string };
 
 type NoteComposerProps = {
   initialTitle: string;
+  /** Text the note starts with, such as the description of a task turned into a note. */
+  initialBody?: string;
+  /** Tells whether nothing is written yet, so that an empty note can give way to the task bar. */
+  onEmpty?: (empty: boolean) => void;
+  /** Turns what is written into a task instead. */
+  onSwitchToTask: (title: string, body: string) => void;
   accountConnected: boolean;
   suggestions: CaptureSuggestions | null;
   onExit: (status?: string) => void;
@@ -27,12 +33,12 @@ type NoteComposerProps = {
   onSaved: () => void;
 };
 
-export function NoteComposer({ initialTitle, accountConnected, suggestions, onExit, onDismiss, pinned, onTogglePin, onSaved }: NoteComposerProps) {
+export function NoteComposer({ initialTitle, initialBody = "", onSwitchToTask, onEmpty, accountConnected, suggestions, onExit, onDismiss, pinned, onTogglePin, onSaved }: NoteComposerProps) {
   const titleRef = useRef<HTMLInputElement>(null);
   const requestKey = useRef<string | null>(null);
   const [title, setTitle] = useState(initialTitle);
-  const [body, setBody] = useState("");
-  const [expanded, setExpanded] = useState(false);
+  const [body, setBody] = useState(initialBody);
+  const [expanded, setExpanded] = useState(initialBody.trim() !== "");
   const [project, setProject] = useState<CaptureSuggestion | null>(null);
   const [labels, setLabels] = useState<CaptureSuggestion[]>([]);
   const [saving, setSaving] = useState(false);
@@ -209,6 +215,27 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
     }
   }
 
+  const blank = isEmpty && !project && labels.length === 0;
+  useEffect(() => {
+    onEmpty?.(blank);
+  }, [blank, onEmpty]);
+
+  // ⌘⌥X turns what is written into a task.
+  useEffect(() => {
+    const toTask = (event: globalThis.KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || !event.altKey || event.code !== "KeyX") return;
+      event.preventDefault();
+      if (locked) return;
+      if (included.length > 0) {
+        setStatus("Files are attached to this note. Save it first, or remove them to write a task.");
+        return;
+      }
+      onSwitchToTask(title.trim(), body);
+    };
+    window.addEventListener("keydown", toTask, true);
+    return () => window.removeEventListener("keydown", toTask, true);
+  }, [body, included.length, locked, onSwitchToTask, title]);
+
   function chooseSuggestion(suggestion: CaptureSuggestion) {
     if (!token) return;
     const next = removeToken(title, token.start, token.end);
@@ -357,6 +384,7 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
             <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> Save and open</span>
           </>
         )}
+        {savedNote === null && <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>{ALT_KEY}</kbd><kbd>X</kbd> As task</span>}
         <span className="capture-key-help"><kbd>Esc</kbd> Close</span>
       </footer>
     </div>

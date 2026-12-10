@@ -13,6 +13,7 @@ Press `?` in the Planner or on a task to see this list in the app.
 | Keys | Action |
 | --- | --- |
 | **⌘⇧Space** (macOS) · **Ctrl+Shift+Space** | Quick Add |
+| **⌘⌥Space** (macOS) · **Ctrl+Alt+Space** | A new note |
 | **⌘⌥O** (macOS) · **Ctrl+Alt+O** | Open OpenTodo in your browser |
 
 Both can be changed in Settings.
@@ -122,6 +123,7 @@ Type to filter, or write a date such as `next fri`. Arrows move, **Enter** choos
 | **⌘ K** | Find a task |
 | **⌘ ⇧ P** | Pin the window |
 | **⌘ ⇧ D** | Dictate the task; again to write it, **Esc** to drop it |
+| **⌘ ⌥ X** | Turn the task you are typing into a note, and a note into a task |
 | **Esc** | Close |
 
 ## Tray panel

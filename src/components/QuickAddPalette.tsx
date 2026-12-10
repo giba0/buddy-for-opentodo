@@ -18,7 +18,7 @@ import { NoteComposer } from "./NoteComposer";
 import { barInset, grow, type Shift, shrink } from "./pageMotion";
 import { Planner } from "./Planner";
 import type { PlannerEntry } from "./shortcuts";
-import { MOD_KEY } from "./platform";
+import { ALT_KEY, MOD_KEY } from "./platform";
 import { useDictation } from "./useDictation";
 import { withDictation } from "./dictationModel";
 import { createPreviewBudget } from "./previewBudget";
@@ -201,6 +201,8 @@ function chipHue(kind: string, text: string): string {
 declare global {
   interface Window {
     __BUDDY_CAPTURE__?: boolean;
+    /** Set with each activation: which global shortcut showed Quick Add. */
+    __buddyCaptureMode?: "task" | "note" | "";
   }
 }
 
@@ -229,6 +231,8 @@ export function QuickAddPalette() {
   const [previewRetry, setPreviewRetry] = useState(0);
   // Null while capturing a task; a note keeps its own draft until it is saved or left.
   const [noteTitle, setNoteTitle] = useState<string | null>(null);
+  // The text a note starts with when a task is turned into one.
+  const [noteBody, setNoteBody] = useState("");
   // The search mode adds a line to a note or task instead of viewing one.
   const [appending, setAppending] = useState(false);
   // Null outside search; otherwise the text the search started with.
@@ -241,6 +245,7 @@ export function QuickAddPalette() {
   pageRef.current = page;
   const unsavedTaskRef = useRef(false);
   const noteOpenRef = useRef(false);
+  const noteEmptyRef = useRef(true);
   noteOpenRef.current = noteTitle !== null;
   const reportUnsaved = useCallback((unsaved: boolean) => { unsavedTaskRef.current = unsaved; }, []);
   const [activeCommand, setActiveCommand] = useState(0);
@@ -416,7 +421,7 @@ export function QuickAddPalette() {
   const plannerView = useRef<PlannerEntry>("today");
   const caretAtStart = useRef(false);
   const cardRef = useRef<HTMLElement>(null);
-  const barSize = useRef({ width: 732, height: 148 });
+  const barSize = useRef({ width: 852, height: 148 });
   const growFrom = useRef<string | null>(null);
   const moving = useRef(false);
 
@@ -743,11 +748,36 @@ export function QuickAddPalette() {
     goPage(null);
   }
 
+  /** A task being written becomes a note: the line is the title, the description the body. */
+  function switchToNote() {
+    if (attachments.length > 0) {
+      setStatus("Files are attached to this task. Add the task first, or remove them to write a note.");
+      return;
+    }
+    const title = line.trim();
+    const body = description ?? "";
+    resetTask();
+    setDescription(null);
+    setTimed(false);
+    setNoteBody(body);
+    setNoteTitle(title);
+  }
+
+  /** A note being written becomes a task: the title is the line, the body the description. */
+  function switchToTask(title: string, body: string) {
+    refocusAfterNote.current = true;
+    setNoteTitle(null);
+    setNoteBody("");
+    applyLine(title);
+    setDescription(body.trim() ? body : null);
+    setStatus("");
+  }
+
   function runCommand(command: PaletteCommand, rest: string) {
     resetTask();
     setStatus("");
     setTimed(command.id === "timer");
-    if (command.id === "note") setNoteTitle(rest);
+    if (command.id === "note") { setNoteBody(""); setNoteTitle(rest); }
     else if (command.id === "find" || command.id === "append") {
       setAppending(command.id === "append");
       setSearchStart(rest);
@@ -786,6 +816,22 @@ export function QuickAddPalette() {
     };
   }, [page]);
 
+  const switchToNoteRef = useRef<() => void>(() => undefined);
+  switchToNoteRef.current = switchToNote;
+
+  // ⌘⌥X turns the task being written into a note.
+  useEffect(() => {
+    if (page !== null || noteTitle !== null || searchStart !== null || trayTask !== null || locked) return;
+    const toNote = (event: globalThis.KeyboardEvent) => {
+      // The code, not the letter: Option X types a different character on a Mac.
+      if (!(event.metaKey || event.ctrlKey) || !event.altKey || event.code !== "KeyX") return;
+      event.preventDefault();
+      switchToNoteRef.current();
+    };
+    window.addEventListener("keydown", toNote, true);
+    return () => window.removeEventListener("keydown", toNote, true);
+  }, [locked, noteTitle, page, searchStart, trayTask]);
+
   const handoffRef = useRef<(handoff: { to: "add" | "search"; context: string | null }) => void>(() => undefined);
   handoffRef.current = ({ to, context }) => {
     // Unsaved text and a note being written stay in front.
@@ -804,6 +850,9 @@ export function QuickAddPalette() {
   // the tray. Unsaved text and a note being written are left in place.
   useEffect(() => {
     const open = () => {
+      // Read before anything is awaited: it belongs to this activation only.
+      const mode = window.__buddyCaptureMode ?? "";
+      window.__buddyCaptureMode = "";
       void (async () => {
         const handoff = await invoke<{ to: "add" | "search"; context: string | null } | null>("take_handoff");
         if (handoff) {
@@ -812,6 +861,17 @@ export function QuickAddPalette() {
         }
         const requested = await invoke<Page | "capture" | null>("take_requested_page");
         const taskId = await invoke<string | null>("take_requested_task");
+        if (mode === "note") {
+          // A task already typed becomes the note's title, so nothing is lost.
+          if (pageRef.current !== null) showPage(null);
+          if (!noteOpenRef.current) switchToNoteRef.current();
+          return;
+        }
+        // An empty note left behind gives way to the task bar the next time.
+        if (noteOpenRef.current && noteEmptyRef.current && !requested && !taskId) {
+          leaveMode();
+          return;
+        }
         if (unsavedTaskRef.current || (noteOpenRef.current && requested === null)) {
           showPage(pageRef.current);
           return;
@@ -1092,6 +1152,9 @@ export function QuickAddPalette() {
         ) : noteTitle !== null ? (
           <NoteComposer
             initialTitle={noteTitle}
+            initialBody={noteBody}
+            onSwitchToTask={switchToTask}
+            onEmpty={(empty) => { noteEmptyRef.current = empty; }}
             accountConnected={accountConnected === true}
             suggestions={suggestions}
             onExit={leaveMode}
@@ -1375,6 +1438,7 @@ export function QuickAddPalette() {
               <span className="capture-key-help"><kbd>Shift</kbd><kbd>Enter</kbd> Description</span>
               <span className="capture-key-help"><kbd>Enter</kbd> {savedTask ? "Retry" : "Add"}</span>
               <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> {savedTask ? "Retry and open" : "Add and open"}</span>
+              {!savedTask && <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>{ALT_KEY}</kbd><kbd>X</kbd> As note</span>}
             </>
           ) : (
             <>

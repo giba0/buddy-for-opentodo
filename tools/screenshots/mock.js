@@ -377,6 +377,7 @@ window.__TAURI_INTERNALS__ = {
       case "get_saved_server_url": return "";
       case "get_capture_shortcut": return navigator.platform.includes("Mac") ? "shift+super+Space" : "shift+control+Space";
       case "get_show_main_shortcut": return "alt+super+KeyO";
+    case "get_note_shortcut": return "alt+super+Space";
       case "get_tray_refresh": return 5;
       case "get_search_completed": return false;
       case "get_link_target": return { prefersApp: true, appFound: true };
