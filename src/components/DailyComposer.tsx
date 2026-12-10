@@ -1,3 +1,4 @@
+import { refocus } from "./refocus";
 import { invoke } from "@tauri-apps/api/core";
 import { Suspense, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { AttachmentChips, AttachmentControls } from "./AttachmentControls";
@@ -80,7 +81,7 @@ const [removing, setRemoving] = useState<string | null>(null);
   useEffect(() => {
     load();
     const refresh = () => {
-      requestAnimationFrame(() => inputRef.current?.focus());
+      requestAnimationFrame(() => refocus(inputRef.current));
       load();
     };
     refresh();

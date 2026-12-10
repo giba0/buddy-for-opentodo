@@ -1,3 +1,4 @@
+import { refocus as retakeFocus } from "./refocus";
 import { completionStatus } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { markdownKeymap, markdownLanguage } from "@codemirror/lang-markdown";
@@ -195,7 +196,7 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
       view.focus();
     }
     const refocus = () => {
-      if (autoFocus) requestAnimationFrame(() => view.focus());
+      if (autoFocus) requestAnimationFrame(() => { retakeFocus(view.contentDOM); view.focus(); });
     };
     window.addEventListener("buddy-for-opentodo-activate-capture", refocus);
     return () => {

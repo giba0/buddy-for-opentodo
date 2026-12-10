@@ -1,3 +1,4 @@
+import { refocus } from "./refocus";
 import { inboxNotice } from "./workspaceModel";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -483,7 +484,7 @@ export function QuickAddPalette() {
     const activate = () => {
       setStatus("");
       void checkAccount();
-      requestAnimationFrame(() => inputRef.current?.focus());
+      requestAnimationFrame(() => refocus(inputRef.current));
     };
     window.addEventListener("buddy-for-opentodo-activate-capture", activate);
     void checkAccount(true);

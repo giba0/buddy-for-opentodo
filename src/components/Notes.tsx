@@ -490,6 +490,10 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
     },
   }));
 
+  const hint = (does: string, ...names: string[]) => (
+    <span>{names.map((text) => <kbd key={text}>{text}</kbd>)} {does}</span>
+  );
+
   const move = (event: KeyboardEvent): boolean => {
       if (!current) {
         if (!emptyDay || !notes[0] || !["j", "k", "ArrowDown", "ArrowUp"].includes(event.key)) return false;
@@ -683,6 +687,19 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
             </DailyCalendar>}
           </div>
         )}
+      {list && (
+        <footer className="cal-hints">
+          {hint("Move", "j", "k")}
+          {hint("Write", "Enter")}
+          {hint("Leave", "Esc")}
+          {hint("Mode", "e", "s", "p")}
+          <span className="cal-space" />
+          {hint("Calendar", "c")}
+          {hint("Today", "t")}
+          {hint("OpenTodo", MOD_KEY, "O")}
+          {hint("All keys", "?")}
+        </footer>
+      )}
       {sketch && (
         <Suspense fallback={<div className="drawing"><p>Opening the drawing…</p></div>}>
           <Drawing name={sketch.name.slice(0, -DRAWING_SUFFIX.length)} picture={sketch.picture} onSave={(png) => storeDrawing(sketch, png)} onClose={() => setSketch(null)} />
