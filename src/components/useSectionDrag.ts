@@ -8,6 +8,21 @@ export type SectionDrag = { id: string; over: string | null; near: Near | null }
 /** The task under the pointer, and whether the pointer is in its lower half. */
 export type Near = { id: string; after: boolean };
 
+/** Stops the click a drag ends with, wherever it lands; gone after a moment if none comes. */
+function eatNextClick() {
+  const eat = (event: Event) => {
+    event.stopPropagation();
+    event.preventDefault();
+    done();
+  };
+  const done = () => {
+    window.removeEventListener("click", eat, true);
+    window.clearTimeout(timer);
+  };
+  const timer = window.setTimeout(done, 100);
+  window.addEventListener("click", eat, true);
+}
+
 /** Pointer-event drag of a task onto an element holding `data-section`. The write is the caller's. Escape cancels. */
 export function useSectionDrag(onDrop: (id: string, section: string | null, near: Near | null) => void) {
   const [drag, setDrag] = useState<SectionDrag | null>(null);
@@ -69,6 +84,8 @@ export function useSectionDrag(onDrop: (id: string, section: string | null, near
       const section = moved ? sectionAt(event.clientX, event.clientY) : null;
       const near = moved ? nearAt(event.clientX, event.clientY) : null;
       swallow.current = moved;
+      // The drop may re-render the row and drop this handler before the click arrives, so the click is caught on the window.
+      if (moved) eatNextClick();
       finish();
       if (section || near) onDrop(held.id, section, near);
     },
