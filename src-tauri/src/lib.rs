@@ -593,6 +593,8 @@ pub fn run() {
             task_comments::edit_comment,
             task_comments::delete_comment,
             task_history::task_history,
+            task_history::task_activity,
+            task_history::project_activity,
             task_history::note_history,
             notifications::list_notifications,
             notifications::mark_notification_read,

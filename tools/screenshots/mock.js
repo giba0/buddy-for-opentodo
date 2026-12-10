@@ -266,6 +266,11 @@ window.__TAURI_INTERNALS__ = {
       case "reach_task": return null;
       case "peek_note": return { title: "Thursday", text: "## Calls\n- [x] Printer: proofs on Monday\n- [ ] Send the **final** file\n- Ask about paper\n\nSecond page of notes\nA seventh line\nAn eighth line" };
       case "transcribe_voice": return "Call Ana tomorrow at 9 #Home";
+      case "project_activity": return { more: true, events: [
+        { at: Date.now() - 600e3, text: "Amy Lee completed “Send the final file”", lines: ["Completed"] },
+        { at: Date.now() - 3600e3, text: "You commented on “Review the release notes”", lines: [] },
+        { at: Date.now() - 86400e3, text: "Raj Patel rescheduled “Plan the sprint”", lines: ["Due: 2026-12-08 → 2026-12-11"] }] };
+      case "task_activity": return { more: false, events: [{ at: Date.now() - 1800e3, text: "Amy Lee commented on", lines: [] }, { at: Date.now() - 7200e3, text: "You edited", lines: ["Priority: 4 → 2"] }] };
       case "place_task": return { from: 1, to: 2 }; case "restore_position": return true;
       case "task_people": return [{ id: "me", name: "Gil", you: true }, { id: "amy", name: "Amy Lee", you: false }, { id: "raj", name: "Raj Patel", you: false }];
       case "note_to_task": case "undo_note_to_task": case "file_note": case "rename_note": case "trash_note": case "restore_note": return null;

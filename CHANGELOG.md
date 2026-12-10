@@ -14,6 +14,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ### Added
 
+- **Activity** of a project (the clock beside its title, or `i`) and of a task (below History): who did what, comments included, newest first.
 - Today and Upcoming can follow OpenTodo's manual order: a button at the top right switches between **By date** and **Manual order**, and tasks then move within their group or day like any other list.
 - **Dictate** a task in Quick Add: the microphone button or **⌘⇧D** records a phrase of up to a minute, your OpenTodo server turns it into text, and the line is read as if you had typed it.
 - Reorder tasks in the Inbox, projects, and labels: drag a task above or below another, or press **Alt ↑ / ↓** (with **Shift** for the top or bottom). A line shows where it lands, subtasks move with their parent, and **Undo** puts it back.
