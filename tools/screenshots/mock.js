@@ -129,7 +129,7 @@ const calendarData = (from, to) => ({
 });
 
 // The project opened from the sidebar.
-const designList = () => ({
+const designList = () => window.__design ??= ({
   kind: "project", id: "p3", open: 7, done: 3,
   groups: [
     { key: "none", name: "No section", later: false, rows: [
@@ -164,7 +164,7 @@ const WORKSPACES = [
   { id: "w3", name: "Family", color: "#16a34a", default: false, calendar: true, timeTracking: true, inbox: 1, today: 2 },
 ];
 const spaceOf = { Work: "w2", Design: "w2", "Release 2.0": "w2", Home: "w3", Family: "w3" };
-if (scene === "project") localStorage.setItem("buddy.sidebar", JSON.stringify({ favourites: ["project:p1", "label:l1"] }));
+if (scene === "project" || scene === "clip-reorder" || scene === "clip-activity") localStorage.setItem("buddy.sidebar", JSON.stringify({ favourites: ["project:p1", "label:l1"] }));
 if (scene === "workspaces") localStorage.setItem("buddy.workspace", "w2");
 if (scene === "everywhere") localStorage.setItem("buddy.workspace", "all");
 const inSpaces = (data, wanted) => {
@@ -238,7 +238,7 @@ function habitBoard() {
   ] };
 }
 
-const page = { "clip-notes": "planner", "clip-days": "planner", "clip-drawing": "planner", "clip-window": "settings", notes: "planner", drawing: "planner", "notes-split": "planner", habits: "planner", workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", whatsnew: "settings", connect: "account" }[scene] ?? null;
+const page = { "clip-notes": "planner", "clip-days": "planner", "clip-drawing": "planner", "clip-window": "settings", "clip-task": "planner", "clip-mention": "planner", "clip-reorder": "planner", "clip-trash": "planner", "clip-repeat": "planner", "clip-manual": "planner", "clip-bell": "planner", "clip-activity": "planner", "clip-search": "planner", "clip-links": "planner", "clip-slash": "planner", "clip-assign": "planner", "clip-tokens": "settings", "clip-files": "planner", notes: "planner", drawing: "planner", "notes-split": "planner", habits: "planner", workspaces: "planner", everywhere: "planner", anytime: "planner", agenda: "planner", project: "planner", quarter: "planner", plan: "planner", inboxplan: "planner", month: "planner", week: "planner", day: "planner", "video-planner": "planner", "video-edit": "planner", today: "planner", upcoming: "planner", task: "planner", keys: "planner", settings: "settings", whatsnew: "settings", connect: "account" }[scene] ?? null;
 
 // A clip keeps showing as completed what it completed.
 const completed = new Set();
@@ -273,7 +273,18 @@ window.__TAURI_INTERNALS__ = {
       case "peek_note": return { title: "Thursday", text: "## Calls\n- [x] Printer: proofs on Monday\n- [ ] Send the **final** file\n- Ask about paper\n\nSecond page of notes\nA seventh line\nAn eighth line" };
       case "transcribe_voice": return "Call Ana tomorrow at 9 #Home";
       case "append_text": return null;
-      case "place_item": return { from: 1, to: 2 }; case "restore_item": return true;
+      case "read_dropped_file": return new ArrayBuffer(8);
+      case "attach_note_file": { const added = (window.__added ??= []); added.push({ id: "att-" + added.length, name: ["Floor plan.pdf", "Moodboard.png", "Budget.xlsx"][added.length % 3], size: 91000 + added.length * 40000, drawing: false }); return added.at(-1).id; }
+      case "place_item": {
+        const groups = window.__design?.groups ?? [];
+        const moved = groups.find((g) => g.key === args.id);
+        if (moved && args.kind === "section") {
+          groups.splice(groups.indexOf(moved), 1);
+          const at = args.next ? groups.findIndex((g) => g.key === args.next) : groups.findIndex((g) => g.key === args.previous) + 1;
+          groups.splice(at, 0, moved);
+        }
+        return { from: 1, to: 2 };
+      } case "restore_item": return true;
       case "list_api_tokens": return [
         { id: "k1", name: "Buddy on this Mac", scope: "full", createdAt: Date.now() - 9e8, lastUsedAt: Date.now() - 20e3, current: true },
         { id: "k2", name: "desk-assistant", scope: "agent", createdAt: Date.now() - 5e8, lastUsedAt: Date.now() - 3 * 3600e3, current: false },
@@ -284,13 +295,28 @@ window.__TAURI_INTERNALS__ = {
         { at: Date.now() - 3600e3, text: "You commented on “Review the release notes”", lines: [] },
         { at: Date.now() - 86400e3, text: "Raj Patel rescheduled “Plan the sprint”", lines: ["Due: 2026-12-08 → 2026-12-11"] }] };
       case "task_activity": return { more: false, events: [{ at: Date.now() - 1800e3, text: "Amy Lee commented on", lines: [] }, { at: Date.now() - 7200e3, text: "You edited", lines: ["Priority: 4 → 2"] }] };
-      case "place_task": return { from: 1, to: 2 }; case "restore_position": return true;
+      case "place_task": {
+        // A clip sees the move it makes.
+        const groups = window.__design?.groups ?? [];
+        const from = groups.find((g) => g.rows.some((r) => r.id === args.taskId));
+        const moved = from?.rows.find((r) => r.id === args.taskId);
+        if (moved) {
+          from.rows = from.rows.filter((r) => r !== moved);
+          const into = groups.find((g) => g.rows.some((r) => r.id === args.next)) ?? groups.find((g) => g.rows.some((r) => r.id === args.previous));
+          if (into) {
+            const at = args.next ? into.rows.findIndex((r) => r.id === args.next) : into.rows.findIndex((r) => r.id === args.previous) + 1;
+            into.rows.splice(at, 0, moved);
+          } else from.rows.push(moved);
+        }
+        return { from: 1, to: 2 };
+      }
+      case "restore_position": return true;
       case "task_people": return [{ id: "me", name: "Gil", you: true }, { id: "amy", name: "Amy Lee", you: false }, { id: "raj", name: "Raj Patel", you: false }];
       case "note_to_task": case "undo_note_to_task": case "file_note": case "rename_note": case "trash_note": case "restore_note": return null;
       case "add_note": return "n1";
       case "read_note": return { ...demoNotes().find((note) => note.id === args.noteId), ...written.get(args.noteId), version: "1:demo", locked: null };
       case "save_note": written.set(args.noteId, { text: args.text }); return { applied: true, version: "2:demo" };
-      case "note_attachments": return args.noteId === "n1" ? [{ id: "a1", name: "Site map.excalidraw.png", size: 24576, drawing: true }, { id: "a2", name: "Brief.pdf", size: 183000, drawing: false }] : [];
+      case "note_attachments": return args.noteId === "n1" ? [{ id: "a1", name: "Site map.excalidraw.png", size: 24576, drawing: true }, { id: "a2", name: "Brief.pdf", size: 183000, drawing: false }, ...(window.__added ?? [])] : [];
       case "capture_account_connected": return scene !== "connect";
       case "capture_suggestions": return structuredClone(suggestions);
       case "capture_timer": return null;

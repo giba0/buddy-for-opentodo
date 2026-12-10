@@ -29,7 +29,8 @@ Capture a task from any app, plan your day, and get back to work.
 | | |
 | --- | --- |
 | ⚡ **Capture from anywhere** | A global shortcut opens Quick Add over whatever you are doing. OpenTodo's own parser reads dates, projects, labels, and priorities. |
-| 🗓️ **Plan the day** | Today, Upcoming, Anytime, Inbox, Habits, a calendar, projects, labels, and workspaces, in a floating panel or its own window: complete, reschedule, prioritise, and time tasks. |
+| 🗓️ **Plan the day** | Today, Upcoming, Anytime, Inbox, Habits, a calendar, projects, labels, and workspaces, in a floating panel or its own window: complete, reschedule, prioritise, reorder, and time tasks. |
+| ✅ **A whole task screen** | Subtasks, comments with mentions and reactions, reminders, repeating, assignee, start date, time spent, history, and a Trash with Undo. |
 | ⌨️ **Same keys as the web app** | `g t`, `j`, `k`, `c`, `1`–`4`, `s` and friends work here too. Press `?` to see them. The mouse works too: drag tasks across the calendar. |
 | 📝 **Notes and drawings** | Read and write your OpenTodo notes in Markdown, open the day's note from a small calendar, and draw with Excalidraw inside a note. |
 | 🌗 **Light or dark** | Follows your system's appearance, and shows times in 12 or 24 hours as your OpenTodo account does, when your server sends that choice. |
@@ -93,17 +94,17 @@ End-to-end encrypted accounts are not supported. Use the OpenTodo PWA for those.
 | In the companion | In OpenTodo (browser or PWA) |
 | --- | --- |
 | Quick Add, notes, and attachments | Everything, including offline use and sync |
-| Notes: read, edit the text, draw; daily notes that exist | Creating daily notes, titles, and note history |
+| Notes: read, edit, draw, link with `[[`, search, history; daily notes that exist | Creating daily notes |
 | Today, Upcoming, Anytime, and Inbox | Custom views and the full filter |
-| Projects, labels, and sections: browse, create, rename, colour, archive a project, move tasks | Deleting and reordering them; workspaces and members |
+| Projects, labels, and sections: browse, create, rename, colour, archive a project, move and reorder tasks, sections, and labels | Deleting and reordering projects; workspaces and members |
 | Habits: today's progress, checking in, correcting recent days | Creating habits and their statistics |
 | Calendar by day, week, month, quarter, and Plan; Agenda; moving and resizing with the keyboard or the mouse | Editing events and objectives |
-| Search and edit one task; its subtasks, reminders, and comments; move a task to the Trash, with Undo | Nesting subtasks, comment mentions and reactions, repetition rules, bulk editing |
-| Timers, and reminders while the companion runs | Notifications on your devices |
+| Search and edit one task, with its subtasks, reminders, repeat rule, assignee, start date, time entries, comments, mentions, and reactions; the Trash, with Undo | Custom repetition rules, bulk editing |
+| Timers, reminders while the companion runs, and a list of your OpenTodo notifications | Notifications on your devices |
 
 ## Project status
 
-`v0.9.0`. Still before 1.0, so details may change between versions.
+`v0.10.0`. Still before 1.0, so details may change between versions.
 
 | Platform | Status |
 | --- | --- |

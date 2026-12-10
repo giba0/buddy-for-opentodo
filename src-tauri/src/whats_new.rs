@@ -8,7 +8,7 @@ use crate::{desktop, planner_window};
 const FILE: &str = "whats-new-seen.txt";
 /// The release the screen describes. A patch release leaves it alone, so the
 /// same news is not shown twice.
-const EDITION: &str = "0.9";
+const EDITION: &str = "0.10";
 
 fn unseen(saved: Option<&str>) -> bool {
     saved.map(str::trim) != Some(EDITION)
@@ -51,7 +51,7 @@ mod tests {
     #[test]
     fn shows_each_edition_once() {
         assert!(unseen(None));
-        assert!(unseen(Some("0.8")));
-        assert!(!unseen(Some("0.9\n")));
+        assert!(unseen(Some("0.9")));
+        assert!(!unseen(Some("0.10\n")));
     }
 }

@@ -581,6 +581,47 @@ pub async fn save_note_drawing(
     .await
 }
 
+/// Attaches a file dropped on a note. The note must be one this window listed.
+#[tauri::command]
+pub async fn attach_note_file(
+    app: AppHandle,
+    window: WebviewWindow,
+    request: Request<'_>,
+) -> Result<String, String> {
+    desktop::require_task_window(&window)?;
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("The file could not be read.".into());
+    };
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned)
+            .ok_or_else(|| "The file details are missing.".to_owned())
+    };
+    let note_id = header("x-note-id")?;
+    let file_name = crate::percent_decode(&header("x-file-name")?)?;
+    let content_type = header("x-content-type")?;
+    let idempotency_key = header("x-idempotency-key")?;
+    let account = app.state::<AppState>().require_active_account()?;
+    require_listed(&account.key(), &note_id)?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    opentodo_api::upload_attachment(
+        &account.server_origin,
+        &token,
+        opentodo_api::Owner::Note,
+        &note_id,
+        opentodo_api::NewAttachment {
+            file_name,
+            content_type,
+            bytes: bytes.clone(),
+        },
+        &idempotency_key,
+    )
+    .await
+}
+
 /// Removes a drawing that a newer one replaced. Nothing else can be removed.
 #[tauri::command]
 pub async fn remove_note_drawing(

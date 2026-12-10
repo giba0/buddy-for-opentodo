@@ -115,10 +115,10 @@ async function click(selector, text) {
   await press();
 }
 const CODES = { Enter: 13, Escape: 27 };
-async function key(name) {
-  const text = name === "Enter" ? "\r" : name.length === 1 ? name : undefined;
+async function key(name, modifiers = 0) {
+  const text = modifiers ? undefined : name === "Enter" ? "\r" : name.length === 1 ? name : undefined;
   const code = name.length === 1 ? name.toUpperCase().charCodeAt(0) : CODES[name];
-  const base = { key: name, code: name.length === 1 ? `Key${name.toUpperCase()}` : name, windowsVirtualKeyCode: code };
+  const base = { key: name, code: name.length === 1 ? `Key${name.toUpperCase()}` : name, windowsVirtualKeyCode: code, modifiers };
   await send("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", ...base, text });
   await send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
 }
@@ -206,6 +206,265 @@ const clips = {
       await move(...spot(660, 480));
       await press();
       await wait(2000);
+    },
+  },
+  task: {
+    ready: async () => {
+      await key("g");
+      await key("t");
+      await wait(700);
+      await key("j");
+      await key("Enter");
+      await find(".task-subtasks");
+    },
+    film: async () => {
+      const scroll = (selector) => evaluate(`document.querySelector(${JSON.stringify(selector)})?.scrollIntoView({ behavior: "smooth", block: "center" })`);
+      await wait(1100);
+      await click(".subtask-row:not([data-done]) .tray-check");
+      await wait(1000);
+      await scroll(".task-comments");
+      await wait(1700);
+      await scroll(".task-time");
+      await click(".time-toggle");
+      await wait(1800);
+    },
+  },
+  mention: {
+    ready: async () => {
+      await key("g");
+      await key("t");
+      await wait(700);
+      await key("j");
+      await key("Enter");
+      await find(".task-comments");
+      await evaluate(`document.querySelector(".task-comments").scrollIntoView({ block: "center" })`);
+    },
+    film: async () => {
+      await wait(1000);
+      await click(".comment-new textarea");
+      await write("Thanks! @ra", 90);
+      await wait(1300);
+      await key("Enter");
+      await wait(700);
+      await write("can you check the dates?", 55);
+      await wait(2200);
+    },
+  },
+  reorder: {
+    ready: async () => {
+      await click(".side-row", "Design");
+      await find(".plan-group-header[data-slot]");
+      await find(".plan-row .plan-title");
+      await evaluate(`document.querySelectorAll(".plan-group-grip").forEach((grip) => { grip.style.opacity = 1; })`);
+    },
+    film: async () => {
+      await wait(900);
+      const grip = await find('.plan-group-header[data-slot="s2"] .plan-group-grip');
+      const target = await find('.plan-group-header[data-slot="s1"] .plan-group-toggle');
+      await drag([grip[0], grip[1]], [target[0], target[1] - 8]);
+      await wait(1200);
+      const first = await find(".plan-row .plan-title");
+      const third = await find('.plan-row[data-row="pd2"] .plan-title');
+      await drag([first[0], first[1]], [third[0], third[1] + 10]);
+      await wait(2000);
+    },
+  },
+  trash: {
+    ready: async () => {
+      await key("g");
+      await key("x");
+      await find(".trash-row");
+    },
+    film: async () => {
+      await wait(1200);
+      await key("j");
+      await wait(500);
+      await key("r");
+      await wait(1500);
+      await click("button", "Empty the Trash");
+      await wait(1500);
+    },
+  },
+  repeat: {
+    ready: async () => {
+      await key("g");
+      await key("t");
+      await wait(700);
+      await key("j");
+      await key("Enter");
+      await find(".task-view-title");
+    },
+    film: async () => {
+      await wait(1000);
+      await key("r");
+      await wait(1100);
+      await click(".toolbar-item", "Every weekday");
+      await wait(2000);
+    },
+  },
+  dictate: {
+    ready: async () => {
+      await evaluate(`document.getElementById("root").style.cssText = "width: 720px; margin: 190px auto 0"`);
+            await evaluate(`(() => { const context = new AudioContext(); const sink = context.createMediaStreamDestination(); const tone = context.createOscillator(); tone.connect(sink); tone.start(); navigator.mediaDevices.getUserMedia = async () => sink.stream; })()`);
+      await find(".capture-dictate");
+      await evaluate(`document.querySelector("input, textarea")?.focus()`);
+    },
+    film: async () => {
+      await wait(900);
+      await click(".capture-dictate");
+      await wait(2600);
+      await click(".capture-dictate");
+      await wait(2600);
+    },
+  },
+  append: {
+    ready: async () => {
+      await evaluate(`document.getElementById("root").style.cssText = "width: 720px; margin: 190px auto 0"`);
+            await evaluate(`document.querySelector("input, textarea")?.focus()`);
+    },
+    film: async () => {
+      await wait(800);
+      await write(">a", 160);
+      await wait(900);
+      await key("Enter");
+      await wait(500);
+      await write("release", 110);
+      await wait(1000);
+      await key("Enter");
+      await wait(500);
+      await write("- decided: green for the logo", 55);
+      await wait(900);
+      await key("Enter");
+      await wait(2000);
+    },
+  },
+  bell: {
+    ready: async () => {
+      await find(".notification-bell button");
+    },
+    film: async () => {
+      await wait(1000);
+      await click(".notification-bell button");
+      await wait(3200);
+    },
+  },
+  activity: {
+    ready: async () => {
+      await click(".side-row", "Design");
+      await find(".planner-favourite[aria-label=Activity]");
+    },
+    film: async () => {
+      await wait(1000);
+      await click(".planner-favourite[aria-label=Activity]");
+      await wait(2800);
+    },
+  },
+  search: {
+    ready: async () => {
+      await find(".plan-row");
+    },
+    film: async () => {
+      await wait(900);
+      await key("k", 4);
+      await wait(700);
+      await write("rel", 140);
+      await wait(2400);
+    },
+  },
+  links: {
+    ready: async () => {
+      await openNotes();
+      await click(".notes-calendar-toggle");
+      await click(".notes-list button", "landing page");
+      await wait(900);
+      await click(".notes-modes button", "Split");
+      await find(".notes-source .cm-line");
+    },
+    film: async () => {
+      await wait(900);
+      const [, , x, y, width, height] = await find(".notes-source .cm-line");
+      await move(x + width - 4, y + height / 2);
+      await press();
+      await write("\n\nSee also [[", 70);
+      await wait(1800);
+      await write("Rev", 120);
+      await wait(2000);
+    },
+  },
+  slash: {
+    ready: async () => {
+      await openNotes();
+      await click(".notes-calendar-toggle");
+      await click(".notes-list button", "landing page");
+      await wait(900);
+      await click(".notes-modes button", "Split");
+      await find(".notes-source .cm-line");
+    },
+    film: async () => {
+      await wait(900);
+      const [, , x, y, width, height] = await find(".notes-source .cm-line");
+      await move(x + width - 4, y + height / 2);
+      await press();
+      await write("\n\n/", 120);
+      await wait(2200);
+      await write("tab", 140);
+      await wait(2200);
+    },
+  },
+  assign: {
+    ready: async () => {
+      await key("g");
+      await key("t");
+      await wait(700);
+      await key("j");
+      await key("Enter");
+      await find(".task-view-title");
+    },
+    film: async () => {
+      await wait(1000);
+      await key("A", 8);
+      await wait(1200);
+      await click(".toolbar-item", "Amy");
+      await wait(2200);
+    },
+  },
+  tokens: {
+    ready: async () => {
+      await find(".api-tokens");
+      await evaluate("document.querySelector('.api-tokens').scrollIntoView({ block: 'center' })");
+    },
+    film: async () => {
+      await wait(1000);
+      await click(".api-tokens button", "Show tokens");
+      await wait(1500);
+      await click(".token-list button", "Revoke");
+      await wait(1500);
+      await evaluate("document.querySelector('.token-list').closest('section').previousElementSibling?.scrollIntoView({ block: 'center', behavior: 'smooth' })");
+      await wait(1800);
+    },
+  },
+  files: {
+    ready: async () => {
+      await openNotes();
+      await click(".notes-calendar-toggle");
+      await click(".notes-list button", "Planning for the week");
+      await find(".notes-files");
+    },
+    film: async () => {
+      const drop = (names) => evaluate(`(() => {
+        window.dispatchEvent(new CustomEvent("buddy-for-opentodo-drag", { detail: true }));
+        setTimeout(() => {
+          window.dispatchEvent(new CustomEvent("buddy-for-opentodo-drag", { detail: false }));
+          window.dispatchEvent(new CustomEvent("buddy-for-opentodo-files", { detail: { rejected: 0, files: ${JSON.stringify(names)}.map((name, at) => ({ id: "drop-" + at, name, size: 9000, type: "application/pdf" })) } }));
+        }, 1100);
+      })()`);
+      await wait(900);
+      await evaluate(`document.querySelector(".notes-files")?.scrollIntoView({ block: "center" })`);
+      await move(WIDTH * 0.55, HEIGHT * 0.45);
+      await drop(["Floor plan.pdf"]);
+      await wait(2000);
+      await drop(["Moodboard.png", "Budget.xlsx"]);
+      await wait(2600);
     },
   },
   window: {

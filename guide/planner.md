@@ -82,6 +82,8 @@ While writing, the small button beside a link to a note switches between **link*
 
 **New drawing** opens [Excalidraw](https://excalidraw.com) inside Buddy. **Save to note** attaches the drawing as an `.excalidraw.png` picture and puts it at the end of the text, so the web app shows it too. Choose it under **Attachments**, or click it in Preview, to draw on it again: Buddy attaches the new version, puts it where the old one was, and only then removes the old one (which needs you to be its author, or an owner or admin of the project). A drawing is stored only when you save, needs attachments turned on at your server, and can be up to 10 MB. Excalidraw loads when first used and fetches nothing from other sites; the Chinese and Japanese handwriting font is not included, and Mermaid import is not available.
 
+Drop files from your desktop on an open note to attach them (up to 25 MB each; your server may set a lower limit). They appear under **Attachments** and open in OpenTodo. On the task screen, dropping files attaches them to the task.
+
 <img src="images/drawing.png" alt="The drawing editor opened from a note" width="860">
 
 The calendar on the right marks the days that have a daily note: choose one to read it, or press **t** for today's. For a day without one, **Write it in OpenTodo** opens that day's page, because Buddy cannot create a daily note yet. Press **c** to hide or show the calendar.
@@ -337,8 +339,6 @@ A reminder that follows the date moves with it. If the task has no date, it is l
 ### Comments
 
 **Comments** shows the thread of the task. Write in the box and press **⌘ Enter** (or **Comment**) to add one. **Reply** answers a comment (one level). **Edit** and **Delete** appear on your own comments only. Each comment shows who wrote it by name, taken from the members of the task's project (*A teammate* when that name cannot be found). Under each comment, the reactions people chose show with a count; click one to add or take away yours, or **＋** to pick from the six OpenTodo offers (👍 ❤️ ✅ 👀 🎉 ❓). To name someone, type **@** and the start of their name in a task of a shared project, choose with **↑ ↓** and **Enter** (or **Tab**, or a click), and the name is written as `@Name`. OpenTodo tells that person, and the names in a comment are drawn in colour. Taking a name out of a comment you edit takes the mention away. Personal tasks have nobody to name.
-
-Repetition rules stay in OpenTodo. Some changes to repeating tasks are not offered here for the same reason.
 
 ### History
 
