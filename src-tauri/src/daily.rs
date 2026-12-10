@@ -145,6 +145,42 @@ pub async fn daily_note_for_files(
     read(server, &token, &id, &day).await
 }
 
+/// Which of the files just uploaded the server does not list on the note. Each
+/// is read back before the line that shows it is written.
+#[tauri::command]
+pub async fn missing_daily_files(
+    app: AppHandle,
+    window: WebviewWindow,
+    note_id: String,
+    ids: Vec<String>,
+) -> Result<Vec<String>, String> {
+    desktop::require_capture_window(&window)?;
+    if !opentodo_api::valid_path_id(&note_id)
+        || ids.len() > 10
+        || !ids.iter().all(|id| opentodo_api::valid_path_id(id))
+    {
+        return Err("The files are invalid.".into());
+    }
+    let account = app.state::<AppState>().require_active_account()?;
+    let token = account::token_for_api(&account.server_origin, &account.user_id)?;
+    let found = opentodo_api::note_attachments(&account.server_origin, &token, &note_id).await?;
+    Ok(not_listed(&found, ids))
+}
+
+fn not_listed(found: &Value, ids: Vec<String>) -> Vec<String> {
+    let present: Vec<&str> = found
+        .get("attachments")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|file| file.get("deleted_at").is_none_or(Value::is_null))
+        .filter_map(|file| file.get("id").and_then(Value::as_str))
+        .collect();
+    ids.into_iter()
+        .filter(|id| !present.contains(&id.as_str()))
+        .collect()
+}
+
 /// Adds one line to the note of the day, creating the note with the first.
 ///
 /// The text is rewritten, only while it is the version read, so that nothing
@@ -242,6 +278,17 @@ mod tests {
             ),
             "- 10:15 see the plan\n  ![plan.png](attachment:abc)\n  Attached: notes.txt"
         );
+    }
+
+    #[test]
+    fn names_the_files_the_server_does_not_list() {
+        let found = json!({ "attachments": [
+            { "id": "a", "name": "one.png" },
+            { "id": "b", "name": "two.png", "deleted_at": 3 },
+        ] });
+        let ids = vec!["a".to_owned(), "b".to_owned(), "c".to_owned()];
+        assert_eq!(not_listed(&found, ids), ["b", "c"]);
+        assert_eq!(not_listed(&json!({}), vec!["a".to_owned()]), ["a"]);
     }
 
     #[test]

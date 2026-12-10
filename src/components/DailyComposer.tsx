@@ -46,7 +46,7 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
   const [daily, setDaily] = useState<Daily | null>(null);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
-  const { attachments, addFiles, remove, clear, upload } = useAttachments({
+  const { attachments, setAttachments, addFiles, remove, clear, upload } = useAttachments({
     active: !saving,
     count: (held) => held.length,
     onAdded: () => setStatus(""),
@@ -125,10 +125,19 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
         }
         const stored = new Map(attachments.flatMap((file) => file.serverId ? [[file.id, file.serverId] as const] : []));
         for (const file of result.uploaded) stored.set(file.id, file.serverId!);
+        // Read back from the server: the line is written only for files it keeps.
+        const missing = await invoke<string[]>("missing_daily_files", { noteId: note.id, ids: [...stored.values()] });
+        if (missing.length > 0) {
+          const lost = attachments.filter((file) => missing.includes(stored.get(file.id) ?? ""));
+          setAttachments((current) => current.map((file) => lost.some((gone) => gone.id === file.id) ? { ...file, serverId: undefined } : file));
+          setStatus(`The server does not list ${lost.map((file) => file.name).join(", ")}. Add again to retry.`);
+          setSaving(false);
+          return;
+        }
         const images = attachments.filter((file) => file.url);
         const others = attachments.filter((file) => !file.url);
         text = [
-          text || attachments.map((file) => file.name).join(", "),
+          text || (images.length === 0 ? `Attached: ${others.map((file) => file.name).join(", ")}` : attachments.map((file) => file.name).join(", ")),
           ...images.map((file) => imageEmbed(file.name, stored.get(file.id)!)),
           ...(text && others.length > 0 ? [`Attached: ${others.map((file) => file.name).join(", ")}`] : []),
         ].join("\n");
@@ -222,6 +231,7 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
       <footer className="capture-footer">
         <AttachmentControls disabled={saving} pinned={pinned} onTogglePin={onTogglePin} onFiles={addFiles} />
         {daily?.id && <button className="note-footer-button" type="button" onClick={openNote}>Open</button>}
+        <span className="capture-spacer" />
         {daily && entries > 0 && <span className="capture-key-help">{entries} {entries === 1 ? "entry" : "entries"} today</span>}
         <span className="capture-key-help"><kbd>Enter</kbd> Add</span>
         <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> Add and close</span>

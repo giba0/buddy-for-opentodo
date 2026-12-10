@@ -381,6 +381,7 @@ window.__TAURI_INTERNALS__ = {
       case "get_note_shortcut": return "alt+super+Space";
       case "get_daily_shortcut": return "alt+super+KeyJ";
       case "return_to_planner_window": return false;
+      case "missing_daily_files": return [];
       case "daily_note_for_files": dailyToday = dailyToday.id ? dailyToday : { id: "daily-1", title: `Daily · ${args.day}`, text: "" }; return structuredClone(dailyToday);
       case "daily_note": return structuredClone(dailyToday);
       case "add_daily_entry": {

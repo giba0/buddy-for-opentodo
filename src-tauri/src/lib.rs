@@ -661,6 +661,7 @@ pub fn run() {
             daily::daily_note,
             daily::add_daily_entry,
             daily::daily_note_for_files,
+            daily::missing_daily_files,
             notes::add_note,
             lookup::linked_notes,
             lookup::look_up,
