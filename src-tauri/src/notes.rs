@@ -497,7 +497,7 @@ pub struct Attachment {
 }
 
 /// The files of a note; links are left to OpenTodo.
-fn attachments(response: &Value) -> Vec<Attachment> {
+pub(crate) fn attachments(response: &Value) -> Vec<Attachment> {
     response
         .get("attachments")
         .and_then(Value::as_array)

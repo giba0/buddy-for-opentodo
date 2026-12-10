@@ -23,6 +23,8 @@ pub struct Daily {
     id: Option<String>,
     title: String,
     text: String,
+    /// The files attached to the note; links are left to OpenTodo.
+    files: Vec<notes::Attachment>,
 }
 
 fn title_for(day: &str) -> String {
@@ -75,10 +77,16 @@ fn with_line(current: &str, line: &str) -> String {
 
 async fn read(server: &str, token: &str, id: &str, day: &str) -> Result<Daily, String> {
     let note = opentodo_api::get_note(server, token, id).await?;
+    // The list is a courtesy: the note is still shown if it cannot be read.
+    let files = opentodo_api::note_attachments(server, token, id)
+        .await
+        .map(|found| notes::attachments(&found))
+        .unwrap_or_default();
     Ok(Daily {
         id: Some(id.to_owned()),
         title: title_for(day),
         text: notes::text(&note),
+        files,
     })
 }
 
@@ -102,6 +110,7 @@ pub async fn daily_note(
             id: None,
             title: title_for(&day),
             text: String::new(),
+            files: Vec::new(),
         }),
     }
 }

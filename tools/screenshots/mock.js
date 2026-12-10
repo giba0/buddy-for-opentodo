@@ -178,7 +178,7 @@ const inSpaces = (data, wanted) => {
 };
 
 let asked = false;
-let dailyToday = { id: null, title: "Daily", text: "" };
+let dailyToday = { id: null, title: "Daily", text: "", files: [] };
 const lists = () => [planner.earlier, planner.dueToday, planner.done, planner.upcoming, planner.inbox];
 const find = (id) => lists().flat().find((entry) => entry.id === id);
 const take = (id) => lists().forEach((list) => { const at = list.findIndex((entry) => entry.id === id); if (at >= 0) list.splice(at, 1); });
@@ -382,11 +382,12 @@ window.__TAURI_INTERNALS__ = {
       case "get_daily_shortcut": return "alt+super+KeyJ";
       case "return_to_planner_window": return false;
       case "check_daily_files": return (args.ids ?? []).map((id) => ({ id, uploaded: true, size: 1 }));
-      case "daily_note_for_files": dailyToday = dailyToday.id ? dailyToday : { id: "daily-1", title: `Daily · ${args.day}`, text: "" }; return structuredClone(dailyToday);
+      case "daily_note_for_files": dailyToday = dailyToday.id ? dailyToday : { id: "daily-1", title: `Daily · ${args.day}`, text: "", files: [] }; return structuredClone(dailyToday);
       case "daily_note": return structuredClone(dailyToday);
       case "add_daily_entry": {
         const entry = `- ${args.time} ${args.text}`;
-        dailyToday = { id: "daily-1", title: `Daily · ${args.day}`, text: dailyToday.text ? `${dailyToday.text}\n${entry}` : entry };
+        const named = [...args.text.matchAll(/!\[([^\]]*)\]\(attachment:/g)].map((found) => found[1]).concat((args.text.match(/Attached: (.*)$/m)?.[1] ?? "").split(", ").filter(Boolean));
+        dailyToday = { id: "daily-1", title: `Daily · ${args.day}`, text: dailyToday.text ? `${dailyToday.text}\n${entry}` : entry, files: [...dailyToday.files, ...named.map((name, index) => ({ id: `f${dailyToday.files.length + index}`, name, size: 762000, drawing: false }))] };
         return structuredClone(dailyToday);
       }
       case "get_tray_refresh": return 5;

@@ -8,7 +8,8 @@ import { MOD_KEY } from "./platform";
 import { useAttachments } from "./useAttachments";
 import { usePictures } from "./usePictures";
 
-type Daily = { id: string | null; title: string; text: string };
+type DailyFile = { id: string; name: string; size: number; drawing: boolean };
+type Daily = { id: string | null; title: string; text: string; files: DailyFile[] };
 
 const MAX_ENTRY_CHARACTERS = 5_000;
 
@@ -208,6 +209,7 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
       </div>
 
       <div className="note-editor-slot daily-body">
+        <div className="daily-text">
         <Suspense fallback={null}>
           <MarkdownEditor
             handle={editorRef}
@@ -223,6 +225,18 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
           />
         </Suspense>
         {daily && !daily.text && <p className="daily-empty">Nothing yet today. What you add here goes to “{daily.title}”.</p>}
+        </div>
+        {daily && daily.files.length > 0 && (
+          <section className="notes-files daily-files" aria-label="Attachments">
+            <h3>Attachments {daily.files.length}</h3>
+            {daily.files.map((file) => (
+              <button type="button" key={file.id} onClick={openNote} title="Open the note in OpenTodo">
+                <span>{file.name}</span>
+                <small>Open in OpenTodo · {Math.max(1, Math.round(file.size / 1024))} KB</small>
+              </button>
+            ))}
+          </section>
+        )}
       </div>
 
       {(status || attachments.length > 0) && (
@@ -231,6 +245,7 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
           {attachments.length > 0 && (
             <div className="capture-chips" aria-label="Files for this entry">
               <AttachmentChips attachments={attachments} locked={saving} onRemove={(file) => remove(file.id)} />
+              <span className="daily-send-hint">{saving ? "Sending…" : <>Not sent yet: press <kbd>Enter</kbd> to add {attachments.length === 1 ? "it" : "them"}</>}</span>
             </div>
           )}
         </div>
@@ -241,7 +256,7 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
         {daily?.id && <button className="note-footer-button" type="button" onClick={openNote}>Open</button>}
         <span className="capture-spacer" />
         {daily && entries > 0 && <span className="capture-key-help">{entries} {entries === 1 ? "entry" : "entries"} today</span>}
-        <span className="capture-key-help"><kbd>Enter</kbd> Add</span>
+        <span className="capture-key-help"><kbd>Enter</kbd> {attachments.length > 0 ? `Add with ${attachments.length} ${attachments.length === 1 ? "file" : "files"}` : "Add"}</span>
         <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> Add and close</span>
         <span className="capture-key-help"><kbd>Esc</kbd> Close</span>
       </footer>
