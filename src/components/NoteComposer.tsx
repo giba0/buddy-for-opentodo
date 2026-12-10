@@ -20,6 +20,8 @@ type NoteComposerProps = {
   initialTitle: string;
   /** Text the note starts with, such as the description of a task turned into a note. */
   initialBody?: string;
+  /** A message for the writer from outside, such as why the window did not move on. */
+  notice?: { text: string };
   /** Tells whether nothing is written yet, so that an empty note can give way to the task bar. */
   onEmpty?: (empty: boolean) => void;
   /** Turns what is written into a task instead. */
@@ -33,7 +35,7 @@ type NoteComposerProps = {
   onSaved: () => void;
 };
 
-export function NoteComposer({ initialTitle, initialBody = "", onSwitchToTask, onEmpty, accountConnected, suggestions, onExit, onDismiss, pinned, onTogglePin, onSaved }: NoteComposerProps) {
+export function NoteComposer({ initialTitle, initialBody = "", onSwitchToTask, onEmpty, notice, accountConnected, suggestions, onExit, onDismiss, pinned, onTogglePin, onSaved }: NoteComposerProps) {
   const titleRef = useRef<HTMLInputElement>(null);
   const requestKey = useRef<string | null>(null);
   const [title, setTitle] = useState(initialTitle);
@@ -214,6 +216,10 @@ export function NoteComposer({ initialTitle, initialBody = "", onSwitchToTask, o
       setSaving(false);
     }
   }
+
+  useEffect(() => {
+    if (notice) setStatus(notice.text);
+  }, [notice]);
 
   const blank = isEmpty && !project && labels.length === 0;
   useEffect(() => {

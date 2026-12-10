@@ -27,10 +27,14 @@ type DailyComposerProps = {
   onTogglePin: () => void;
   /** What was typed before this opened, such as a task that turns out to be an entry. */
   initialLine?: string;
+  /** A message for the writer from outside, such as why the window did not move on. */
+  notice?: { text: string };
+  /** Tells whether nothing is typed, so that the window may move on. */
+  onEmpty?: (empty: boolean) => void;
 };
 
 /** One line in, today's note below: every entry is added to the same note. */
-export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onTogglePin, initialLine = "" }: DailyComposerProps) {
+export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onTogglePin, initialLine = "", notice, onEmpty }: DailyComposerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const editorRef = useRef<MarkdownEditorHandle>(null);
   const entryKey = useRef<string | null>(null);
@@ -38,6 +42,14 @@ export function DailyComposer({ accountConnected, onExit, onDismiss, pinned, onT
   const [daily, setDaily] = useState<Daily | null>(null);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
+
+  useEffect(() => {
+    if (notice) setStatus(notice.text);
+  }, [notice]);
+
+  useEffect(() => {
+    onEmpty?.(!line.trim());
+  }, [line, onEmpty]);
 
   const load = () => {
     if (!accountConnected) return;

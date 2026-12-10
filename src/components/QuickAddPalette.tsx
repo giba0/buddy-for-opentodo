@@ -236,6 +236,8 @@ export function QuickAddPalette() {
   const [noteBody, setNoteBody] = useState("");
   // The composer open is the line for today's note, not a new note.
   const [dailyOpen, setDailyOpen] = useState(false);
+  // Something the open note should tell its writer; a new object each time.
+  const [notice, setNotice] = useState<{ text: string } | undefined>(undefined);
   const dailyOpenRef = useRef(false);
   dailyOpenRef.current = dailyOpen;
   // The search mode adds a line to a note or task instead of viewing one.
@@ -885,7 +887,7 @@ export function QuickAddPalette() {
           if (pageRef.current !== null) showPage(null);
           if (noteOpenRef.current && !dailyOpenRef.current && !noteEmptyRef.current) {
             // A note being written is not given up for a line of the day.
-            setStatus("Save or close this note first.");
+            setStatus("Finish or clear what you are writing first.");
             return;
           }
           if (!dailyOpenRef.current) openDailyRef.current(lineRef.current.trim());
@@ -897,18 +899,27 @@ export function QuickAddPalette() {
           if (!noteOpenRef.current) switchToNoteRef.current();
           return;
         }
-        // An empty note left behind gives way to the task bar the next time.
-        if (noteOpenRef.current && noteEmptyRef.current && !requested && !taskId) {
-          leaveMode();
-          return;
-        }
-        if (unsavedTaskRef.current || (noteOpenRef.current && requested === null)) {
+        const next = requested === "capture" ? null : requested;
+        if (unsavedTaskRef.current) {
           showPage(pageRef.current);
           return;
         }
-        const next = requested === "capture" ? null : requested;
-        if (noteOpenRef.current) {
-          showPage(null);
+        if (noteOpenRef.current && next) {
+          // Settings or the Planner were asked for: an empty note gives way,
+          // one with text stays and says why.
+          if (!noteEmptyRef.current) {
+            setNotice({ text: "Finish or clear what you are writing first." });
+            showPage(pageRef.current);
+            return;
+          }
+          leaveMode();
+        } else if (noteOpenRef.current) {
+          // An empty note left behind gives way to the task bar the next time.
+          if (noteEmptyRef.current && !requested && !taskId) {
+            leaveMode();
+            return;
+          }
+          showPage(requested === null ? pageRef.current : null);
           return;
         }
         setTrayTask(taskId);
@@ -1182,6 +1193,8 @@ export function QuickAddPalette() {
         ) : noteTitle !== null && dailyOpen ? (
           <DailyComposer
             initialLine={noteBody}
+            notice={notice}
+            onEmpty={(empty) => { noteEmptyRef.current = empty; }}
             accountConnected={accountConnected === true}
             onExit={leaveMode}
             onDismiss={dismiss}
@@ -1192,6 +1205,7 @@ export function QuickAddPalette() {
           <NoteComposer
             initialTitle={noteTitle}
             initialBody={noteBody}
+            notice={notice}
             onSwitchToTask={switchToTask}
             onEmpty={(empty) => { noteEmptyRef.current = empty; }}
             accountConnected={accountConnected === true}
