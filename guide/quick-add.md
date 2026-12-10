@@ -74,7 +74,9 @@ When you have two or more workspaces and a workspace other than your default is 
 
 <img src="images/note.png" alt="Writing a note title" width="760">
 
-1. Type `>n`, then a title.
+Press the **New note shortcut** (**⌘ ⌥ Space** on a Mac, **Ctrl Alt Space** elsewhere; change it in Settings) to open Quick Add straight on a note, or type `>n` in Quick Add.
+
+1. Write a title.
 2. Press **Shift Enter** to write the body in Markdown, with live preview.
 3. Choose projects and labels, and paste pictures if you like.
 4. Save:
@@ -83,6 +85,8 @@ When you have two or more workspaces and a workspace other than your default is 
 | --- | --- | --- |
 | Title | **Enter** | **⌘ Enter** |
 | Body | **⌘ Enter** | **⌘ Shift Enter** |
+
+Typed the wrong kind? **⌘ ⇧ N** turns the task you are typing into a note, and **⌘ ⇧ T** turns the note into a task. The title and the text come along. Files already attached stay where they are, so Buddy asks you to save first or remove them.
 
 An unsaved note stays while the app is running. It is not written to disk, so quitting the app discards it.
 

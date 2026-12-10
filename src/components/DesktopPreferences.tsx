@@ -8,7 +8,7 @@ import { readNoteView, writeNoteView, type NoteView } from "./noteSettings";
 import { DAY_HOURS, readDayHours, readFirstDay, writeDayHours, writeFirstDay, type FirstDay } from "./calendarSettings";
 import { type UpdateStatus, useUpdateStatus } from "./useUpdateStatus";
 
-type ShortcutTarget = "quick-add" | "show-main";
+type ShortcutTarget = "quick-add" | "new-note" | "show-main";
 type ShortcutMap = Record<ShortcutTarget, string>;
 type LinkTarget = { prefersApp: boolean; appFound: boolean };
 type AccountStatus = {
@@ -52,12 +52,13 @@ function acceleratorFromEvent(event: KeyboardEvent): string | null {
 
 const shortcutCommands: Record<ShortcutTarget, string> = {
   "quick-add": "set_capture_shortcut",
+"new-note": "set_note_shortcut",
   "show-main": "set_show_main_shortcut",
 };
 
 export function DesktopPreferences({ onChangeAccount, onSignedOut }: { onChangeAccount: () => void; onSignedOut: () => void }) {
   const modifierHint = navigator.platform.includes("Mac") ? "Command, Control, or Option" : "Control or Alt";
-  const [shortcuts, setShortcuts] = useState<ShortcutMap>({ "quick-add": "Loading…", "show-main": "Loading…" });
+  const [shortcuts, setShortcuts] = useState<ShortcutMap>({ "quick-add": "Loading…", "new-note": "Loading…", "show-main": "Loading…" });
   const [account, setAccount] = useState<AccountStatus | null>(null);
   const [recording, setRecording] = useState<ShortcutTarget | null>(null);
   const [message, setMessage] = useState("");
@@ -93,10 +94,11 @@ export function DesktopPreferences({ onChangeAccount, onSignedOut }: { onChangeA
     void Promise.all([
       invoke<string>("get_capture_shortcut"),
       invoke<string>("get_show_main_shortcut"),
+      invoke<string>("get_note_shortcut"),
       invoke<AccountStatus | null>("get_account_status"),
     ])
-      .then(([quickAdd, showMain, currentAccount]) => {
-        setShortcuts({ "quick-add": quickAdd, "show-main": showMain });
+      .then(([quickAdd, showMain, newNote, currentAccount]) => {
+        setShortcuts({ "quick-add": quickAdd, "new-note": newNote, "show-main": showMain });
         setAccount(currentAccount);
       })
       .catch(() => setMessage("Could not load the saved desktop settings."));
@@ -351,7 +353,8 @@ export function DesktopPreferences({ onChangeAccount, onSignedOut }: { onChangeA
 
         {account && <ApiTokens />}
 
-        {renderShortcut("quick-add", "Quick Add shortcut", "Open the floating task capture palette from any app. The OpenTodo server parses the task as you type.")}
+        {renderShortcut("quick-add", "New task shortcut", "Open the floating task capture palette from any app. The OpenTodo server parses the task as you type.")}
+        {renderShortcut("new-note", "New note shortcut", "Open a new note from any app. The first line is the title; paste or drop files to attach them.")}
         {renderShortcut("show-main", "Open OpenTodo shortcut", "Open your OpenTodo from any app.")}
 
         <section className="shortcut-setting" aria-labelledby="link-setting-title">

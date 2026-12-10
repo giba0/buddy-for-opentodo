@@ -52,6 +52,7 @@ const PAGE_LIMIT: (f64, f64) = (1120.0, 760.0);
 const SERVER_ORIGIN_FILE: &str = "server-origin.txt";
 const CAPTURE_SHORTCUT_FILE: &str = "quick-capture-shortcut.txt";
 const SHOW_MAIN_SHORTCUT_FILE: &str = "show-main-window-shortcut.txt";
+const NOTE_SHORTCUT_FILE: &str = "quick-note-shortcut.txt";
 const SEARCH_COMPLETED_FILE: &str = "search-completed.txt";
 const LINK_TARGET_FILE: &str = "open-links-in.txt";
 const CAPTURE_ACTIVATION_SCRIPT: &str =
@@ -61,6 +62,8 @@ pub struct DesktopState {
     server_origin: Mutex<Option<Url>>,
     capture_ready: AtomicBool,
     capture_requested: AtomicBool,
+    /// Set by the note shortcut: the next time Quick Add shows, it opens on a new note.
+    note_requested: AtomicBool,
     /// What the floating window shows, and what it was asked to show next.
     page: Mutex<Page>,
     anchor: Mutex<Anchor>,
@@ -72,6 +75,7 @@ pub struct DesktopState {
     capture_panel_configured: AtomicBool,
     capture_shortcut: Mutex<Option<String>>,
     show_main_shortcut: Mutex<Option<String>>,
+    note_shortcut: Mutex<Option<String>>,
     capture_menu_item: Mutex<Option<MenuItem<tauri::Wry>>>,
 }
 
@@ -81,6 +85,7 @@ impl Default for DesktopState {
             server_origin: Mutex::new(None),
             capture_ready: AtomicBool::new(false),
             capture_requested: AtomicBool::new(false),
+            note_requested: AtomicBool::new(false),
             page: Mutex::new(Page::Capture),
             anchor: Mutex::new(Anchor::default()),
             requested_page: Mutex::new(None),
@@ -90,6 +95,7 @@ impl Default for DesktopState {
             capture_panel_configured: AtomicBool::new(false),
             capture_shortcut: Mutex::new(None),
             show_main_shortcut: Mutex::new(None),
+            note_shortcut: Mutex::new(None),
             capture_menu_item: Mutex::new(None),
         }
     }
@@ -115,7 +121,7 @@ pub fn set_capture_shortcut(
     replace_shortcut(
         &app,
         &state.capture_shortcut,
-        &state.show_main_shortcut,
+        &[&state.show_main_shortcut, &state.note_shortcut],
         CAPTURE_SHORTCUT_FILE,
         &shortcut,
     )
@@ -141,10 +147,46 @@ pub fn set_show_main_shortcut(
     replace_shortcut(
         &app,
         &state.show_main_shortcut,
-        &state.capture_shortcut,
+        &[&state.capture_shortcut, &state.note_shortcut],
         SHOW_MAIN_SHORTCUT_FILE,
         &shortcut,
     )
+}
+
+#[tauri::command]
+pub fn get_note_shortcut(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+) -> Result<String, String> {
+    require_capture_window(&window)?;
+    current_shortcut_text(&state.note_shortcut)
+}
+
+#[tauri::command]
+pub fn set_note_shortcut(
+    app: AppHandle,
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+    shortcut: String,
+) -> Result<String, String> {
+    require_capture_window(&window)?;
+    replace_shortcut(
+        &app,
+        &state.note_shortcut,
+        &[&state.capture_shortcut, &state.show_main_shortcut],
+        NOTE_SHORTCUT_FILE,
+        &shortcut,
+    )
+}
+
+/// True once when the note shortcut asked for a new note; the page then opens one.
+#[tauri::command]
+pub fn take_requested_note(
+    window: WebviewWindow,
+    state: State<'_, DesktopState>,
+) -> Result<bool, String> {
+    require_capture_window(&window)?;
+    Ok(state.note_requested.swap(false, Ordering::AcqRel))
 }
 
 #[tauri::command]
@@ -404,6 +446,20 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         .lock()
         .map_err(|_| std::io::Error::other("Could not initialize window shortcut settings"))? =
         Some(show_main_shortcut.clone());
+    let note_shortcut = read_shortcut(app.handle(), NOTE_SHORTCUT_FILE)
+        .and_then(|value| {
+            Shortcut::from_str(&value)
+                .ok()
+                .map(|shortcut| shortcut.to_string())
+        })
+        .filter(|value| *value != stored_shortcut && *value != show_main_shortcut)
+        .unwrap_or_else(default_note_shortcut_text);
+    *state
+        .note_shortcut
+        .lock()
+        .map_err(|_| std::io::Error::other("Could not initialize note shortcut settings"))? =
+        Some(note_shortcut.clone());
+    save_shortcut(app.handle(), NOTE_SHORTCUT_FILE, &note_shortcut)?;
     save_shortcut(app.handle(), CAPTURE_SHORTCUT_FILE, &stored_shortcut)?;
     save_shortcut(app.handle(), SHOW_MAIN_SHORTCUT_FILE, &show_main_shortcut)?;
 
@@ -514,6 +570,7 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
 
     let capture_shortcut = Shortcut::from_str(&stored_shortcut)?;
     let show_main_shortcut = Shortcut::from_str(&show_main_shortcut)?;
+    let note_shortcut = Shortcut::from_str(&note_shortcut)?;
     app.handle().plugin(
         tauri_plugin_global_shortcut::Builder::new()
             .with_handler(|app, shortcut, event| {
@@ -531,6 +588,8 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
                 }
                 if current_capture_shortcut(&state).as_ref() == Some(shortcut) {
                     show_capture_window(app);
+                } else if current_note_shortcut(&state).as_ref() == Some(shortcut) {
+                    show_note_window(app);
                 } else if current_show_main_shortcut(&state).as_ref() == Some(shortcut) {
                     open_pwa_home_from_tray(app);
                 }
@@ -539,6 +598,9 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
     )?;
     if let Err(error) = app.global_shortcut().register(capture_shortcut) {
         eprintln!("Could not register the Quick Add shortcut: {error}");
+    }
+    if let Err(error) = app.global_shortcut().register(note_shortcut) {
+        eprintln!("Could not register the note shortcut: {error}");
     }
     if let Err(error) = app.global_shortcut().register(show_main_shortcut) {
         eprintln!("Could not register the OpenTodo shortcut: {error}");
@@ -713,6 +775,14 @@ pub fn take_requested_page(
         .lock()
         .map_err(|_| "Could not read the requested page")?
         .take())
+}
+
+/// Opens Quick Add on a new note, from the note shortcut.
+pub fn show_note_window(app: &AppHandle) {
+    app.state::<DesktopState>()
+        .note_requested
+        .store(true, Ordering::Release);
+    show_capture_window(app);
 }
 
 pub fn show_capture_window(app: &AppHandle) {
@@ -1137,6 +1207,11 @@ fn current_capture_shortcut(state: &DesktopState) -> Option<Shortcut> {
     Shortcut::from_str(&value).ok()
 }
 
+fn current_note_shortcut(state: &DesktopState) -> Option<Shortcut> {
+    let value = state.note_shortcut.lock().ok()?.clone()?;
+    Shortcut::from_str(&value).ok()
+}
+
 fn current_show_main_shortcut(state: &DesktopState) -> Option<Shortcut> {
     let value = state.show_main_shortcut.lock().ok()?.clone()?;
     Shortcut::from_str(&value).ok()
@@ -1147,6 +1222,14 @@ fn default_capture_shortcut_text() -> String {
     let shortcut = Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::Space);
     #[cfg(not(target_os = "macos"))]
     let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::SHIFT), Code::Space);
+    shortcut.to_string()
+}
+
+fn default_note_shortcut_text() -> String {
+    #[cfg(target_os = "macos")]
+    let shortcut = Shortcut::new(Some(Modifiers::SUPER | Modifiers::ALT), Code::Space);
+    #[cfg(not(target_os = "macos"))]
+    let shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
     shortcut.to_string()
 }
 
@@ -1161,7 +1244,7 @@ fn default_show_main_shortcut_text() -> String {
 fn replace_shortcut(
     app: &AppHandle,
     current: &Mutex<Option<String>>,
-    other: &Mutex<Option<String>>,
+    others: &[&Mutex<Option<String>>],
     file_name: &str,
     shortcut: &str,
 ) -> Result<String, String> {
@@ -1178,11 +1261,12 @@ fn replace_shortcut(
     if parsed == previous {
         return Ok(normalized);
     }
-    if current_shortcut_text(other)
-        .ok()
-        .and_then(|value| Shortcut::from_str(&value).ok())
-        == Some(parsed)
-    {
+    if others.iter().any(|other| {
+        current_shortcut_text(other)
+            .ok()
+            .and_then(|value| Shortcut::from_str(&value).ok())
+            == Some(parsed)
+    }) {
         return Err("This shortcut is already assigned to another OpenTodo action.".into());
     }
 
@@ -1266,7 +1350,22 @@ mod capture_window_tests {
 
     use tauri_plugin_global_shortcut::{Code, Modifiers, Shortcut};
 
-    use super::replace_shortcut_registration;
+    use super::{
+        default_capture_shortcut_text, default_note_shortcut_text, default_show_main_shortcut_text,
+        replace_shortcut_registration,
+    };
+
+    #[test]
+    fn default_shortcuts_are_distinct() {
+        let all = [
+            default_capture_shortcut_text(),
+            default_note_shortcut_text(),
+            default_show_main_shortcut_text(),
+        ];
+        let unique: HashSet<_> = all.iter().collect();
+        assert_eq!(unique.len(), all.len());
+        assert!(all[1].parse::<Shortcut>().is_ok());
+    }
 
     #[test]
     fn shortcut_can_be_replaced_repeatedly() {

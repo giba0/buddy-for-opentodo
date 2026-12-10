@@ -18,6 +18,10 @@ type SavedNote = { id: string; bodyVersion: string };
 
 type NoteComposerProps = {
   initialTitle: string;
+  /** Text the note starts with, such as the description of a task turned into a note. */
+  initialBody?: string;
+  /** Turns what is written into a task instead. */
+  onSwitchToTask: (title: string, body: string) => void;
   accountConnected: boolean;
   suggestions: CaptureSuggestions | null;
   onExit: (status?: string) => void;
@@ -27,12 +31,12 @@ type NoteComposerProps = {
   onSaved: () => void;
 };
 
-export function NoteComposer({ initialTitle, accountConnected, suggestions, onExit, onDismiss, pinned, onTogglePin, onSaved }: NoteComposerProps) {
+export function NoteComposer({ initialTitle, initialBody = "", onSwitchToTask, accountConnected, suggestions, onExit, onDismiss, pinned, onTogglePin, onSaved }: NoteComposerProps) {
   const titleRef = useRef<HTMLInputElement>(null);
   const requestKey = useRef<string | null>(null);
   const [title, setTitle] = useState(initialTitle);
-  const [body, setBody] = useState("");
-  const [expanded, setExpanded] = useState(false);
+  const [body, setBody] = useState(initialBody);
+  const [expanded, setExpanded] = useState(initialBody.trim() !== "");
   const [project, setProject] = useState<CaptureSuggestion | null>(null);
   const [labels, setLabels] = useState<CaptureSuggestion[]>([]);
   const [saving, setSaving] = useState(false);
@@ -209,6 +213,22 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
     }
   }
 
+  // ⌘⇧T turns what is written into a task.
+  useEffect(() => {
+    const toTask = (event: globalThis.KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.key.toLowerCase() !== "t") return;
+      event.preventDefault();
+      if (locked) return;
+      if (included.length > 0) {
+        setStatus("Files are attached to this note. Save it first, or remove them to write a task.");
+        return;
+      }
+      onSwitchToTask(title.trim(), body);
+    };
+    window.addEventListener("keydown", toTask, true);
+    return () => window.removeEventListener("keydown", toTask, true);
+  }, [body, included.length, locked, onSwitchToTask, title]);
+
   function chooseSuggestion(suggestion: CaptureSuggestion) {
     if (!token) return;
     const next = removeToken(title, token.start, token.end);
@@ -357,6 +377,7 @@ export function NoteComposer({ initialTitle, accountConnected, suggestions, onEx
             <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> Save and open</span>
           </>
         )}
+        {savedNote === null && <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Shift</kbd><kbd>T</kbd> As task</span>}
         <span className="capture-key-help"><kbd>Esc</kbd> Close</span>
       </footer>
     </div>

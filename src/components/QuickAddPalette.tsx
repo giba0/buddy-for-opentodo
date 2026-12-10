@@ -229,6 +229,8 @@ export function QuickAddPalette() {
   const [previewRetry, setPreviewRetry] = useState(0);
   // Null while capturing a task; a note keeps its own draft until it is saved or left.
   const [noteTitle, setNoteTitle] = useState<string | null>(null);
+  // The text a note starts with when a task is turned into one.
+  const [noteBody, setNoteBody] = useState("");
   // The search mode adds a line to a note or task instead of viewing one.
   const [appending, setAppending] = useState(false);
   // Null outside search; otherwise the text the search started with.
@@ -743,11 +745,36 @@ export function QuickAddPalette() {
     goPage(null);
   }
 
+  /** A task being written becomes a note: the line is the title, the description the body. */
+  function switchToNote() {
+    if (attachments.length > 0) {
+      setStatus("Files are attached to this task. Add the task first, or remove them to write a note.");
+      return;
+    }
+    const title = line.trim();
+    const body = description ?? "";
+    resetTask();
+    setDescription(null);
+    setTimed(false);
+    setNoteBody(body);
+    setNoteTitle(title);
+  }
+
+  /** A note being written becomes a task: the title is the line, the body the description. */
+  function switchToTask(title: string, body: string) {
+    refocusAfterNote.current = true;
+    setNoteTitle(null);
+    setNoteBody("");
+    applyLine(title);
+    setDescription(body.trim() ? body : null);
+    setStatus("");
+  }
+
   function runCommand(command: PaletteCommand, rest: string) {
     resetTask();
     setStatus("");
     setTimed(command.id === "timer");
-    if (command.id === "note") setNoteTitle(rest);
+    if (command.id === "note") { setNoteBody(""); setNoteTitle(rest); }
     else if (command.id === "find" || command.id === "append") {
       setAppending(command.id === "append");
       setSearchStart(rest);
@@ -786,6 +813,21 @@ export function QuickAddPalette() {
     };
   }, [page]);
 
+  const switchToNoteRef = useRef<() => void>(() => undefined);
+  switchToNoteRef.current = switchToNote;
+
+  // ⌘⇧N turns the task being written into a note.
+  useEffect(() => {
+    if (page !== null || noteTitle !== null || searchStart !== null || trayTask !== null || locked) return;
+    const toNote = (event: globalThis.KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.key.toLowerCase() !== "n") return;
+      event.preventDefault();
+      switchToNoteRef.current();
+    };
+    window.addEventListener("keydown", toNote, true);
+    return () => window.removeEventListener("keydown", toNote, true);
+  }, [locked, noteTitle, page, searchStart, trayTask]);
+
   const handoffRef = useRef<(handoff: { to: "add" | "search"; context: string | null }) => void>(() => undefined);
   handoffRef.current = ({ to, context }) => {
     // Unsaved text and a note being written stay in front.
@@ -811,7 +853,13 @@ export function QuickAddPalette() {
           return;
         }
         const requested = await invoke<Page | "capture" | null>("take_requested_page");
+        const wantsNote = await invoke<boolean>("take_requested_note");
         const taskId = await invoke<string | null>("take_requested_task");
+        if (wantsNote && !noteOpenRef.current && pageRef.current === null) {
+          // A task already typed becomes the note's title, so nothing is lost.
+          switchToNoteRef.current();
+          return;
+        }
         if (unsavedTaskRef.current || (noteOpenRef.current && requested === null)) {
           showPage(pageRef.current);
           return;
@@ -1092,6 +1140,8 @@ export function QuickAddPalette() {
         ) : noteTitle !== null ? (
           <NoteComposer
             initialTitle={noteTitle}
+            initialBody={noteBody}
+            onSwitchToTask={switchToTask}
             accountConnected={accountConnected === true}
             suggestions={suggestions}
             onExit={leaveMode}
@@ -1375,6 +1425,7 @@ export function QuickAddPalette() {
               <span className="capture-key-help"><kbd>Shift</kbd><kbd>Enter</kbd> Description</span>
               <span className="capture-key-help"><kbd>Enter</kbd> {savedTask ? "Retry" : "Add"}</span>
               <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> {savedTask ? "Retry and open" : "Add and open"}</span>
+              {!savedTask && <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Shift</kbd><kbd>N</kbd> As note</span>}
             </>
           ) : (
             <>
