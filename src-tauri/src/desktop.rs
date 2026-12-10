@@ -4,7 +4,7 @@ use std::{
     path::PathBuf,
     str::FromStr,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU8, Ordering},
         Mutex,
     },
 };
@@ -62,8 +62,9 @@ pub struct DesktopState {
     server_origin: Mutex<Option<Url>>,
     capture_ready: AtomicBool,
     capture_requested: AtomicBool,
-    /// Set by the note shortcut: the next time Quick Add shows, it opens on a new note.
-    note_requested: AtomicBool,
+    /// Which shortcut asked for Quick Add (`MODE_*`); handed to the page with the
+    /// activation, in the same script, so that it cannot go stale.
+    requested_mode: AtomicU8,
     /// What the floating window shows, and what it was asked to show next.
     page: Mutex<Page>,
     anchor: Mutex<Anchor>,
@@ -85,7 +86,7 @@ impl Default for DesktopState {
             server_origin: Mutex::new(None),
             capture_ready: AtomicBool::new(false),
             capture_requested: AtomicBool::new(false),
-            note_requested: AtomicBool::new(false),
+            requested_mode: AtomicU8::new(MODE_NONE),
             page: Mutex::new(Page::Capture),
             anchor: Mutex::new(Anchor::default()),
             requested_page: Mutex::new(None),
@@ -177,16 +178,6 @@ pub fn set_note_shortcut(
         NOTE_SHORTCUT_FILE,
         &shortcut,
     )
-}
-
-/// True once when the note shortcut asked for a new note; the page then opens one.
-#[tauri::command]
-pub fn take_requested_note(
-    window: WebviewWindow,
-    state: State<'_, DesktopState>,
-) -> Result<bool, String> {
-    require_capture_window(&window)?;
-    Ok(state.note_requested.swap(false, Ordering::AcqRel))
 }
 
 #[tauri::command]
@@ -587,9 +578,9 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
                     return;
                 }
                 if current_capture_shortcut(&state).as_ref() == Some(shortcut) {
-                    show_capture_window(app);
+                    show_capture_for(app, MODE_TASK);
                 } else if current_note_shortcut(&state).as_ref() == Some(shortcut) {
-                    show_note_window(app);
+                    show_capture_for(app, MODE_NOTE);
                 } else if current_show_main_shortcut(&state).as_ref() == Some(shortcut) {
                     open_pwa_home_from_tray(app);
                 }
@@ -777,12 +768,31 @@ pub fn take_requested_page(
         .take())
 }
 
-/// Opens Quick Add on a new note, from the note shortcut.
-pub fn show_note_window(app: &AppHandle) {
+const MODE_NONE: u8 = 0;
+const MODE_TASK: u8 = 1;
+const MODE_NOTE: u8 = 2;
+
+/// Opens Quick Add for what the shortcut that was pressed stands for.
+fn show_capture_for(app: &AppHandle, mode: u8) {
     app.state::<DesktopState>()
-        .note_requested
-        .store(true, Ordering::Release);
+        .requested_mode
+        .store(mode, Ordering::Release);
     show_capture_window(app);
+}
+
+/// The script that tells the page it was shown, and by which shortcut. It takes
+/// the mode, so that a later opening from the tray does not inherit it.
+fn activation_script(app: &AppHandle) -> String {
+    let mode = match app
+        .state::<DesktopState>()
+        .requested_mode
+        .swap(MODE_NONE, Ordering::AcqRel)
+    {
+        MODE_TASK => "task",
+        MODE_NOTE => "note",
+        _ => "",
+    };
+    format!("window.__buddyCaptureMode = '{mode}'; {CAPTURE_ACTIVATION_SCRIPT}")
 }
 
 pub fn show_capture_window(app: &AppHandle) {
@@ -928,7 +938,7 @@ fn show_capture_panel_window(app: &AppHandle, window: &WebviewWindow) -> Result<
             .and_then(|_| window.set_focus())
             .map_err(|_| "Could not show and focus Quick Add".to_owned())?;
         window
-            .eval(CAPTURE_ACTIVATION_SCRIPT)
+            .eval(activation_script(app))
             .map_err(|_| "Could not focus Quick Add".to_string())
     }
 }
@@ -1006,7 +1016,7 @@ fn reveal_capture_panel_if_requested(app: &AppHandle, window: &WebviewWindow) {
     };
     fit_requested(window);
     panel.show_and_make_key();
-    if let Err(error) = window.eval(CAPTURE_ACTIVATION_SCRIPT) {
+    if let Err(error) = window.eval(activation_script(app)) {
         eprintln!("Could not focus Quick Add: {error}");
     }
 }

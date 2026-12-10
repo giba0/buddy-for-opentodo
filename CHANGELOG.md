@@ -47,7 +47,7 @@ The task screen becomes a complete place to work: subtasks, comments with mentio
 - **`>a`** adds a line at the end of a note, or of a task's note, without opening it or replacing anything.
 - Quick Add's task search can move the task you opened to the Trash, with **Undo**, as the Planner does.
 - **A shortcut of its own for notes.** A second global shortcut (Settings, **New note shortcut**; **⌘ ⌥ Space** by default) opens Quick Add straight on a new note: the first line is the title, **Shift Enter** writes the body, and files pasted or dropped are attached. The task shortcut is unchanged.
-- **Task or note, one key away.** **⌘ ⇧ N** turns the task you are typing into a note and **⌘ ⇧ T** turns the note into a task, keeping the title and the text, so a wrong guess costs nothing.
+- **Task or note, one key away.** **⌘ ⌥ X** turns the task you are typing into a note, and the note back into a task, keeping the title and the text, so a wrong guess costs nothing. An empty note left open gives way to the task bar the next time you open Quick Add.
 
 **Notes**
 

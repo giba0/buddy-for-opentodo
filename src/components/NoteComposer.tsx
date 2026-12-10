@@ -6,7 +6,7 @@ import { removeToken } from "./commands";
 import { loadMarkdownEditor, MarkdownEditor } from "./LazyMarkdownEditor";
 import type { MarkdownEditorHandle } from "./MarkdownEditor";
 import { imageEmbed, referencedAttachmentIds, resolveEmbeds } from "./noteAttachments";
-import { MOD_KEY } from "./platform";
+import { ALT_KEY, MOD_KEY } from "./platform";
 import { SuggestionList } from "./SuggestionList";
 import { useAttachments, type Attachment } from "./useAttachments";
 
@@ -20,6 +20,8 @@ type NoteComposerProps = {
   initialTitle: string;
   /** Text the note starts with, such as the description of a task turned into a note. */
   initialBody?: string;
+  /** Tells whether nothing is written yet, so that an empty note can give way to the task bar. */
+  onEmpty?: (empty: boolean) => void;
   /** Turns what is written into a task instead. */
   onSwitchToTask: (title: string, body: string) => void;
   accountConnected: boolean;
@@ -31,7 +33,7 @@ type NoteComposerProps = {
   onSaved: () => void;
 };
 
-export function NoteComposer({ initialTitle, initialBody = "", onSwitchToTask, accountConnected, suggestions, onExit, onDismiss, pinned, onTogglePin, onSaved }: NoteComposerProps) {
+export function NoteComposer({ initialTitle, initialBody = "", onSwitchToTask, onEmpty, accountConnected, suggestions, onExit, onDismiss, pinned, onTogglePin, onSaved }: NoteComposerProps) {
   const titleRef = useRef<HTMLInputElement>(null);
   const requestKey = useRef<string | null>(null);
   const [title, setTitle] = useState(initialTitle);
@@ -213,10 +215,15 @@ export function NoteComposer({ initialTitle, initialBody = "", onSwitchToTask, a
     }
   }
 
-  // ⌘⇧T turns what is written into a task.
+  const blank = isEmpty && !project && labels.length === 0;
+  useEffect(() => {
+    onEmpty?.(blank);
+  }, [blank, onEmpty]);
+
+  // ⌘⌥X turns what is written into a task.
   useEffect(() => {
     const toTask = (event: globalThis.KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.key.toLowerCase() !== "t") return;
+      if (!(event.metaKey || event.ctrlKey) || !event.altKey || event.code !== "KeyX") return;
       event.preventDefault();
       if (locked) return;
       if (included.length > 0) {
@@ -377,7 +384,7 @@ export function NoteComposer({ initialTitle, initialBody = "", onSwitchToTask, a
             <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> Save and open</span>
           </>
         )}
-        {savedNote === null && <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Shift</kbd><kbd>T</kbd> As task</span>}
+        {savedNote === null && <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>{ALT_KEY}</kbd><kbd>X</kbd> As task</span>}
         <span className="capture-key-help"><kbd>Esc</kbd> Close</span>
       </footer>
     </div>

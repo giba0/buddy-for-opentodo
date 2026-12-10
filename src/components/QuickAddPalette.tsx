@@ -18,7 +18,7 @@ import { NoteComposer } from "./NoteComposer";
 import { barInset, grow, type Shift, shrink } from "./pageMotion";
 import { Planner } from "./Planner";
 import type { PlannerEntry } from "./shortcuts";
-import { MOD_KEY } from "./platform";
+import { ALT_KEY, MOD_KEY } from "./platform";
 import { useDictation } from "./useDictation";
 import { withDictation } from "./dictationModel";
 import { createPreviewBudget } from "./previewBudget";
@@ -201,6 +201,8 @@ function chipHue(kind: string, text: string): string {
 declare global {
   interface Window {
     __BUDDY_CAPTURE__?: boolean;
+    /** Set with each activation: which global shortcut showed Quick Add. */
+    __buddyCaptureMode?: "task" | "note" | "";
   }
 }
 
@@ -243,6 +245,7 @@ export function QuickAddPalette() {
   pageRef.current = page;
   const unsavedTaskRef = useRef(false);
   const noteOpenRef = useRef(false);
+  const noteEmptyRef = useRef(true);
   noteOpenRef.current = noteTitle !== null;
   const reportUnsaved = useCallback((unsaved: boolean) => { unsavedTaskRef.current = unsaved; }, []);
   const [activeCommand, setActiveCommand] = useState(0);
@@ -418,7 +421,7 @@ export function QuickAddPalette() {
   const plannerView = useRef<PlannerEntry>("today");
   const caretAtStart = useRef(false);
   const cardRef = useRef<HTMLElement>(null);
-  const barSize = useRef({ width: 732, height: 148 });
+  const barSize = useRef({ width: 852, height: 148 });
   const growFrom = useRef<string | null>(null);
   const moving = useRef(false);
 
@@ -816,11 +819,12 @@ export function QuickAddPalette() {
   const switchToNoteRef = useRef<() => void>(() => undefined);
   switchToNoteRef.current = switchToNote;
 
-  // ⌘⇧N turns the task being written into a note.
+  // ⌘⌥X turns the task being written into a note.
   useEffect(() => {
     if (page !== null || noteTitle !== null || searchStart !== null || trayTask !== null || locked) return;
     const toNote = (event: globalThis.KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || !event.shiftKey || event.key.toLowerCase() !== "n") return;
+      // The code, not the letter: Option X types a different character on a Mac.
+      if (!(event.metaKey || event.ctrlKey) || !event.altKey || event.code !== "KeyX") return;
       event.preventDefault();
       switchToNoteRef.current();
     };
@@ -846,6 +850,9 @@ export function QuickAddPalette() {
   // the tray. Unsaved text and a note being written are left in place.
   useEffect(() => {
     const open = () => {
+      // Read before anything is awaited: it belongs to this activation only.
+      const mode = window.__buddyCaptureMode ?? "";
+      window.__buddyCaptureMode = "";
       void (async () => {
         const handoff = await invoke<{ to: "add" | "search"; context: string | null } | null>("take_handoff");
         if (handoff) {
@@ -853,11 +860,16 @@ export function QuickAddPalette() {
           return;
         }
         const requested = await invoke<Page | "capture" | null>("take_requested_page");
-        const wantsNote = await invoke<boolean>("take_requested_note");
         const taskId = await invoke<string | null>("take_requested_task");
-        if (wantsNote && !noteOpenRef.current && pageRef.current === null) {
+        if (mode === "note") {
           // A task already typed becomes the note's title, so nothing is lost.
-          switchToNoteRef.current();
+          if (pageRef.current !== null) showPage(null);
+          if (!noteOpenRef.current) switchToNoteRef.current();
+          return;
+        }
+        // An empty note left behind gives way to the task bar the next time.
+        if (noteOpenRef.current && noteEmptyRef.current && !requested && !taskId) {
+          leaveMode();
           return;
         }
         if (unsavedTaskRef.current || (noteOpenRef.current && requested === null)) {
@@ -1142,6 +1154,7 @@ export function QuickAddPalette() {
             initialTitle={noteTitle}
             initialBody={noteBody}
             onSwitchToTask={switchToTask}
+            onEmpty={(empty) => { noteEmptyRef.current = empty; }}
             accountConnected={accountConnected === true}
             suggestions={suggestions}
             onExit={leaveMode}
@@ -1425,7 +1438,7 @@ export function QuickAddPalette() {
               <span className="capture-key-help"><kbd>Shift</kbd><kbd>Enter</kbd> Description</span>
               <span className="capture-key-help"><kbd>Enter</kbd> {savedTask ? "Retry" : "Add"}</span>
               <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Enter</kbd> {savedTask ? "Retry and open" : "Add and open"}</span>
-              {!savedTask && <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>Shift</kbd><kbd>N</kbd> As note</span>}
+              {!savedTask && <span className="capture-key-help"><kbd>{MOD_KEY}</kbd><kbd>{ALT_KEY}</kbd><kbd>X</kbd> As note</span>}
             </>
           ) : (
             <>

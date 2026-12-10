@@ -123,8 +123,7 @@ Type to filter, or write a date such as `next fri`. Arrows move, **Enter** choos
 | **⌘ K** | Find a task |
 | **⌘ ⇧ P** | Pin the window |
 | **⌘ ⇧ D** | Dictate the task; again to write it, **Esc** to drop it |
-| **⌘ ⇧ N** | Turn the task you are typing into a note |
-| **⌘ ⇧ T** | In a note: turn it into a task |
+| **⌘ ⌥ X** | Turn the task you are typing into a note, and a note into a task |
 | **Esc** | Close |
 
 ## Tray panel

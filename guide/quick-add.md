@@ -86,7 +86,7 @@ Press the **New note shortcut** (**⌘ ⌥ Space** on a Mac, **Ctrl Alt Space** 
 | Title | **Enter** | **⌘ Enter** |
 | Body | **⌘ Enter** | **⌘ Shift Enter** |
 
-Typed the wrong kind? **⌘ ⇧ N** turns the task you are typing into a note, and **⌘ ⇧ T** turns the note into a task. The title and the text come along. Files already attached stay where they are, so Buddy asks you to save first or remove them.
+Typed the wrong kind? **⌘ ⌥ X** turns the task you are typing into a note, and the same keys turn the note back into a task (**Ctrl Alt X** elsewhere). The title and the text come along. Files already attached stay where they are, so Buddy asks you to save first or remove them.
 
 An unsaved note stays while the app is running. It is not written to disk, so quitting the app discards it.
 
