@@ -31,6 +31,7 @@ export function AppendPanel({ initialQuery, accountConnected, suggestions, onExi
   const inputRef = useRef<HTMLInputElement>(null);
   const latest = useRef(0);
   const appendId = useRef(crypto.randomUUID());
+  const added = useRef(false);
 
   useEffect(() => { inputRef.current?.focus(); }, [target]);
 
@@ -72,7 +73,8 @@ export function AppendPanel({ initialQuery, accountConnected, suggestions, onExi
       if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (target) {
+      // Once a line is in, Esc is "done"; before that it steps back to the choice.
+      if (target && !added.current) {
         setTarget(null);
         setNotice("");
         return;
@@ -90,9 +92,10 @@ export function AppendPanel({ initialQuery, accountConnected, suggestions, onExi
     try {
       await invoke("append_text", { ownerKind: target.kind, ownerId: target.id, text: text.trim(), appendId: appendId.current });
       appendId.current = crypto.randomUUID();
+      added.current = true;
       setText("");
       setError("");
-      setNotice(`Added to “${target.title}”. Write another line, or press Esc.`);
+      setNotice(`Added to “${target.title}”. Write another line, or press Esc to finish.`);
     } catch (reason) {
       setError(typeof reason === "string" ? reason : "Could not add the line.");
     } finally {
@@ -139,7 +142,7 @@ export function AppendPanel({ initialQuery, accountConnected, suggestions, onExi
               onKeyDown={(event) => {
                 if (event.nativeEvent.isComposing) return;
                 if (event.key === "Enter") { event.preventDefault(); void add(); }
-                else if (event.key === "Backspace" && text === "") { event.preventDefault(); setTarget(null); }
+                else if (event.key === "Backspace" && text === "") { event.preventDefault(); added.current = false; setTarget(null); }
               }}
             />
           ) : (
@@ -188,10 +191,10 @@ export function AppendPanel({ initialQuery, accountConnected, suggestions, onExi
         ))}
       </ul>
       <footer className="capture-footer">
-        <button className="note-footer-button" type="button" onClick={() => (target ? setTarget(null) : onExit())}>{target ? "Choose another" : "Back to new task"}</button>
+        <button className="note-footer-button" type="button" onClick={() => { if (target) { setTarget(null); added.current = false; } else onExit(); }}>{target ? "Choose another" : "Back to new task"}</button>
         <span className="capture-spacer" />
         {target ? <span className="capture-key-help"><kbd>Enter</kbd> Add the line</span> : <span className="capture-key-help"><kbd>Enter</kbd> Choose</span>}
-        <span className="capture-key-help"><kbd>Esc</kbd> {target ? "Back" : "Close"}</span>
+        <span className="capture-key-help"><kbd>Esc</kbd> {target && !added.current ? "Back" : "Close"}</span>
       </footer>
     </>
   );
