@@ -94,6 +94,52 @@ pub async fn list_tasks(server_origin: &str, token: &str) -> Result<Value, Strin
     Ok(tasks)
 }
 
+/// Every task, the ones in the Trash included.
+pub async fn list_tasks_with_trash(server_origin: &str, token: &str) -> Result<Value, String> {
+    let (tasks, _) = send_json_with_limit(
+        shared_client(server_origin)?
+            .get(endpoint(server_origin, "/tasks")?)
+            .query(&[("include_deleted", "true")])
+            .bearer_auth(token),
+        token,
+        MAX_TASK_LIST_BYTES,
+    )
+    .await?;
+    Ok(tasks)
+}
+
+/// Deletes one item that is in the Trash for good (`kind` is `tasks` or `notes`).
+pub async fn purge_item(
+    server_origin: &str,
+    token: &str,
+    kind: &str,
+    id: &str,
+) -> Result<(), String> {
+    if !matches!(kind, "tasks" | "notes") || !valid_path_id(id) {
+        return Err("The identifier is invalid.".into());
+    }
+    send_json(
+        shared_client(server_origin)?
+            .delete(endpoint(server_origin, &format!("/{kind}/{id}/purge"))?)
+            .bearer_auth(token),
+        token,
+    )
+    .await
+    .map(|_| ())
+}
+
+/// Empties the Trash: every deleted item the account may delete.
+pub async fn empty_trash(server_origin: &str, token: &str) -> Result<Value, String> {
+    let (purged, _) = send_json(
+        shared_client(server_origin)?
+            .post(endpoint(server_origin, "/trash/purge")?)
+            .bearer_auth(token),
+        token,
+    )
+    .await?;
+    Ok(purged)
+}
+
 /// Events of the user's other calendars, or nothing when the server offers none.
 pub async fn list_calendar_events(
     server_origin: &str,

@@ -133,6 +133,10 @@ Anytime keeps a fixed order, as in OpenTodo. A label is a special case: OpenTodo
 
 These two lists start ordered by date and priority, as the button at the top right says (**By date**). Press it to switch to **Manual order**, the order OpenTodo shares between Today and Upcoming, then drag or use **Alt ↑ / ↓** as above. Today moves within its own group, and Upcoming within its day; Earlier and Done today keep their order. Your choice is remembered on this computer. If you try to move a task while the list is ordered by date, Buddy switches to Manual order and asks you to move it again, because only then do the positions match what you see.
 
+### Trash
+
+**Trash** (**g x**) lists the tasks and notes you deleted, newest first. **Restore** (or **r**) puts one back where it was. **Delete…** (or **Delete**) removes it for good after a question, and **Empty the Trash** removes everything after a question. Deleting for good cannot be undone, and OpenTodo also empties the Trash by itself after a while (30 days unless the server is set otherwise). Buddy reads the Trash only while the page is open, shows the 200 most recent items, and keeps nothing. Deleted projects are not listed here: restore them in OpenTodo.
+
 ### Create and change
 
 The **+** beside **Projects** or **Labels** creates one, with a name and a colour. On an open project or label, `e` or the pencil renames it or changes its colour; a project can also be archived there, together with its sub-projects, and is brought back in OpenTodo. In a project, **Add section** (or **⇧ S**) adds a section and **Rename** on its heading renames it.
