@@ -66,6 +66,9 @@ pub struct DesktopState {
     /// Which shortcut asked for Quick Add (`MODE_*`); handed to the page with the
     /// activation, in the same script, so that it cannot go stale.
     requested_mode: AtomicU8,
+    /// Set when Settings were opened from the Planner's own window: leaving them
+    /// goes back to that window, not to Quick Add.
+    settings_from_planner: AtomicBool,
     /// What the floating window shows, and what it was asked to show next.
     page: Mutex<Page>,
     anchor: Mutex<Anchor>,
@@ -89,6 +92,7 @@ impl Default for DesktopState {
             capture_ready: AtomicBool::new(false),
             capture_requested: AtomicBool::new(false),
             requested_mode: AtomicU8::new(MODE_NONE),
+            settings_from_planner: AtomicBool::new(false),
             page: Mutex::new(Page::Capture),
             anchor: Mutex::new(Anchor::default()),
             requested_page: Mutex::new(None),
@@ -398,6 +402,7 @@ pub fn dismiss_capture_window(
     state.capture_requested.store(false, Ordering::Release);
     state.capture_pinned.store(false, Ordering::Release);
     state.capture_dialog.store(false, Ordering::Release);
+    state.settings_from_planner.store(false, Ordering::Release);
     search::clear(window.app_handle());
     release_planner(window.app_handle());
     window
@@ -688,8 +693,37 @@ fn current_page(state: &DesktopState) -> Page {
     state.page.lock().map_or(Page::Capture, |page| *page)
 }
 
+/// Marks the Settings just shown as opened from the Planner's window.
+pub(crate) fn settings_came_from_planner(app: &AppHandle) {
+    app.state::<DesktopState>()
+        .settings_from_planner
+        .store(true, Ordering::Release);
+}
+
+/// Leaving Settings that were opened from the Planner's window brings that
+/// window forward. False when they were opened any other way.
+#[tauri::command]
+pub async fn return_to_planner_window(
+    app: AppHandle,
+    window: WebviewWindow,
+) -> Result<bool, String> {
+    require_capture_window(&window)?;
+    if !app
+        .state::<DesktopState>()
+        .settings_from_planner
+        .swap(false, Ordering::AcqRel)
+    {
+        return Ok(false);
+    }
+    planner_window::open(&app, None)?;
+    Ok(true)
+}
+
 /// Opens the floating window on one of its pages.
 pub(crate) fn show_page(app: &AppHandle, page: Page) {
+    app.state::<DesktopState>()
+        .settings_from_planner
+        .store(false, Ordering::Release);
     if page == Page::Planner && planner_window::preferred(app) {
         // Off the event handler: creating a window there can deadlock on Windows.
         let app = app.clone();

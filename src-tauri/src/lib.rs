@@ -721,6 +721,7 @@ pub fn run() {
             desktop::set_show_main_shortcut,
             desktop::get_note_shortcut,
             desktop::get_daily_shortcut,
+            desktop::return_to_planner_window,
             desktop::set_daily_shortcut,
             desktop::set_note_shortcut,
             updates::get_update_status,

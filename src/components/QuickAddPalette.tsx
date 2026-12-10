@@ -1128,7 +1128,19 @@ export function QuickAddPalette() {
                 goPage(null);
                 setStatus("Account connected.");
               }}
-              onBack={() => goPage(page === "account" && accountConnected === true ? "settings" : page === "settings" && pageTrail.current.before === "planner" ? "planner" : null)}
+              onBack={() => {
+                if (page !== "settings") {
+                  goPage(page === "account" && accountConnected === true ? "settings" : null);
+                  return;
+                }
+                // Opened from the Planner's own window: go back to that window.
+                void invoke<boolean>("return_to_planner_window")
+                  .then((returned) => {
+                    if (returned) void dismiss();
+                    else goPage(pageTrail.current.before === "planner" ? "planner" : null);
+                  })
+                  .catch(() => goPage(null));
+              }}
               onClose={() => void dismiss()}
             />
           )}

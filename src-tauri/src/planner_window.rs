@@ -366,6 +366,7 @@ pub async fn planner_handoff(
     require_planner(&window)?;
     if to == Destination::Settings {
         desktop::show_page(&app, Page::Settings);
+        desktop::settings_came_from_planner(&app);
         return Ok(());
     }
     let context = context.filter(|text| text.chars().count() <= 200);
