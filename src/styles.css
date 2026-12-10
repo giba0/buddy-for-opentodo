@@ -1322,3 +1322,9 @@ button.reminder-text { cursor: pointer; }
 .cm-note-card p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
 .cm-note-card .cm-card-heading { margin-top: 6px; font-weight: 700; }
 .cm-note-card button { margin-top: 6px; padding: 0; border: 0; background: none; color: var(--accent-text); font: inherit; font-size: 12px; cursor: pointer; }
+
+.token-list { display: grid; gap: 6px; margin: 10px 0 0; padding: 0; list-style: none; }
+.token-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; }
+.token-list li[data-current] { border-color: var(--accent); }
+.token-list strong { display: block; font-size: 13px; }
+.token-list small { color: var(--muted); font-size: 12px; }
