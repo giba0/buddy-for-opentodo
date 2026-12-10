@@ -14,8 +14,8 @@ import { SubtaskList } from "./SubtaskList";
 import { TimeLog } from "./TimeLog";
 import { ReminderList } from "./ReminderList";
 import { isTyping, taskShortcuts } from "./shortcuts";
-import { EDIT_ROWS, PropertyList, PropertySheet, ROW_NAMES, type TaskChange, type TaskMenu } from "./TaskProperties";
-import { bodyChanged, openDraft, receiveTask, savedBody, titleChanged, type TaskDetail, type TaskDraft, type TaskEdit } from "./taskModel";
+import { assignable, EDIT_ROWS, PropertyList, PropertySheet, ROW_NAMES, type TaskChange, type TaskMenu } from "./TaskProperties";
+import { bodyChanged, openDraft, receiveTask, savedBody, titleChanged, type Person, type TaskDetail, type TaskDraft, type TaskEdit } from "./taskModel";
 import { useAttachments, type Attachment } from "./useAttachments";
 
 const MAX_EDITABLE_CHARS = 20_000;
@@ -63,6 +63,9 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
   const quickMenu = useRef<TaskMenu | null>(null);
   const lastEdit = useRef<Promise<boolean>>(Promise.resolve(true));
   const [timer, setTimer] = useState<boolean | null>(null);
+  const [people, setPeople] = useState<Person[] | null>(null);
+  const peopleRef = useRef(people);
+  peopleRef.current = people;
   const timerRef = useRef(timer);
   timerRef.current = timer;
   const [pending, setPending] = useState(0);
@@ -101,6 +104,16 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
   useEffect(() => {
     void invoke<boolean>("task_timer", { taskId }).then(setTimer).catch(() => setTimer(null));
   }, [taskId]);
+
+  // Who the task can go to depends on its project; the names arrive after the task is shown.
+  const projectOfTask = draft?.task.projectId ?? null;
+  const hasTask = draft !== null;
+  useEffect(() => {
+    if (!hasTask) return;
+    let current = true;
+    void invoke<Person[]>("task_people", { taskId }).then((list) => current && setPeople(list)).catch(() => current && setPeople(null));
+    return () => { current = false; };
+  }, [taskId, projectOfTask, hasTask]);
 
   /** Runs writes one after another, so quick successive choices are all kept. */
   const enqueue = useCallback((work: () => Promise<void>, fallback: string): Promise<boolean> => {
@@ -310,6 +323,7 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
       else if (plain && event.key === "r") choose("repeat");
       else if (plain && event.key === "L") choose("label");
       else if (plain && event.key === "m") choose("project");
+      else if (plain && event.key === "A" && draftRef.current && assignable(peopleRef.current, draftRef.current.task)) choose("assignee");
       else if (plain && event.key === "+") choose("add");
       else if (plain && event.key === "a") subtaskInput.current?.focus();
       else if (plain && event.key === "F2") {
@@ -379,6 +393,7 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
           menu={menu}
           task={task}
           suggestions={suggestions}
+          people={people}
           onClose={closeMenu}
           onOpen={openMenu}
           onEdit={edit}
@@ -404,7 +419,7 @@ export function TaskView({ taskId, onOpenNote, start, suggestions, pinned, onTog
             </Suspense>
           </div>
           {!editable && <p className="search-hint">This description can only be edited in OpenTodo.</p>}
-          <PropertyList task={task} change={changed} suggestions={suggestions} timer={timer} onTimer={toggleTimer} onOpen={openMenu} />
+          <PropertyList task={task} change={changed} suggestions={suggestions} people={people} timer={timer} onTimer={toggleTimer} onOpen={openMenu} />
           <SubtaskList
             key={`${taskId}:${task.completed}`}
             taskId={taskId}
