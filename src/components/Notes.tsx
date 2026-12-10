@@ -101,6 +101,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
   });
   /** Whether the next editor takes the keyboard: only after asking to write. */
   const focusEditor = useRef(false);
+  const cursorAtEnd = useRef(false);
   const [, redrawDrafts] = useReducer((count: number) => count + 1, 0);
   const [files, setFiles] = useState<{ noteId: string; list: Attachment[] } | null>(null);
   const [sketch, setSketch] = useState<Sketch | null>(null);
@@ -355,6 +356,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
       focusEditor.current = false;
       setChosenMode(fixed);
     }
+    cursorAtEnd.current = false;
     setFresh(null);
     setEmptyDay(null);
     setSelected(id);
@@ -413,6 +415,16 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
     if (focus && next === chosenMode) editor.current?.focus();
   };
 
+  // Enter on a note: write in it, with the cursor after the last line. Esc goes back to the list.
+  const editNote = () => {
+    cursorAtEnd.current = true;
+    const mode = chosenMode === "preview" ? "edit" : chosenMode;
+    if (mode === chosenMode && editor.current) {
+      focusEditor.current = true;
+      editor.current.focusEnd();
+    } else chooseMode(mode, true);
+  };
+
   const discard = (id: string) => {
     dropDraft(id);
     redrawDrafts();
@@ -465,10 +477,13 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
     },
     handle: (event) => {
       // A focused button keeps its own Enter and Space.
-      if ((event.key === "Enter" || event.key === " ") && event.target instanceof HTMLButtonElement) return false;
+      // The row of the open note is no exception: Enter there writes in the note.
+      const onOpenRow = event.target instanceof HTMLButtonElement && event.target.id === `note-${current?.id}`;
+      if ((event.key === "Enter" || event.key === " ") && event.target instanceof HTMLButtonElement && !(event.key === "Enter" && onOpenRow)) return false;
       if (event.key === "c") toggleCalendar();
       else if (event.key === "t") chooseDay(localDay());
       else if (event.key === "Enter" && emptyDay) writeDay(emptyDay);
+      else if (event.key === "Enter" && writable && !event.metaKey && !event.ctrlKey) editNote();
       else if (current && MODES.some((item) => item.key === event.key)) chooseMode(MODES.find((item) => item.key === event.key)!.id);
       else return move(event);
       return true;
@@ -479,6 +494,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
       if (!current) {
         if (!emptyDay || !notes[0] || !["j", "k", "ArrowDown", "ArrowUp"].includes(event.key)) return false;
         focusEditor.current = false;
+        cursorAtEnd.current = false;
         select(notes[0].id);
         return true;
       }
@@ -486,6 +502,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
       if (down || event.key === "ArrowUp" || event.key === "k") {
         // Moving along the list must not pull the cursor into the next note's text.
         focusEditor.current = false;
+        cursorAtEnd.current = false;
         select(notes[Math.max(0, Math.min(notes.indexOf(current) + (down ? 1 : -1), notes.length - 1))]!.id);
       } else if (event.key === " ") {
         reading.current?.scrollBy({ top: (event.shiftKey ? -0.8 : 0.8) * reading.current.clientHeight });
@@ -522,6 +539,7 @@ export const Notes = forwardRef<NotesHandle, Props>(function Notes({ stamp, proj
         source={kind === "source"}
         readOnly={kind === "preview"}
         autoFocus={kind !== "preview" && focusEditor.current}
+        cursorAtEnd={cursorAtEnd.current}
         label={kind === "preview" ? "Note preview" : "Note text"}
         onChange={(body) => {
           if (kind === "preview" || !shown.version) return;

@@ -30,6 +30,8 @@ const fromValue = Annotation.define<boolean>();
 
 export type MarkdownEditorHandle = {
   focus: () => void;
+  /** Puts the cursor after the last character and focuses the text. */
+  focusEnd: () => void;
   /** Writes the Markdown of a formatting choice at the selection. */
   format: (id: CommandId) => void;
   /** Places a block, such as a picture, on its own line at the cursor. */
@@ -51,6 +53,8 @@ type MarkdownEditorProps = {
   /** Called for Backspace in an empty editor. */
   onEmptyBackspace?: () => void;
   autoFocus?: boolean;
+  /** With autoFocus, starts with the cursor after the last character. */
+  cursorAtEnd?: boolean;
   /** Called for a link clicked in text that is only read. */
   onOpenLink?: (link: string) => void;
   /** Changes when `resolveImage` knows more pictures. */
@@ -73,7 +77,7 @@ type MarkdownEditorProps = {
   readNote?: NoteReader;
 };
 
-export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave, label = "Note body", onEmptyBackspace, autoFocus = true, onOpenLink, pictures = 0, source = false, follow = false, onEscape, onBlur, onOpenPicture, shortcuts = false, actions = [], links, readNote }: MarkdownEditorProps) {
+export default function MarkdownEditor({ handle, resolveImage, value, readOnly, onChange, onSave, label = "Note body", onEmptyBackspace, autoFocus = true, cursorAtEnd = false, onOpenLink, pictures = 0, source = false, follow = false, onEscape, onBlur, onOpenPicture, shortcuts = false, actions = [], links, readNote }: MarkdownEditorProps) {
   const parentRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const editable = useRef(new Compartment());
@@ -160,6 +164,10 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
     viewRef.current = view;
     handle.current = {
       focus: () => view.focus(),
+      focusEnd: () => {
+        view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true });
+        view.focus();
+      },
       format: (id) => {
         format(id)(view);
         view.focus();
@@ -182,7 +190,10 @@ export default function MarkdownEditor({ handle, resolveImage, value, readOnly, 
         view.dispatch({ changes });
       },
     };
-    if (autoFocus) view.focus();
+    if (autoFocus) {
+      if (cursorAtEnd) view.dispatch({ selection: { anchor: view.state.doc.length }, scrollIntoView: true });
+      view.focus();
+    }
     const refocus = () => {
       if (autoFocus) requestAnimationFrame(() => view.focus());
     };

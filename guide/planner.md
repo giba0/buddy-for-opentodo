@@ -62,7 +62,7 @@ Quick Add cannot choose a workspace: a task added without a project goes to the 
 
 ## Notes
 
-**Notes** (**g e**, as in the web) lists your standalone notes, newest created first, with the first words of each, and shows the selected one. Move with **j** and **k**, scroll with **Space**, and press **⌘ O** to open it in OpenTodo. Buddy reads a note when it is shown and keeps no copy.
+**Notes** (**g e**, as in the web) lists your standalone notes, newest created first, with the first words of each, and shows the selected one. Move with **j** and **k** (or the arrow keys), scroll with **Space**, press **Enter** to write in the note with the cursor after the last line and **Esc** to go back to the list, and press **⌘ O** to open it in OpenTodo. Buddy reads a note when it is shown and keeps no copy.
 
 **Edit** (**e**), **Split** (**s**), and **Preview** (**p**) choose how the note is shown, and Buddy remembers the choice. Split shows the Markdown beside the result. **⌘ S**, **Esc**, or leaving the text saves it. If the note changed elsewhere in the meantime, nothing is overwritten: Buddy keeps your text and offers to copy or discard it. The title, project, and labels are changed in OpenTodo, and a note longer than 20,000 characters, or with text added to it that OpenTodo has not merged yet, can only be read here. Text not saved is kept in memory only.
 
