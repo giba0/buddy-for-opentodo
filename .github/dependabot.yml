@@ -1,0 +1,47 @@
+# Dependabot opens pull requests for new versions of the project's dependencies.
+# It only opens them: each one still needs the checks and a review before it merges.
+version: 2
+updates:
+  # Rust crates: the workspace root covers crates/core and src-tauri.
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    labels: [dependencies]
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # Tauri and its plugins must move together.
+      tauri:
+        patterns: ["tauri", "tauri-*"]
+      rust-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Frontend packages.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    labels: [dependencies]
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # The JavaScript side of Tauri has to match the Rust side.
+      tauri:
+        patterns: ["@tauri-apps/*"]
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Versions of the actions used by the workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 2
+    labels: [dependencies]
+    commit-message:
+      prefix: "chore(ci)"
