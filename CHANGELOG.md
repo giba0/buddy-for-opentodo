@@ -4,6 +4,17 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-11
+
+Fixes found after 0.10.0, one of them reported on Reddit.
+
+### Fixed
+
+- **Keyboard in the sidebar**: after you Tab to a button in the Planner's sidebar, the arrow keys move to the previous or next one (and sideways among the icons at the foot), instead of moving the list behind it. **Enter** opens the view and hands the arrows back to the list, and **h** returns to the sidebar on the open view. ([#218](https://github.com/giba0/buddy-for-opentodo/issues/218))
+- A stored global shortcut that equals another action's default no longer leaves two actions on one key at startup: the shortcut you stored is kept, and the other action takes a free one, shown in Settings. ([#212](https://github.com/giba0/buddy-for-opentodo/issues/212))
+- A task or page asked for from the tray or Settings while the note of the day is open is no longer lost: an empty line gives way to it, and a line with text stays and says to finish or clear it first. ([#213](https://github.com/giba0/buddy-for-opentodo/issues/213))
+- An entry of the note of the day keeps its blank lines and indentation. ([#214](https://github.com/giba0/buddy-for-opentodo/issues/214))
+
 ## [0.10.0] - 2026-12-11
 
 The task screen becomes a complete place to work: subtasks, comments with mentions, time, reminders, repeating, assignee, and start date are all there, and lists can be put in your own order. Quick Add captures notes as quickly as tasks, with a shortcut for each and one for a note of the day.
