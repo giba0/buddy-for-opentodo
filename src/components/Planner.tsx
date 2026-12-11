@@ -870,6 +870,8 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
       // A move in progress takes every key, "g" included.
       else if (calendar?.moving()) calendar.handle(event);
       else if (chord.handle(event, goTo)) return;
+      // Back to the sidebar, on the view that is open.
+      else if (event.key === "h" && !modifier && focusSidebar()) { /* handled */ }
       else if (mode) {
         if (event.key === "?") setHelp(true);
         else if (!calendar?.handle(event)) return;
@@ -1103,6 +1105,13 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
     const target = event.target as HTMLElement;
     if (event.defaultPrevented || isTyping(target) || !target.matches(":focus-visible") || target.closest("[role=menu], [role=listbox]")) return;
     arrowFocus(event);
+  };
+
+  const focusSidebar = () => {
+    const nav = document.querySelector<HTMLElement>(".planner-nav");
+    const button = nav?.querySelector<HTMLElement>("[aria-current=page]") ?? nav?.querySelector<HTMLElement>(".planner-view");
+    button?.focus();
+    return Boolean(button);
   };
 
   // Opening a view or a list from the keyboard hands the arrows back to it.

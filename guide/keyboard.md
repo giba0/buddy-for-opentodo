@@ -37,6 +37,7 @@ All four can be changed in Settings.
 | `g` `/` | Find a project or a label |
 | `g` **⇧ P** | Find a project |
 | `g` `l` | Find a label |
+| `h` | Move to the sidebar, on the view that is open; **Enter** opens one and the arrows go back to the list |
 | `[` | Hide or show the sidebar, outside the calendar |
 | `←` `→` | Fold or unfold sub-projects in the sidebar |
 | `Tab`, then `↑` `↓` `←` `→` | Move among the sidebar's buttons once you have tabbed into it; **Enter** opens one and the arrows go back to the list |
