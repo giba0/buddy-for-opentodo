@@ -4,7 +4,7 @@ This changelog records user-visible changes. Releases follow [Semantic Versionin
 
 ## [Unreleased]
 
-## [0.10.0] - 2026-12-16
+## [0.10.0] - 2026-12-11
 
 The task screen becomes a complete place to work: subtasks, comments with mentions, time, reminders, repeating, assignee, and start date are all there, and lists can be put in your own order. Quick Add captures notes as quickly as tasks, with a shortcut for each and one for a note of the day.
 
