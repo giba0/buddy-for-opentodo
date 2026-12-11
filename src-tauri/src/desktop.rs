@@ -463,20 +463,12 @@ pub fn clear_server_origin(app: &AppHandle, state: &DesktopState) -> Result<(), 
 
 pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let state = app.state::<DesktopState>();
-    let stored_shortcut = read_capture_shortcut(app.handle())
-        .and_then(|value| {
-            Shortcut::from_str(&value)
-                .ok()
-                .map(|shortcut| shortcut.to_string())
-        })
-        .unwrap_or_else(default_capture_shortcut_text);
-    let show_main_shortcut = read_shortcut(app.handle(), SHOW_MAIN_SHORTCUT_FILE)
-        .and_then(|value| {
-            Shortcut::from_str(&value)
-                .ok()
-                .map(|shortcut| shortcut.to_string())
-        })
-        .unwrap_or_else(default_show_main_shortcut_text);
+    let [stored_shortcut, show_main_shortcut, note_shortcut, daily_shortcut] = settle_shortcuts([
+        read_capture_shortcut(app.handle()),
+        read_shortcut(app.handle(), SHOW_MAIN_SHORTCUT_FILE),
+        read_shortcut(app.handle(), NOTE_SHORTCUT_FILE),
+        read_shortcut(app.handle(), DAILY_SHORTCUT_FILE),
+    ]);
     *state
         .capture_shortcut
         .lock()
@@ -487,29 +479,11 @@ pub fn initialize(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>
         .lock()
         .map_err(|_| std::io::Error::other("Could not initialize window shortcut settings"))? =
         Some(show_main_shortcut.clone());
-    let note_shortcut = read_shortcut(app.handle(), NOTE_SHORTCUT_FILE)
-        .and_then(|value| {
-            Shortcut::from_str(&value)
-                .ok()
-                .map(|shortcut| shortcut.to_string())
-        })
-        .filter(|value| *value != stored_shortcut && *value != show_main_shortcut)
-        .unwrap_or_else(default_note_shortcut_text);
     *state
         .note_shortcut
         .lock()
         .map_err(|_| std::io::Error::other("Could not initialize note shortcut settings"))? =
         Some(note_shortcut.clone());
-    let daily_shortcut = read_shortcut(app.handle(), DAILY_SHORTCUT_FILE)
-        .and_then(|value| {
-            Shortcut::from_str(&value)
-                .ok()
-                .map(|shortcut| shortcut.to_string())
-        })
-        .filter(|value| {
-            *value != stored_shortcut && *value != show_main_shortcut && *value != note_shortcut
-        })
-        .unwrap_or_else(default_daily_shortcut_text);
     *state.daily_shortcut.lock().map_err(|_| {
         std::io::Error::other("Could not initialize daily note shortcut settings")
     })? = Some(daily_shortcut.clone());
@@ -1333,6 +1307,54 @@ fn current_show_main_shortcut(state: &DesktopState) -> Option<Shortcut> {
     Shortcut::from_str(&value).ok()
 }
 
+/// Gives each of the four global shortcuts (Quick Add, the window, a note, the
+/// note of the day, in that order) one that no other has. A valid choice the
+/// user stored is kept, the earlier action winning a tie; an action left without
+/// one takes its default, and a spare when another action already holds that.
+fn settle_shortcuts(stored: [Option<String>; 4]) -> [String; 4] {
+    let defaults = [
+        default_capture_shortcut_text(),
+        default_show_main_shortcut_text(),
+        default_note_shortcut_text(),
+        default_daily_shortcut_text(),
+    ];
+    let mut chosen: [Option<String>; 4] = [None, None, None, None];
+    for (slot, value) in stored.iter().enumerate() {
+        let Some(shortcut) = value
+            .as_deref()
+            .and_then(|text| Shortcut::from_str(text).ok())
+        else {
+            continue;
+        };
+        let text = shortcut.to_string();
+        if !chosen.iter().flatten().any(|taken| *taken == text) {
+            chosen[slot] = Some(text);
+        }
+    }
+    let spares = [Code::KeyK, Code::KeyL, Code::KeyM, Code::KeyN].map(|code| {
+        #[cfg(target_os = "macos")]
+        let modifiers = Modifiers::SUPER | Modifiers::ALT;
+        #[cfg(not(target_os = "macos"))]
+        let modifiers = Modifiers::CONTROL | Modifiers::ALT;
+        Shortcut::new(Some(modifiers), code).to_string()
+    });
+    for slot in 0..4 {
+        if chosen[slot].is_some() {
+            continue;
+        }
+        let free = |text: &String, chosen: &[Option<String>; 4]| {
+            !chosen.iter().flatten().any(|taken| taken == text)
+        };
+        let text = std::iter::once(&defaults[slot])
+            .chain(spares.iter())
+            .find(|text| free(text, &chosen))
+            .cloned()
+            .unwrap_or_else(|| defaults[slot].clone());
+        chosen[slot] = Some(text);
+    }
+    chosen.map(Option::unwrap_or_default)
+}
+
 fn default_capture_shortcut_text() -> String {
     #[cfg(target_os = "macos")]
     let shortcut = Shortcut::new(Some(Modifiers::SUPER | Modifiers::SHIFT), Code::Space);
@@ -1476,7 +1498,7 @@ mod capture_window_tests {
 
     use super::{
         default_capture_shortcut_text, default_daily_shortcut_text, default_note_shortcut_text,
-        default_show_main_shortcut_text, replace_shortcut_registration,
+        default_show_main_shortcut_text, replace_shortcut_registration, settle_shortcuts,
     };
 
     #[test]
@@ -1490,6 +1512,33 @@ mod capture_window_tests {
         let unique: HashSet<_> = all.iter().collect();
         assert_eq!(unique.len(), all.len());
         assert!(all[1].parse::<Shortcut>().is_ok());
+    }
+
+    #[test]
+    fn every_action_gets_its_own_shortcut() {
+        let text = |modifiers, code| Shortcut::new(Some(modifiers), code).to_string();
+        #[cfg(target_os = "macos")]
+        let base = Modifiers::SUPER | Modifiers::ALT;
+        #[cfg(not(target_os = "macos"))]
+        let base = Modifiers::CONTROL | Modifiers::ALT;
+        // Nothing stored: the defaults.
+        let plain = settle_shortcuts([None, None, None, None]);
+        assert_eq!(plain[3], default_daily_shortcut_text());
+        // Quick Add stored on the daily default: it keeps it, and the daily note moves.
+        let daily = text(base, Code::KeyJ);
+        let moved = settle_shortcuts([Some(daily.clone()), None, None, None]);
+        assert_eq!(moved[0], daily);
+        let unique: HashSet<_> = moved.iter().collect();
+        assert_eq!(unique.len(), 4);
+        // The same shortcut stored twice: the earlier action keeps it.
+        let twin = settle_shortcuts([None, Some(daily.clone()), None, Some(daily.clone())]);
+        assert_eq!(twin[1], daily);
+        assert_ne!(twin[3], daily);
+        let unique: HashSet<_> = twin.iter().collect();
+        assert_eq!(unique.len(), 4);
+        // An unreadable value falls back.
+        let junk = settle_shortcuts([Some("nonsense".into()), None, None, None]);
+        assert_eq!(junk[0], default_capture_shortcut_text());
     }
 
     #[test]
