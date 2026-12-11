@@ -927,6 +927,15 @@ export function QuickAddPalette() {
           return;
         }
         const next = requested === "capture" ? null : requested;
+        if (dailyOpenRef.current && (next || taskId)) {
+          // The tray or Settings asked for something while the line of the day is open:
+          // an empty line gives way, one with text stays and says why.
+          if (dailyLineRef.current.trim()) {
+            setNotice({ text: "Finish or clear what you are writing first." });
+            return;
+          }
+          leaveMode();
+        }
         if (unsavedTaskRef.current) {
           showPage(pageRef.current);
           return;
