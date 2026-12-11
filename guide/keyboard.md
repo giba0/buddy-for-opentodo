@@ -39,6 +39,7 @@ All four can be changed in Settings.
 | `g` `l` | Find a label |
 | `[` | Hide or show the sidebar, outside the calendar |
 | `←` `→` | Fold or unfold sub-projects in the sidebar |
+| `Tab`, then `↑` `↓` `←` `→` | Move among the sidebar's buttons once you have tabbed into it |
 | `f` | On an open project or label, add it to Favourites or remove it |
 | `e` | On an open project or label, edit it |
 | **⇧ S** | In an open project, add a section |
