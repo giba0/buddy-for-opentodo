@@ -48,9 +48,14 @@ pub(crate) fn entry_line(time: &str, text: &str) -> String {
     let mut lines = text.trim().lines();
     let first = lines.next().unwrap_or_default().trim_end();
     let mut entry = format!("- {time} {first}");
-    for line in lines.filter(|line| !line.trim().is_empty()) {
-        entry.push_str("\n  ");
-        entry.push_str(line.trim_end());
+    for line in lines {
+        let line = line.trim_end();
+        entry.push('\n');
+        // A blank line stays blank, so a paragraph break and an indented list survive.
+        if !line.is_empty() {
+            entry.push_str("  ");
+            entry.push_str(line);
+        }
     }
     entry
 }
@@ -399,7 +404,11 @@ mod tests {
         assert_eq!(entry_line("09:05", "call Ana"), "- 09:05 call Ana");
         assert_eq!(
             entry_line("14:30", "idea\n\nsecond line\nthird"),
-            "- 14:30 idea\n  second line\n  third"
+            "- 14:30 idea\n\n  second line\n  third"
+        );
+        assert_eq!(
+            entry_line("08:00", "steps\n  - one\n  - two"),
+            "- 08:00 steps\n    - one\n    - two"
         );
     }
 
