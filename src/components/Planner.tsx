@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { Calendar, placeText, readHidden, type CalendarHandle, type Change } from "./Calendar";
 import { addDays, clock, daysBetween, daysText, rangeFor, type CalendarData, type CalendarMode, type CalendarTask, type DateAction, type Place } from "./calendarModel";
 import { readDayHours, readFirstDay, readViewChoices, writeViewChoices, type ViewChoices } from "./calendarSettings";
@@ -1105,6 +1105,12 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
     arrowFocus(event);
   };
 
+  // Opening a view or a list from the keyboard hands the arrows back to it.
+  const leaveSidebar = (event: ReactMouseEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    if (event.detail === 0 && target.closest(".planner-view, .side-row")) target.closest("button")?.blur();
+  };
+
   const failure = error && (
     <p className="planner-error" role="alert">
       {error} <button type="button" onClick={() => void load(true)}>Try again</button>
@@ -1120,7 +1126,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
           </button>
         </nav>
       ) : (
-      <nav className="planner-nav" aria-label="Planner views" data-tauri-drag-region onKeyDown={sidebarArrows}>
+      <nav className="planner-nav" aria-label="Planner views" data-tauri-drag-region onKeyDown={sidebarArrows} onClick={leaveSidebar}>
         {workspaces.length > 1 && data && (
           <WorkspaceSwitcher workspaces={workspaces} current={data.workspace} open={switching} onOpen={setSwitching} onChoose={chooseWorkspace} />
         )}
