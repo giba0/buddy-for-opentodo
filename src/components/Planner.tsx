@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from "react";
 import { Calendar, placeText, readHidden, type CalendarHandle, type Change } from "./Calendar";
 import { addDays, clock, daysBetween, daysText, rangeFor, type CalendarData, type CalendarMode, type CalendarTask, type DateAction, type Place } from "./calendarModel";
 import { readDayHours, readFirstDay, readViewChoices, writeViewChoices, type ViewChoices } from "./calendarSettings";
@@ -14,7 +14,7 @@ import { byDay, minutesText, movable, shortened, SHORT_LIST, type PlanRow, inbox
 import { DateMenu, type DueChange } from "./QuickToolbar";
 import { type Running, useTimerClock } from "./RunningTimer";
 import { PRIORITY_HUES } from "./SearchPanel";
-import { GoCard, ShortcutSheet, useGoChord } from "./ShortcutHelp";
+import { arrowFocus, GoCard, ShortcutSheet, useGoChord } from "./ShortcutHelp";
 import { calendarShortcuts, isTyping, plannerShortcuts, type Destination, type PlannerEntry, type PlannerView } from "./shortcuts";
 import { ActivityList } from "./ActivityList";
 import { SearchEverything } from "./SearchEverything";
@@ -870,6 +870,8 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
       // A move in progress takes every key, "g" included.
       else if (calendar?.moving()) calendar.handle(event);
       else if (chord.handle(event, goTo)) return;
+      // Back to the sidebar, on the view that is open.
+      else if (event.key === "h" && !modifier && focusSidebar()) { /* handled */ }
       else if (mode) {
         if (event.key === "?") setHelp(true);
         else if (!calendar?.handle(event)) return;
@@ -1097,6 +1099,27 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
     </>
   );
 
+  // Tabbing into the sidebar, the arrows go on from there instead of moving the
+  // list behind it. After a click they stay the list's, as they were.
+  const sidebarArrows = (event: ReactKeyboardEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    if (event.defaultPrevented || isTyping(target) || !target.matches(":focus-visible") || target.closest("[role=menu], [role=listbox]")) return;
+    arrowFocus(event);
+  };
+
+  const focusSidebar = () => {
+    const nav = document.querySelector<HTMLElement>(".planner-nav");
+    const button = nav?.querySelector<HTMLElement>("[aria-current=page]") ?? nav?.querySelector<HTMLElement>(".planner-view");
+    button?.focus();
+    return Boolean(button);
+  };
+
+  // Opening a view or a list from the keyboard hands the arrows back to it.
+  const leaveSidebar = (event: ReactMouseEvent<HTMLElement>) => {
+    const target = event.target as HTMLElement;
+    if (event.detail === 0 && target.closest(".planner-view, .side-row")) target.closest("button")?.blur();
+  };
+
   const failure = error && (
     <p className="planner-error" role="alert">
       {error} <button type="button" onClick={() => void load(true)}>Try again</button>
@@ -1112,7 +1135,7 @@ export function Planner({ initialView, windowed = false, request = null, pinned,
           </button>
         </nav>
       ) : (
-      <nav className="planner-nav" aria-label="Planner views" data-tauri-drag-region>
+      <nav className="planner-nav" aria-label="Planner views" data-tauri-drag-region onKeyDown={sidebarArrows} onClick={leaveSidebar}>
         {workspaces.length > 1 && data && (
           <WorkspaceSwitcher workspaces={workspaces} current={data.workspace} open={switching} onOpen={setSwitching} onChoose={chooseWorkspace} />
         )}
